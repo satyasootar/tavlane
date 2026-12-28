@@ -39,8 +39,7 @@ anywhere, and run `Tavlane.exe`. Either way there is nothing else to install: th
 **Linux** (Ubuntu 24.04 or later, GTK 4.12 or later)
 
 ```sh
-curl -fsSLO https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz
-tar -xzf Tavlane-linux-x86_64.tar.gz && cd Tavlane && ./install.sh
+curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz | tar -xz && Tavlane/install.sh
 ```
 
 **macOS** (15 or later): there is no download yet. [Build it from source](#build-from-source).
