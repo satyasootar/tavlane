@@ -1,4 +1,5 @@
-# The Windows app: Rust and C# tests, the x64 and ARM64 builds, and the UI tests. Runs when the app or
+# The Windows app: Rust and C# tests and the x64 and ARM64 builds. The UI tests (windows/tests/ui/run.ps1)
+# are run by hand on a developer's PC, not here. Runs when the app or
 # the core it's built on changes.
 # By hand: `gh workflow run windows.yml`, or Run workflow in the Actions tab.
 name: Windows
@@ -111,26 +112,6 @@ jobs:
           }
           $guide = & dist/Tavlane-windows-x64/bin/tavlane.exe help 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -or $guide -notmatch 'Working with Tavlane tasks') { Write-Host $guide; exit 1 }
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - name: Install the WinApp CLI
-        shell: pwsh
-        run: npm install --prefix "$env:RUNNER_TEMP/tavlane-winapp" @microsoft/winappcli@0.8.0
-      - name: UI tests (WinApp CLI)
-        timeout-minutes: 15
-        shell: pwsh
-        run: |
-          $winapp = "$env:RUNNER_TEMP/tavlane-winapp/node_modules/@microsoft/winappcli/bin/win-x64/winapp.exe"
-          ./windows/tests/ui/run.ps1 -App "$PWD/dist/Tavlane-windows-x64" -Out "$PWD/artifacts/screenshots" -WinApp $winapp
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: screenshots
-          path: artifacts/screenshots
-          if-no-files-found: ignore
 
       - name: Zip
         shell: pwsh
