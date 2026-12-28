@@ -428,7 +428,7 @@ public sealed class TaskPage
         var back = Ui.Button("Take back", () => { if (Model.Tasks.FirstOrDefault(item => item.Id == id) is { } now) Model.ReleaseTask(now); Answered(); }, kind: ButtonKind.Second)
             .Tip($"Hand it back from {agent} so another agent can claim it").Id("panel-release-agent");
         back.HorizontalAlignment = HorizontalAlignment.Stretch;
-        return Ui.Column(8, Ui.Columns("auto,*,auto", dot, says, since), back);
+        return Ui.Column(8, Ui.Columns("auto,auto,*,auto", dot, AgentMarks.Mark(Model, agent, 15).Margin(0, 0, 8, 0), says, since), back);
     }
 
     /// A finished task that waits for the user: who finished it and when, and the two answers.

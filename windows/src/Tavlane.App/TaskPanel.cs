@@ -293,7 +293,7 @@ public sealed class TaskPanel
         var back = Ui.Button("Take back", () => Model.ReleaseTask(task), kind: ButtonKind.Quiet)
             .Tip($"Hand it back from {agent} so another agent can claim it").Id("panel-release-agent");
         agentStrip.Background = Ui.AccentWash;
-        agentStrip.Child = Ui.Columns("auto,*,auto", dot, says, back);
+        agentStrip.Child = Ui.Columns("auto,auto,*,auto", dot, AgentMarks.Mark(Model, agent, 15).Margin(0, 0, 8, 0), says, back);
     }
 
     // ---- How to test ----

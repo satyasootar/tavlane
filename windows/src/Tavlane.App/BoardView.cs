@@ -994,7 +994,8 @@ public sealed class BoardView
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 Margin = new Thickness(-12, 2, -12, 0),
                 Padding = new Thickness(12, 8, 12, 0),
-                Child = Ui.Row(7, dot, Ui.Small(blocked ? $"{agent} needs you" : $"{agent} is working", ink)),
+                Child = string.IsNullOrEmpty(task.Agent) ? Ui.Row(7, dot, Ui.Small("An agent is working", ink))
+                    : Ui.Row(7, dot, AgentMarks.Mark(Model, task.Agent, 13), Ui.Small(blocked ? $"{agent} needs you" : $"{agent} is working", ink)),
             });
         }
 
