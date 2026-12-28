@@ -27,9 +27,14 @@
 
 **Windows** (10 version 2004 or later, x64 or ARM64)
 
-Download [Tavlane-windows-x64.zip](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-x64.zip)
-(or [ARM64](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-arm64.zip)),
-unzip it anywhere, and run `Tavlane.exe`. Nothing else to install: the runtimes are inside.
+Download [Tavlane-Setup-x64.exe](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-x64.exe)
+(or [ARM64](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-arm64.exe)) and run it.
+It installs for you alone, needs no administrator rights, and adds Tavlane to the Start menu. The installer
+isn't signed yet, so Windows may warn the first time: choose More info, then Run anyway.
+
+Or take the [zip](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-x64.zip)
+([ARM64](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-arm64.zip)), unzip it
+anywhere, and run `Tavlane.exe`. Either way there is nothing else to install: the runtimes are inside.
 
 **Linux** (Ubuntu 24.04 or later, GTK 4.12 or later)
 

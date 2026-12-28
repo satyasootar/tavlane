@@ -210,11 +210,22 @@ jobs:
           Copy-Item "artifacts/Tavlane-$version-windows-x64.zip" artifacts/Tavlane-windows-x64.zip
           Compress-Archive -Path dist/Tavlane-windows-arm64/* -DestinationPath "artifacts/Tavlane-$version-windows-arm64.zip"
           Copy-Item "artifacts/Tavlane-$version-windows-arm64.zip" artifacts/Tavlane-windows-arm64.zip
+      # The setup files people download; the zips above are what the app's own update check takes.
+      - name: Build the installers
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1) -replace '-.*', ''
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; if ($LASTEXITCODE -ne 0) { exit 1 } }
+          foreach ($arch in 'x64', 'arm64') {
+            & $iscc /Q "/DVersion=$version" "/DArch=$arch" "/DSource=$PWD\dist\Tavlane-windows-$arch" "/O$PWD\artifacts" windows\installer\Tavlane.iss
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path "artifacts/Tavlane-Setup-$arch.exe")) { exit 1 }
+          }
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: gh release upload "$env:GITHUB_REF_NAME" artifacts/*.zip --clobber
+        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem artifacts/*.zip, artifacts/*.exe).FullName --clobber
 
   # Only now can people, and the apps' update check, see the release. A skipped Mac build doesn't hold it back.
   publish:
