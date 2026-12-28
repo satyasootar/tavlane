@@ -390,7 +390,7 @@ on Linux, and `%APPDATA%\Tavlane\Tavlane.sqlite` on Windows. Pass `--store <path
 
 ## Development workflow
 
-- Work on Windows tickets one at a time in the **Tavlane** project (`OB`). Keep the macOS and Linux apps in the repository for future ports.
+- Work on Windows tickets one at a time in the **Tavlane** project (`TAV`; its tickets were `OB-…` before 2026-12-28, which is how the notes below name them). Keep the macOS and Linux apps in the repository for future ports.
 - Move the selected ticket from To Do to In Progress before making changes. Develop and commit directly on `main`. Create a branch only when the user asks for one.
 - Add a checklist to the ticket's **How to test** field before coding. Include setup, steps, expected results, and relevant edge cases. Keep test results in Notes.
 - Build and test the changed Windows executable with a separate test store. Use automated checks and hands-on UI checks where available. Record the commit, the results, and any checks still needed on the ticket.
