@@ -1,0 +1,235 @@
+# Push a tag like v0.3.0 and this makes a GitHub release with notes written from the merged pull
+# requests, builds the apps, and attaches them.
+#
+#   git tag v0.3.0 && git push origin v0.3.0
+#
+# The release starts as a draft and is published once the Windows and Linux files are attached. The
+# Windows app's update check (windows/src/Tavlane.Core/Updater.cs) reads the newest published
+# release and downloads Tavlane-windows-<arch>.zip from it, so it must never see one without its files.
+#
+# A tag with a hyphen, like v0.4.90-test, makes a test version: a GitHub pre-release that is never the
+# latest release. The apps look only at the latest one, so nobody is offered it. They compare versions
+# without what follows the hyphen, so give it a lower number than the release it tests: v0.4.90-test
+# comes before v0.5.0, and whoever runs it is offered v0.5.0.
+#
+# The Mac app is built only when the repository variable MAC_RELEASE is "true" (Settings › Secrets and
+# variables › Actions › Variables); it needs the signing secrets below.
+#
+# The DMG is attached twice: Tavlane-0.2.0.dmg, and Tavlane.dmg, which the
+# site's download links point at through releases/latest, so they never change.
+# The Linux app goes beside it the same way: Tavlane-0.2.0-linux-x86_64.tar.gz and
+# Tavlane-linux-x86_64.tar.gz. Unpack it and run ./install.sh; the font and icons are inside.
+# The Windows zips (x64 and arm64) attach the same way.
+#
+# The Mac app is signed with the project's own certificate ("Tavlane Release Signing", self-signed,
+# from the MACOS_CERT_P12 and MACOS_CERT_PASSWORD secrets), so every release has the same signature
+# and the Keychain's "Always Allow" for connector secrets carries over from update to update. It is
+# not a Developer ID: macOS still asks to Open Anyway the first time.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # Run it by hand from the Actions tab: Run workflow, then pick the tag under "Use workflow from".
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_TYPE" == tag ]] || { echo "Run this on a tag (Use workflow from › Tags), like v0.3.0."; exit 1; }
+          title="Tavlane ${GITHUB_REF_NAME#v}"
+          about=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            title="$title (test version)"
+            # Above the generated list of changes.
+            about=(--prerelease --notes "**This is a test version.** The app doesn't offer it to anyone: you have it only if you download it here.
+
+          - **What to try:** the changes listed below, and the things you do every day.
+          - **Before you start:** export your data (File › Export). An older version may not open a data file that this one has changed.
+          - **Where to report:** [open an issue](https://github.com/$GITHUB_REPOSITORY/issues/new) with what you did, what you saw, and this version, ${GITHUB_REF_NAME#v}.
+
+          The app offers you the next normal release when it is out.")
+          fi
+          # A run started again finds the release it made the first time.
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --draft --title "$title" "${about[@]}" --generate-notes --verify-tag
+
+  dmg:
+    needs: release
+    if: vars.MAC_RELEASE == 'true'
+    runs-on: macos-26
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      # The runner's default Xcode can be older than the one the app is written against, and an older
+      # Swift compiler crashed building it (signal 11). Use the newest Xcode the image has.
+      - name: Use the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          echo "$xcode"
+          swift --version
+          echo "::notice title=Toolchain::$(basename "$xcode"), $(swift --version 2>&1 | head -1)"
+      - name: Test the core
+        working-directory: core
+        run: cargo test --locked
+      - name: Load the signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ -n "${MACOS_CERT_P12:-}" ]] || { echo "::error::The MACOS_CERT_P12 secret is missing."; exit 1; }
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pass=$(openssl rand -hex 16)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$kc_pass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kc_pass" "$kc"
+          security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kc_pass" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          id=$(security find-certificate -c "Tavlane Release Signing" -Z "$kc" | awk '/SHA-1/ {print $3}')
+          [[ -n $id ]] || { echo "::error::No Tavlane Release Signing certificate in MACOS_CERT_P12."; exit 1; }
+          echo "SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          echo "::notice title=Signing::Tavlane Release Signing ($id)"
+      - name: Build the app and the DMG
+        run: |
+          [[ "$GITHUB_REF_TYPE" == tag ]] || { echo "Run this on a tag (Use workflow from › Tags), like v0.1.0."; exit 1; }
+          version="${GITHUB_REF_NAME#v}"
+          # CFBundleShortVersionString is numbers only: 0.4.90 for v0.4.90-test.
+          version="${version%%-*}"
+          VERSION="$version" mac/build.sh --dmg
+          cp "dist/Tavlane-$version.dmg" dist/Tavlane.dmg
+          codesign -d -r- "$HOME/Applications/Tavlane.app" 2>&1 | grep -q 'certificate leaf' \
+            || { echo "::error::The app is not signed with the release certificate."; exit 1; }
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
+
+  linux:
+    needs: release
+    # The oldest Ubuntu with GTK 4.12, so the binary runs on it and everything newer.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: GTK 4
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev
+      # The version goes into the binary, so it can tell a newer release from its own.
+      - name: Test and build
+        working-directory: linux
+        run: cargo test --locked && TAVLANE_VERSION="${GITHUB_REF_NAME#v}" cargo build --release --locked
+      - name: Pack
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist/Tavlane
+          cp linux/target/release/tavlane linux/install.sh linux/fonts/Inter-LICENSE.txt LICENSE dist/Tavlane/
+          cp assets/icons/columns-dark.png dist/Tavlane/tavlane.png
+          tar -C dist -czf "dist/Tavlane-$version-linux-x86_64.tar.gz" Tavlane
+          cp "dist/Tavlane-$version-linux-x86_64.tar.gz" dist/Tavlane-linux-x86_64.tar.gz
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz --clobber
+
+  windows:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Rust tests
+        working-directory: core
+        run: cargo test --locked
+      - name: Build the core (x64)
+        working-directory: core
+        run: cargo build --release --locked --lib --bin tavlane
+      - name: Build the core (ARM64)
+        working-directory: core
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          cargo build --release --locked --lib --bin tavlane --target aarch64-pc-windows-msvc
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      # dotnet runs from windows/, where global.json pins the SDK.
+      - name: Test the C# core against the Rust DLL
+        working-directory: windows
+        run: dotnet test tests/Tavlane.Core.Tests -c Release --logger "console;verbosity=normal"
+      - name: Publish the app (x64 and ARM64)
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $root = (Resolve-Path ..).Path
+          dotnet publish src/Tavlane.App -c Release -r win-x64 -p:Platform=x64 `
+            -p:Version=$version -p:CoreLibraryDir="$root/core/target/release/" -o "$root/dist/Tavlane-windows-x64"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet publish src/Tavlane.App -c Release -r win-arm64 -p:Platform=ARM64 `
+            -p:Version=$version -p:CoreLibraryDir="$root/core/target/aarch64-pc-windows-msvc/release/" -o "$root/dist/Tavlane-windows-arm64"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Check the published files
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x64', 'arm64') {
+            foreach ($file in 'Tavlane.exe', 'bin/tavlane.exe', 'tavlane_core.dll', 'Microsoft.UI.Xaml.dll', 'resources.pri') {
+              $path = "dist/Tavlane-windows-$arch/$file"
+              if (-not (Test-Path $path)) { Write-Host "missing $path"; exit 1 }
+            }
+          }
+          $guide = & dist/Tavlane-windows-x64/bin/tavlane.exe help 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or $guide -notmatch 'Working with Tavlane tasks') { Write-Host $guide; exit 1 }
+      - name: Pack
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          Compress-Archive -Path dist/Tavlane-windows-x64/* -DestinationPath "artifacts/Tavlane-$version-windows-x64.zip"
+          Copy-Item "artifacts/Tavlane-$version-windows-x64.zip" artifacts/Tavlane-windows-x64.zip
+          Compress-Archive -Path dist/Tavlane-windows-arm64/* -DestinationPath "artifacts/Tavlane-$version-windows-arm64.zip"
+          Copy-Item "artifacts/Tavlane-$version-windows-arm64.zip" artifacts/Tavlane-windows-arm64.zip
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release upload "$env:GITHUB_REF_NAME" artifacts/*.zip --clobber
+
+  # Only now can people, and the apps' update check, see the release. A skipped Mac build doesn't hold it back.
+  publish:
+    needs: [windows, linux, dmg]
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.dmg.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          fi
