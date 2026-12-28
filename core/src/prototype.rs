@@ -778,13 +778,11 @@ fn root(store_path: &str) -> Result<PathBuf, CoreError> {
     if store_path == crate::store::IN_MEMORY {
         return Err(CoreError::invalid("This store has no folder for prototypes."));
     }
-    Ok(folder.join(
-        if [crate::cli::STORE_FILE, crate::carry_over::OLD_FILE].iter().any(|name| file.eq_ignore_ascii_case(name)) {
-            "Prototypes".to_string()
-        } else {
-            format!("{file}.prototypes")
-        },
-    ))
+    Ok(folder.join(if file.eq_ignore_ascii_case(crate::cli::STORE_FILE) {
+        "Prototypes".to_string()
+    } else {
+        format!("{file}.prototypes")
+    }))
 }
 
 /// A prototype's folder. None of the folders on the way may be a link (a junction, a symbolic

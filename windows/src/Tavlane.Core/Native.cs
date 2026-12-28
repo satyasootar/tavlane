@@ -26,8 +26,6 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "ob_default_store_path")]
     private static partial IntPtr ob_default_store_path();
 
-    [LibraryImport(Library, EntryPoint = "ob_carry_over")]
-    private static partial IntPtr ob_carry_over();
 
     [LibraryImport(Library, EntryPoint = "ob_guide")]
     private static partial IntPtr ob_guide();
@@ -117,12 +115,6 @@ internal static partial class Native
     }
 
     public static string DefaultStorePath() => Take(ob_default_store_path()) ?? "";
-
-    public static void CarryOver()
-    {
-        CheckVersion();
-        if (Take(ob_carry_over()) is { } problem) throw new CoreException(CoreErrorKind.Storage, $"The data from OpenBoard could not be copied: {problem}");
-    }
 
     public static string Guide() => Take(ob_guide()) ?? "";
 

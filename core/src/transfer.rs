@@ -12,8 +12,6 @@ use crate::model::{
 };
 
 const FORMAT: &str = "tavlane";
-/// What files say that were exported before the app was called Tavlane.
-const OLD_FORMAT: &str = "openboard";
 /// Version 2 added lanes, version 3 project keys, task numbers, labels, and five priorities,
 /// version 4 task types, cycles, and modules, version 5 project themes, version 6 sidebar pins, version 7 task history, version 8 archived tasks,
 /// version 9 the agent that holds a task, version 10 commit metadata, version 11 history actor, version 12 work item links,
@@ -412,7 +410,7 @@ fn lane_for(connection: &Connection, task: &TaskItem) -> Result<Lane, CoreError>
 }
 
 fn validate(file: &ExportFile) -> Result<(), CoreError> {
-    if file.format != FORMAT && file.format != OLD_FORMAT {
+    if file.format != FORMAT {
         return Err(CoreError::import(format!("Unknown file format '{}'.", file.format)));
     }
     if file.version > VERSION {
@@ -585,7 +583,7 @@ mod tests {
     #[test]
     fn version_one_files_import_into_lanes_by_status() {
         let json = r#"{
-            "format": "openboard", "version": 1, "exported_at": 1,
+            "format": "tavlane", "version": 1, "exported_at": 1,
             "projects": [{"id": "p1", "name": "Old", "sort_order": 1, "created_at": 1}],
             "tasks": [
                 {"id": "t1", "project_id": "p1", "title": "Build", "status": "doing", "priority": "high",

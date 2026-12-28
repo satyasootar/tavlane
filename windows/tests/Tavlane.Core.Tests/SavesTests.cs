@@ -74,13 +74,12 @@ public sealed class SavesTests
             var path = Path.Combine(folder, "Tavlane.sqlite");
             File.WriteAllText(path, "not a database, and long enough to be read as a broken one");
             Directory.CreateDirectory(Backups.Folder(path));
-            File.WriteAllText(Path.Combine(Backups.Folder(path), "OpenBoard 2026-12-24T14-05-00.json"), temp.Store.ExportJson().Replace("\"tavlane\"", "\"openboard\""));
-            // One from after the new name counts as newer, whatever its time.
-            var renamed = Path.Combine(Backups.Folder(path), "Tavlane 2026-12-23T14-05-00.json");
-            File.WriteAllText(renamed, "{}");
-            Assert.Equal([renamed, Path.Combine(Backups.Folder(path), "OpenBoard 2026-12-24T14-05-00.json")], Backups.Files(path));
-            Assert.Equal("Dec 23, 14:05", Backups.Title(renamed));
-            var backup = Backups.Files(path)[1];
+            File.WriteAllText(Path.Combine(Backups.Folder(path), "Tavlane 2026-12-24T14-05-00.json"), temp.Store.ExportJson());
+            var older = Path.Combine(Backups.Folder(path), "Tavlane 2026-12-23T14-05-00.json");
+            File.WriteAllText(older, "{}");
+            Assert.Equal([Path.Combine(Backups.Folder(path), "Tavlane 2026-12-24T14-05-00.json"), older], Backups.Files(path));
+            Assert.Equal("Dec 23, 14:05", Backups.Title(older));
+            var backup = Backups.Files(path)[0];
             Assert.Equal("Dec 24, 14:05", Backups.Title(backup));
             Backups.Restore(path, backup);
             using var store = ProjectStore.Open(path);

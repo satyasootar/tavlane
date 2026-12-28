@@ -114,7 +114,7 @@ pub struct State {
     pub solid: bool,
     /// Done lanes show items finished in this many days; 0 shows all.
     pub done_days: i64,
-    /// The app icon chosen in Settings, like `columns-dark`.
+    /// The app icon chosen in Settings, like `tavlane-dark`.
     pub icon: String,
     /// Look for a new version once a day, and the day it last looked (`2026-12-22`).
     pub updates: bool,
@@ -510,9 +510,8 @@ fn load_settings(state: &mut State) {
 
 fn build(application: &gtk::Application) {
     let chosen = std::env::var("TAVLANE_STORE").ok().filter(|path| !path.is_empty());
-    let carried = if chosen.is_none() { tavlane_core::carry_over::carry_over() } else { Ok(()) };
     let store_path = chosen.unwrap_or_else(tavlane_core::cli::default_store);
-    let store = match carried.and_then(|()| ProjectStore::open(store_path.clone())) {
+    let store = match ProjectStore::open(store_path.clone()) {
         Ok(store) => store,
         Err(error) => {
             eprintln!("tavlane: {store_path}: {error}");

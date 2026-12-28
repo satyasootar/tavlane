@@ -27,7 +27,6 @@ public sealed class ProjectStore : IDisposable
 
     /// Copies the data from before the app was called Tavlane, when it has none yet. Only for the
     /// default store: a test run never asks for it.
-    public static void CarryOver() => Native.CarryOver();
 
     public static string AgentGuide() => Native.Guide();
 

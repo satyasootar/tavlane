@@ -6,7 +6,6 @@ mod apply;
 mod archive;
 mod attachments;
 mod canvas;
-pub mod carry_over;
 pub mod cli;
 mod clock;
 pub mod connector;

@@ -32,9 +32,6 @@ public sealed class App : Application, IXamlMetadataProvider
     {
         Theme.Install(Resources);
         var launch = Program.Launch;
-        // Before the settings are read, since they are copied too; Open says what went wrong.
-        try { if (!launch.IsTest) ProjectStore.CarryOver(); }
-        catch (Exception error) when (error is CoreException or DllNotFoundException) { Program.Log($"carry over failed: {error}"); }
         var settings = launch.LoadSettings();
         Accent.Apply(Resources, settings);
         if (Open(launch, settings) is { } problem) ShowFailed(launch, settings, problem);
@@ -46,7 +43,6 @@ public sealed class App : Application, IXamlMetadataProvider
         ProjectStore store;
         try
         {
-            if (!launch.IsTest) ProjectStore.CarryOver();
             store = ProjectStore.Open(launch.StorePath);
             if (launch.Seed) SeedData.FillIfEmpty(store);
         }

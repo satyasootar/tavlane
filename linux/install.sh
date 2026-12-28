@@ -22,7 +22,7 @@ else
     exit 1
   fi
   cargo build --release --locked
-  binary=target/release/tavlane icon=../assets/icons/columns-dark.png
+  binary=target/release/tavlane icon=../assets/icons/tavlane-dark.png
 fi
 
 bin="${XDG_BIN_HOME:-$HOME/.local/bin}"

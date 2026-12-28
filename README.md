@@ -1,221 +1,222 @@
+# [![Tavlane: the project board you and your AI agents share](assets/readme/banner.webp)](https://github.com/satyasootar/tavlane/releases/latest)
+
 <p align="center">
-  <img src="assets/icons/columns-light.png" alt="" width="96" height="96">
+  <b>A native project manager for one person and their AI agents.</b><br>
+  Your tasks, designs, and prototypes in one file on your own computer. No account, no cloud, no seats.
 </p>
 
-<h1 align="center">Tavlane</h1>
-
-<p align="center"><b>Plan. Organize. Execute.</b><br>
-A small, native project manager for one person, on your own PC, with room for your AI agents.</p>
+<p align="center">
+  <a href="https://github.com/satyasootar/tavlane/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/satyasootar/tavlane?label=release&color=2C5BDB"></a>
+  <a href="#install"><img alt="Windows, Linux, macOS" src="https://img.shields.io/badge/platform-Windows_%7C_Linux_%7C_macOS-1c1c2a"></a>
+  <a href="#use-it-with-your-agents"><img alt="MCP server built in" src="https://img.shields.io/badge/MCP-built_in-8CABFF"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-1c1c2a"></a>
+</p>
 
 <p align="center">
-  <a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-x64.zip">Download for Windows</a> ·
-  <a href="https://github.com/satyasootar/tavlane/releases">All releases</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#what-its-for">What it's for</a> ·
+  <a href="#a-look-around">A look around</a> ·
+  <a href="#use-it-with-your-agents">Agents &amp; MCP</a> ·
+  <a href="#shortcuts">Shortcuts</a> ·
   <a href="#build-from-source">Build from source</a>
 </p>
 
-<p align="center"><img src="assets/readme-board-windows.webp" alt="Tavlane on Windows: a project's Kanban board with the task panel open beside it, on a lavender theme." width="900"></p>
+<p align="center"><img src="assets/readme/hero.webp" alt="Tavlane in dark mode: a Kanban board with the task panel open, two cards held by Claude and Codex." width="920"></p>
 
-No accounts, no cloud, no seats. Your data stays in one file on your computer, and you can export it
-as JSON whenever you like.
+## Install
 
-## Features
+**Windows** (10 version 2004 or later, x64 or ARM64)
 
-- **Kanban or List.** Backlog as the first column, your own lanes after it, as wide as the window
-allows. Drag a card and the lane makes room; Ctrl+] and Ctrl+[ move it a lane, Ctrl+Enter marks it done.
-- **Work items** with ids like `WEB-12`, four types, five priorities, colored labels, due dates,
-modules, Markdown notes, and a **How to test** checklist of their own.
-- **Task panel** beside the board, as wide as you drag it, with Details and **History**: every
-change to a work item, what it was and what it became, with the time. Ctrl+O opens the item in a
-full editor.
-- **Pictures in the description.** Paste or drop a screenshot between the lines of text, click it to
-see it large, and clean up the pictures of old items when they're no longer needed.
-- **Links** between work items (blocks, relates) and to evidence: a URL or a file.
-- **Projects as spaces.** The sidebar shows one project at a time, and a tab for every project
-sits along its bottom with the project's icon and key (Alt+1 to Alt+9, Ctrl+Alt+→).
-- **A theme per project**: up to three colors, a light or dark sidebar, intensity, and grain, with
-a built-in icon, any emoji, or your own PNG as its icon (Ctrl+Shift+T, Ctrl+Alt+I).
-- **Home** (Ctrl+0): what to do now, across every project. What an agent is working on, what is late,
-due today, or waiting for you, what comes next, and what changed since yesterday.
-Each project's Overview and Modules show how much is done; its settings hold the board's columns, its labels,
-the repository, and which agents worked there.
-- **Ctrl+K** searches every project (titles, ids, notes, labels, modules; words in any order, any
-language), finds settings, and runs any command. `>` is only commands, `#` labels and modules, `@` what an
-agent is working on.
-- **Archive** tasks, designs, and projects: out of every view, history kept, all in one place and back in a click.
-- **Your data**: one SQLite file, export everything or one project as JSON (Ctrl+Shift+E,
-Ctrl+Alt+E), import merged or replacing (Ctrl+Shift+I), and a daily JSON backup. Settings shows what
-the app uses and how much each project stores.
-- **Settings**: light, dark, or system; accent color; card density and what cards show; ten app
-icons in black and white (on Windows also the new logo). A page of the window, with a search over every setting.
-- **Agents**: the `tavlane` command and its MCP server let Claude, Codex, or any agent list,
-add, edit, move, and archive work items, and claim one so two agents never take the same item;
-cards show which agent holds it. The app shows each change within a second. See
-[AGENTS.md](AGENTS.md).
-- **Updates itself** from this repository's releases, after asking.
-- **Keyboard first**: every action is in the menu bar, and Ctrl+/ lists the shortcuts.
+Download [Tavlane-windows-x64.zip](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-x64.zip)
+(or [ARM64](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-arm64.zip)),
+unzip it anywhere, and run `Tavlane.exe`. Nothing else to install: the runtimes are inside.
 
-Try it with test data: File › Import… and pick `samples/sample-data.json`.
+**Linux** (Ubuntu 24.04 or later, GTK 4.12 or later)
 
-## Windows
+```sh
+curl -fsSLO https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz
+tar -xzf Tavlane-linux-x86_64.tar.gz && cd Tavlane && ./install.sh
+```
 
-On Windows the app is called **Tavlane** from the next version on: its window, its icon, and its texts.
-Everything around it keeps the name Tavlane, so nothing you have set up changes: the downloads,
-`Tavlane.exe`, the `tavlane` command, the MCP server, and the data folder.
+**macOS** (15 or later): there is no download yet. [Build it from source](#build-from-source).
 
-Download `Tavlane-windows-x64.zip` (or `-arm64`) from
-[Releases](https://github.com/satyasootar/tavlane/releases), unzip it anywhere, and run
-`Tavlane.exe`. It needs Windows 10 version 2004 or later (Windows 11 for Mica).
-The archive includes the .NET and Windows App SDK runtimes; no separate redistributable is needed.
-`bin\tavlane.exe` is the agent command.
-Tavlane looks for a new version when it starts, every hour while it stays open, and from Help ›
-Check for Updates…; a new version shows as a small card at the bottom of the sidebar. Download gets
-the new zip and checks it; Restart, when you are ready, replaces the app's folder and opens it
-again. Your data isn't touched. Settings › General turns the
-automatic checks off.
-Settings › Agents › “The tavlane command” makes it available in every terminal. Data lives in
-`%APPDATA%\Tavlane\Tavlane.sqlite`, in the same format on every platform.
+Tavlane updates itself from this repository's releases, after asking. Want to look around first?
+Import `samples/sample-data.json` (app menu › File › Import…).
 
-To connect an MCP client on Windows, use the full path to `bin\tavlane.exe` as the
-command and `mcp` as its only argument. It uses the same local database as the app.
+## What it's for
 
-### WSL
+- **Planning your own work.** Board, List, Table, Calendar, and Timeline over the same tasks, with modules, labels, priorities, and dates.
+- **Working with AI agents.** Claude, Codex, Cursor, or any MCP client can read the board, claim a task, and finish it. Cards show who holds what.
+- **Handing work off.** One click copies everything an agent needs for a task: the checklist, how to test it, the project brief, and the linked designs.
+- **Designing before building.** Diagrams on a canvas, and clickable HTML prototypes you comment on and approve.
+- **Keeping it yours.** One SQLite file, a daily JSON backup, export and import whenever you like.
 
-From WSL, run the Windows `bin\tavlane.exe` directly through WSL interop rather than installing
-the Linux `tavlane` binary:
+## A look around
 
-```bash
+### Five views of the same tasks
+
+<p align="center"><img src="assets/readme/views.webp" alt="The List, Timeline, and Calendar views of one project, side by side." width="920"></p>
+
+Drag a card between lanes, a bar along the timeline, or a task onto a day. Type in a table cell, or paste a
+block of cells from a spreadsheet. Every view shares one filter bar.
+
+### Agents work on the same board
+
+<p align="center"><img src="assets/readme/agents.webp" alt="Close-up: two cards that say claude is working and codex is working, and the Hand off popover with its word counts." width="920"></p>
+
+An agent claims a task before it starts, so two agents never take the same one. The card says who is
+working, Home says what each agent finished and what waits for you, and every change is in the task's History
+with the name of who made it.
+
+### Home: what to do now
+
+<p align="center"><img src="assets/readme/home.webp" alt="Home: what agents are working on, what is due today, what comes next, and what changed since yesterday." width="920"></p>
+
+Across every project: what is late, due today, or waiting for your review, what comes next, and what
+changed since yesterday.
+
+### A task, in full
+
+<p align="center"><img src="assets/readme/task.webp" alt="A task as a full page and as a side panel: Markdown notes with a checklist and code, How to test, links, and activity." width="920"></p>
+
+Notes are Markdown, formatted as you type: headings, checklists, code with syntax colors, and pictures
+pasted between the lines. Every task has its own **How to test** checklist, links to other tasks, and a history
+you can restore from.
+
+### Design: diagrams and prototypes
+
+<p align="center"><img src="assets/readme/design.webp" alt="A design page with a flowchart and an ER diagram, and a clickable prototype open in the viewer." width="920"></p>
+
+Draw a flow or a data model on a canvas, or let an agent add one from Mermaid text. Prototypes are small
+HTML pages an agent writes: click through them, pin comments on any element, tune the spacing and colors,
+and approve the version to build.
+
+### Keyboard first
+
+<p align="center"><img src="assets/readme/keys.webp" alt="Close-up: the Ctrl K search and the New task window reading #Blog !high friday from the title." width="920"></p>
+
+`Ctrl K` finds tasks, designs, projects, and settings, and runs any command. In a new task's title,
+`#Blog !high friday` sets the module, the priority, and the due date.
+
+### A theme for every project
+
+<p align="center"><img src="assets/readme/theme.webp" alt="The project theme editor beside a project's Overview." width="920"></p>
+
+Up to three colors, a light or dark sidebar, strength, and grain, so you always know which project you
+are in. The app itself is light, dark, or follows the system.
+
+## Use it with your agents
+
+The `tavlane` command and its MCP server are part of the app. They follow the same rules as the window,
+and the window shows every change within a second.
+
+| Works with | Run |
+| --- | --- |
+| **Claude Code** | `claude mcp add tavlane -- tavlane mcp` |
+| **Codex** | `codex mcp add tavlane -- tavlane mcp` |
+| **Any MCP client** | command `tavlane`, argument `mcp` |
+| **A terminal or a script** | `tavlane help` |
+
+On Windows the command is `bin\tavlane.exe` in the app's folder; Settings › Agents makes it available in
+every terminal and tests the connection.
+
+| Goal | Example |
+| --- | --- |
+| See the projects | `tavlane projects` |
+| List open tasks | `tavlane tasks WEB --status todo` |
+| Take the next task | `tavlane claim WEB --agent claude` |
+| Add a task | `tavlane add WEB "Fix the footer links" --label Bug --priority high` |
+| Add what you did | `tavlane edit WEB-12 --append-notes "Fixed in the footer component."` |
+| Finish it | `tavlane done WEB-12` |
+| Get everything an AI needs | `tavlane handoff WEB-12` |
+| Add a diagram | `tavlane canvas-add WEB "Checkout flow" --mermaid @flow.mmd` |
+| Search every project | `tavlane search "header bug"` |
+
+Agents archive instead of delete, so nothing they do is lost. The full guide is [AGENTS.md](AGENTS.md),
+and [CONNECTORS.md](CONNECTORS.md) explains how to write a connector to another tool.
+
+<details>
+<summary><b>Using WSL?</b></summary>
+
+Run the Windows `tavlane.exe` from WSL instead of installing the Linux binary there:
+
+```sh
 claude mcp add tavlane -- /mnt/c/path/to/Tavlane/bin/tavlane.exe mcp
 ```
 
-Installing the Linux binary inside WSL quietly uses its own store under `~/.local/share/Tavlane/`,
-so edits never appear in the Windows app. Pointing the Linux binary at `/mnt/c/...` with `--store`
-is also unsafe because SQLite WAL mode is not safe across the WSL filesystem bridge. Running the
-Windows `.exe` from WSL avoids both issues and talks directly to the Windows app's store.
+The Linux binary inside WSL keeps its own data under `~/.local/share/Tavlane/`, so its changes never
+reach the Windows app, and SQLite's WAL mode is not safe across `/mnt/c`.
 
-### Build from source
+</details>
 
-Install Rust, the .NET 8 SDK, and Visual Studio 2022 Build Tools with the Desktop development with
-C++ workload and the Windows SDK. Run these commands from a Developer PowerShell at the repository
-root. `dotnet` runs from `windows/`, where `global.json` pins the SDK (dotnet looks for it only in
-the current folder and its parents).
+## Shortcuts
 
-```powershell
-Push-Location core
-cargo build --release --locked --lib --bin tavlane
-Pop-Location
-Push-Location windows
-dotnet publish src/Tavlane.App -c Release -r win-x64 -p:Platform=x64 -o ../dist/Tavlane-windows-x64
-Pop-Location
-& .\dist\Tavlane-windows-x64\Tavlane.exe
-```
+| Do this | Keys |
+| --- | --- |
+| Search and run commands | `Ctrl K` |
+| New task | `Ctrl N` |
+| Home | `Ctrl 0` |
+| Switch project | `Alt 1` to `Alt 9` |
+| Board, List, Table, Calendar, Timeline | `Ctrl Shift 1` to `5` |
+| Open the task as a full page | `Ctrl O` |
+| Move the task a lane | `Ctrl [` and `Ctrl ]` |
+| Mark it done | `Ctrl Enter` |
+| Hand off | `Ctrl Shift H` |
+| Hide the sidebar | `Ctrl S` |
+| Settings | `Ctrl ,` |
 
-## Linux
+The pictures and shortcuts here are the Windows app's; [FEATURE_PARITY.md](FEATURE_PARITY.md) says what
+each platform has.
 
-The same Rust core with a GTK 4 window, in `linux/`. Ubuntu 24.04 or later (GTK 4.12 or later).
-
-From a release: download `Tavlane-linux-x86_64.tar.gz` from the
-[latest release](https://github.com/satyasootar/tavlane/releases/latest), unpack it, and run
-`./install.sh` in the `Tavlane` folder.
-
-That installs `~/.local/bin/tavlane`, a desktop entry, and the icon. A release download looks for
-a new version when it starts, at most once a day, and from Settings; it downloads the new archive,
-checks it, replaces its own binary, and starts again. The Inter font and the app icons
-are inside the binary, so it looks the same on any desktop. `tavlane` alone opens the
-app; with arguments it is the agent command (`tavlane projects`, `tavlane mcp`). The data is
-`~/.local/share/Tavlane/Tavlane.sqlite`, with a daily JSON backup in `Backups` beside it.
-
-| The whole app | CPU when idle | Memory when idle | Video memory |
-| --- | --- | --- | --- |
-| 2.2 MB | 0.1% | 69 MB (31 MB of its own) | 0 |
-
-Measured on Ubuntu with an RTX 5060 and the sample data, 20 seconds after launch with a board open.
-It draws on the CPU by default: the GPU renderer cost 206 MB, 46 MB of video memory, and five times
-the idle CPU for the same flat window. `GSK_RENDERER=gl tavlane` switches it back.
-
-Shortcuts: Ctrl K search and commands, Ctrl N new work item,
-Ctrl Shift N new project, Ctrl 0 Home, Ctrl S sidebar, Ctrl ] and Ctrl [ move the selected item a
-lane, Ctrl Return marks it done, Alt 1 to 9 switch projects, Ctrl , Settings.
-
-Notes are Markdown, formatted as you type; the line with the caret shows its marks. A sideways
-swipe on the sidebar goes to the next project. Right-click a project or a pin to move it. The app
-icon is chosen in Settings.
-
-Build from source:
-
-```bash
-sudo apt install build-essential libgtk-4-dev   # and Rust: https://rustup.rs
-git clone https://github.com/satyasootar/tavlane
-cd tavlane
-linux/install.sh
-```
-
-## macOS
-
-The Mac app (SwiftUI, in `mac/`) shares the core and the data format. This repository doesn't
-publish a Mac download yet; build it from source.
-
-Requirements: macOS 15 or later, the Xcode Command Line Tools (`xcode-select --install`), and
-Rust 1.91 or later (`brew install rustup && rustup default stable`). Xcode itself isn't needed.
-
-```bash
-git clone https://github.com/satyasootar/tavlane
-cd tavlane
-mac/build.sh --open
-```
-
-This builds the Rust core, generates the Swift bindings, builds the app, installs it to
-`~/Applications/Tavlane.app`, and links the agent command to `~/.local/bin/tavlane`.
-`mac/build.sh --dmg` also writes `dist/Tavlane-<version>.dmg`; `mac/build.sh --clean` removes all
-build output. Data lives in `~/Library/Application Support/Tavlane/Tavlane.sqlite`.
-Tavlane › Check for Updates… installs a newer release when it carries a DMG.
-
-## Agents
-
-```bash
-tavlane help                                  # the guide, for people and agents
-tavlane add WEB "Fix the footer links" --label Bug
-tavlane claim WEB-12 --agent claude              # no other agent can take it now
-claude mcp add tavlane -- tavlane mcp       # or any MCP client
-```
-
-Agents use the same names and rules as the app, and archive instead of delete. The full guide is
-[AGENTS.md](AGENTS.md).
-
-## How it's built
-
-Three native apps share one Rust core (`core/`): models, rules, SQLite, export and import, and the
-agent command.
-
-| Platform | UI | Bridge to the core |
-| --- | --- | --- |
-| macOS | SwiftUI in `mac/` | UniFFI Swift bindings |
-| Windows | WinUI 3 in `windows/` (C#) | JSON C ABI (`core/src/ffi.rs`) |
-| Linux | GTK 4 in `linux/` (Rust) | direct crate dependency |
+## Your data
 
 | Platform | Data file |
 | --- | --- |
-| macOS | `~/Library/Application Support/Tavlane/Tavlane.sqlite` |
 | Windows | `%APPDATA%\Tavlane\Tavlane.sqlite` |
 | Linux | `~/.local/share/Tavlane/Tavlane.sqlite` |
+| macOS | `~/Library/Application Support/Tavlane/Tavlane.sqlite` |
 
-The second half of [AGENTS.md](AGENTS.md) is the map of
-the code and its rules, for people and agents changing it.
+The format is the same on every platform. Export everything, or one project, as JSON; import it merged or
+replacing; a JSON backup is written every day beside the data file. The app sends nothing anywhere unless
+you set up a connector: by itself it only checks for a new release, which you can turn off.
 
-## Contributing
+## Build from source
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Three native apps share one Rust core (`core/`): models, rules, SQLite, export and import, and the agent command.
 
-## Trademarks
+| Platform | UI | Bridge to the core |
+| --- | --- | --- |
+| Windows | WinUI 3 in `windows/` (C#) | JSON C ABI (`core/src/ffi.rs`) |
+| Linux | GTK 4 in `linux/` (Rust) | direct crate dependency |
+| macOS | SwiftUI in `mac/` | UniFFI Swift bindings |
 
-The Windows app shows who made or finished a work item with the provider's own logo where it has
-one, and a letter tile for the others. Each logo belongs to its owner and is used only to name the
-agent that did the work; Tavlane is not affiliated with or endorsed by any of them.
+**Windows.** Rust, the .NET 8 SDK, and Visual Studio 2022 Build Tools with the Desktop development with C++
+workload. From a Developer PowerShell at the repository root:
 
-- Cursor: the Cursor cube, from [cursor.com/brand](https://cursor.com/brand)
-- Mistral AI: the Mistral AI mark, from [mistral.ai](https://mistral.ai/brand)
+```powershell
+Push-Location core; cargo build --release --locked --lib --bin tavlane; Pop-Location
+Push-Location windows; dotnet publish src/Tavlane.App -c Release -r win-x64 -p:Platform=x64 -o ../dist/Tavlane-windows-x64; Pop-Location
+& .\dist\Tavlane-windows-x64\Tavlane.exe
+```
+
+**Linux**
+
+```sh
+sudo apt install build-essential libgtk-4-dev   # and Rust: https://rustup.rs
+git clone https://github.com/satyasootar/tavlane && cd tavlane
+linux/install.sh
+```
+
+**macOS.** The Xcode Command Line Tools and Rust 1.91 or later; Xcode itself isn't needed.
+
+```sh
+git clone https://github.com/satyasootar/tavlane && cd tavlane
+mac/build.sh --open
+```
+
+The second half of [AGENTS.md](AGENTS.md) is the map of the code and its rules, for people and agents
+changing it.
 
 ## License
 
 [MIT](LICENSE)
-
-The MIT license covers Tavlane's own code and art, not the logos above.
