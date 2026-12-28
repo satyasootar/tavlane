@@ -5,49 +5,38 @@ namespace Tavlane.Core;
 
 public static class AppIconArt
 {
-    private abstract record Shape(double Alpha)
-    {
-        /// Its own colour (0xRRGGBB) on a light and a dark tile; without one it takes the ink.
-        public (uint Light, uint Dark)? Color { get; init; }
-    }
+    private abstract record Shape(double Alpha);
     private sealed record Box(double X, double Y, double W, double H, double R, double Alpha, double Stroke = 0) : Shape(Alpha);
     private sealed record Disc(double X, double Y, double R, double Alpha, double Stroke = 0) : Shape(Alpha);
     private sealed record Line((double X, double Y)[] Points, double Width, double Alpha) : Shape(Alpha);
     private sealed record Arc(double X, double Y, double R, double From, double To, double Width, double Alpha) : Shape(Alpha);
     private sealed record LeftHalf(double X, double Y, double R, double Alpha) : Shape(Alpha);
-    /// Two boxes as one piece, with the inner corner where they meet rounded by `Fillet`.
-    private sealed record Joined(Box Bar, Box Stem, double Fillet, double Alpha) : Shape(Alpha);
+    /// A filled outline, its points joined by straight lines and closed.
+    private sealed record Area((double X, double Y)[] Points, double Alpha) : Shape(Alpha);
     /// A line cut out of the shapes before it: the tile shows through.
     private sealed record Cut((double X, double Y)[] Points, double Width) : Shape(1);
 
     private static double Polyline((double X, double Y)[] points, double x, double y) =>
         Enumerable.Range(0, points.Length - 1).Min(index => Segment(x, y, points[index], points[index + 1]));
 
-    private static readonly (uint, uint) CardBlue = (0x2C5BDB, 0x8CABFF);
-
     /// <summary>
-    /// The mark of Tavlane on its own grid, `unit` wide: 14 units, strokes of 4, a gap of 1. A T
-    /// whose bar ends in a card.
+    /// The mark of Tavlane: two slanted tiles that link, the second the first turned half round.
+    /// The points are the outline of `assets/icons/Tavlane-Black.svg` on the 100 grid.
     /// </summary>
-    private static Shape[] Mark(double unit) =>
+    private static readonly (double X, double Y)[] Tile =
     [
-        new Joined(new Box(0, 0, 9 * unit, 4 * unit, 1.25 * unit, 1), new Box(5 * unit, 0, 4 * unit, 14 * unit, 1.25 * unit, 1), 0.6 * unit, 1),
-        new Box(10 * unit, 0, 4 * unit, 4 * unit, 1.25 * unit, 1) { Color = CardBlue },
+        (25.7, 12.4), (73.8, 12.4), (75.6, 12.6), (77.0, 13.4), (78.0, 14.5), (78.6, 15.8), (78.6, 17.4), (78.1, 19.0), (66.9, 41.4), (65.7, 43.3), (64.3, 44.8), (62.6, 45.8), (60.7, 46.5), (58.6, 46.7), (42.9, 46.7), (39.7, 47.0), (36.9, 47.9), (34.5, 49.4), (32.4, 51.5), (30.7, 54.3), (26.4, 62.9), (5.5, 62.9), (3.6, 62.6), (2.1, 61.8), (1.1, 60.6), (0.6, 59.1), (0.6, 57.3), (1.2, 55.5), (20.0, 16.2), (20.8, 14.8), (21.8, 13.8), (23.0, 13.0), (24.3, 12.5),
     ];
-
-    /// The mark drawn for 16 px, on whole pixels: 12 px wide, strokes of 3, a gap of 1.
-    private static readonly Shape[] SmallMark =
-    [
-        new Joined(new Box(0, 0, 8, 3, 1, 1), new Box(5, 0, 3, 12, 1, 1), 0, 1),
-        new Box(9, 0, 3, 3, 1, 1) { Color = CardBlue },
-    ];
+    private static readonly Shape[] Mark = [new Area(Tile, 1), new Area(Tile.Select(point => (100 - point.X, 100 - point.Y)).ToArray(), 1)];
+    /// The tile and the mark's colour for the Tavlane icon, as blue, green, red: #07090E and #ECE8E1.
+    private static readonly double[] Ink = [0x0E / 255.0, 0x09 / 255.0, 0x07 / 255.0], Bone = [0xE1 / 255.0, 0xE8 / 255.0, 0xEC / 255.0];
 
     private static Shape[] Glyph(AppIconStyle style)
     {
         const double full = 1, soft = 0.5;
         return style switch
         {
-            AppIconStyle.Tavlane => Mark(100 / 14.0),
+            AppIconStyle.Tavlane => Mark,
             // The mark from before the name Tavlane (the style keeps its stored name): a card behind, a finished card in front.
             AppIconStyle.Columns => new Shape[]
             {
@@ -108,22 +97,24 @@ public static class AppIconArt
         Disc disc when disc.Stroke > 0 => Math.Abs(Math.Sqrt(Math.Pow(x - disc.X, 2) + Math.Pow(y - disc.Y, 2)) - disc.R) - disc.Stroke / 2,
         Disc disc => Math.Sqrt(Math.Pow(x - disc.X, 2) + Math.Pow(y - disc.Y, 2)) - disc.R,
         Line line => Polyline(line.Points, x, y) - line.Width / 2,
-        Joined joined => JoinedDistance(joined, x, y),
+        Area area => AreaDistance(area.Points, x, y),
         Cut cut => Polyline(cut.Points, x, y) - cut.Width / 2,
         Arc arc => ArcDistance(arc, x, y) - arc.Width / 2,
         LeftHalf half => Math.Max(Math.Sqrt(Math.Pow(x - half.X, 2) + Math.Pow(y - half.Y, 2)) - half.R, x - half.X),
         _ => double.MaxValue,
     };
 
-    /// The nearer of the two boxes, never their sum, so the edge they share is no darker.
-    private static double JoinedDistance(Joined joined, double x, double y)
+    /// Below 0 inside the outline, by how far from its edge.
+    private static double AreaDistance((double X, double Y)[] points, double x, double y)
     {
-        var (bar, stem, fillet) = (joined.Bar, joined.Stem, joined.Fillet);
-        var distance = Math.Min(Distance(bar, x, y), Distance(stem, x, y));
-        // Filled outside the circle that touches both edges. The square reaches as far into the boxes
-        // again, where their own edges end at the corner and would leave a light seam.
-        var (dx, dy) = (x - (stem.X - fillet), bar.Y + bar.H + fillet - y);
-        return dx >= 0 && dx <= 2 * fillet && dy >= 0 && dy <= 2 * fillet ? Math.Min(distance, fillet - Math.Sqrt(dx * dx + dy * dy)) : distance;
+        var (edge, inside) = (double.MaxValue, false);
+        for (var index = 0; index < points.Length; index++)
+        {
+            var (a, b) = (points[index], points[(index + 1) % points.Length]);
+            edge = Math.Min(edge, Segment(x, y, a, b));
+            if (a.Y > y != b.Y > y && x < a.X + (y - a.Y) * (b.X - a.X) / (b.Y - a.Y)) inside = !inside;
+        }
+        return inside ? -edge : edge;
     }
 
     private static double ArcDistance(Arc arc, double x, double y)
@@ -148,16 +139,11 @@ public static class AppIconArt
         var tile = size * (1 - 2 * margin);
         var origin = size * margin;
         var radius = tile * 0.225;
-        var glyphSide = tile * 0.58;
+        var brand = style == AppIconStyle.Tavlane;
+        var (tileColor, markColor) = dark ? (Ink, Bone) : (Bone, Ink);
+        var glyphSide = tile * (brand ? 0.69 : 0.58);
         var glyphOrigin = origin + (tile - glyphSide) / 2;
         var gridPerPixel = 100 / glyphSide;
-        if (style == AppIconStyle.Tavlane && size is 16 or 20 or 24)
-        {
-            // Small sizes sit on whole pixels: a grid unit is a pixel.
-            shapes = size == 16 ? SmallMark : Mark(1);
-            glyphOrigin = (size - (size == 16 ? 12 : 14)) / 2;
-            gridPerPixel = 1;
-        }
         var channels = new double[3];
         for (var row = 0; row < size; row++)
         {
@@ -171,14 +157,14 @@ public static class AppIconArt
                 var paper = gray;
                 var gx = (px - glyphOrigin) * gridPerPixel;
                 var gy = (py - glyphOrigin) * gridPerPixel;
-                Array.Fill(channels, gray);
+                for (var channel = 0; channel < 3; channel++) channels[channel] = brand ? tileColor[channel] : gray;
                 foreach (var shape in shapes)
                 {
                     var coverage = Math.Clamp(0.5 - Distance(shape, gx, gy) / gridPerPixel, 0, 1) * shape.Alpha;
                     for (var channel = 0; channel < 3; channel++)
                     {
                         // Blue, green, red.
-                        var to = shape.Color is { } own ? (((dark ? own.Dark : own.Light) >> (8 * channel)) & 0xFF) / 255.0 : shape is Cut ? paper : ink;
+                        var to = brand ? markColor[channel] : shape is Cut ? paper : ink;
                         channels[channel] += (to - channels[channel]) * coverage;
                     }
                 }

@@ -573,7 +573,7 @@ public sealed class SettingsPage
         Button change = null!;
         change = Ui.Button("", () =>
         {
-            var look = Settings.Choice(SettingKey.AppIconLook, AppIconLook.Light);
+            var look = Settings.Choice(SettingKey.AppIconLook, AppIconLook.Dark);
             var chosen = Chosen();
             Flyout flyout = null!;
             var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 72, ItemHeight = 84, MaximumRowsOrColumns = 5 };
@@ -614,7 +614,7 @@ public sealed class SettingsPage
         void Read() => Opens(change, Chosen().Title(), "App icon");
         Read();
         Also(SettingKey.AppIcon, Read);
-        return Ui.Row(8, change, Segments(SettingEntry.AppIconLook, AppIconLook.Light, value => value.Title(), "setting-icon-look"));
+        return Ui.Row(8, change, Segments(SettingEntry.AppIconLook, AppIconLook.Dark, value => value.Title(), "setting-icon-look"));
     }
 
     // Tasks

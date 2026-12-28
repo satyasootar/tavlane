@@ -233,7 +233,7 @@ Headline gaps:
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Glass" is a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ a panel beside the sidebar: named palettes, Strength and Grain sliders, Show in, Reset; Strength 0 draws no colour | ✅ same editor incl. live preview |
 | Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ❌ no setting; theme always tints window, sidebar, and page |
-| App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ✅ runtime `.ico`, applies immediately; an eleventh style, the Tavlane logo, is the default | ◐ name-only dropdown, no thumbnails; writes hicolor PNG |
+| App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ✅ runtime `.ico`, applies immediately; an eleventh style, the Tavlane logo, is the default | ◐ only the Tavlane logo in its two looks; name-only dropdown, no thumbnails; writes hicolor PNG |
 | Open at launch (Home or last project) | ✅ | ✅ | ◐ last project restored; no setting |
 | Settings storage | ✅ UserDefaults | ✅ `settings.json` beside the store | ✅ key=value file in XDG config |
 

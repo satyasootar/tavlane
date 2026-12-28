@@ -16,30 +16,7 @@ macro_rules! icons {
             &[$(($name, include_bytes!(concat!("../../assets/icons/", $name, ".png")))),*];
     };
 }
-icons!(
-    "tavlane-dark",
-    "tavlane-light",
-    "checklist-dark",
-    "checklist-light",
-    "checkmark-dark",
-    "checkmark-light",
-    "columns-dark",
-    "columns-light",
-    "cycle-dark",
-    "cycle-light",
-    "focus-dark",
-    "focus-light",
-    "forward-dark",
-    "forward-light",
-    "modules-dark",
-    "modules-light",
-    "progress-dark",
-    "progress-light",
-    "roadmap-dark",
-    "roadmap-light",
-    "stack-dark",
-    "stack-light",
-);
+icons!("tavlane-dark", "tavlane-light",);
 pub const DEFAULT_ICON: &str = "tavlane-dark";
 
 #[link(name = "fontconfig")]
