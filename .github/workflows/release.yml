@@ -139,8 +139,8 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           mkdir -p dist/Tavlane
-          cp linux/target/release/tavlane linux/install.sh linux/fonts/Inter-LICENSE.txt LICENSE dist/Tavlane/
-          cp assets/icons/columns-dark.png dist/Tavlane/tavlane.png
+          cp linux/target/release/tavlane linux/install.sh linux/fonts/Inter-LICENSE.txt LICENSE NOTICE dist/Tavlane/
+          cp assets/icons/tavlane-dark.png dist/Tavlane/tavlane.png
           tar -C dist -czf "dist/Tavlane-$version-linux-x86_64.tar.gz" Tavlane
           cp "dist/Tavlane-$version-linux-x86_64.tar.gz" dist/Tavlane-linux-x86_64.tar.gz
       - name: Attach to the release

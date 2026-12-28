@@ -17,8 +17,7 @@ public static class Backups
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    /// By name, which holds the time. Backups from before the name Tavlane begin with OpenBoard, which
-    /// sorts before it, so they count as older.
+    /// By name, which holds the time.
     private static IEnumerable<string> Newest(string folder) =>
         Directory.GetFiles(folder, "*.json").OrderByDescending(Path.GetFileName, StringComparer.Ordinal);
 

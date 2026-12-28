@@ -15,6 +15,8 @@ param(
     [string] $From
 )
 $ErrorActionPreference = 'Stop'
+# Kept under a name of its own: PowerShell names ignore case, and a function's $window is found in place of -Window.
+$windowPlace = $Window
 # winapp and tavlane print UTF-8; Windows PowerShell would read it as the system's code page.
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -184,7 +186,7 @@ foreach ($theme in $Themes) {
     # since OB-49; the steps below were written for both shown.
     $env:APP_SET = "appearance=$theme,launchPage=home,sidebarShowsPlanning=true,doneDisplay=expanded,showCreatedBy=true"
     if ($From) { $env:APP_SET = $env:APP_SET -replace 'launchPage=home', 'launchPage=lastProject' }
-    if ($Window) { $env:APP_WINDOW = $Window }
+    if ($windowPlace) { $env:APP_WINDOW = $windowPlace }
     $env:APP_PICK_FILE = Join-Path $folder 'export.json'
     # What the update check reads in a test run, in place of GitHub's newest release.
     $env:APP_UPDATE_FEED = Join-Path $folder 'release.json'

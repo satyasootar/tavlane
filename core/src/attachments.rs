@@ -63,13 +63,11 @@ pub(crate) fn root(store_path: &str) -> Result<PathBuf, CoreError> {
     if store_path == crate::store::IN_MEMORY {
         return Err(CoreError::invalid("This store has no folder for images."));
     }
-    Ok(folder.join(
-        if [crate::cli::STORE_FILE, crate::carry_over::OLD_FILE].iter().any(|name| file.eq_ignore_ascii_case(name)) {
-            "Screenshots".to_string()
-        } else {
-            format!("{file}.screenshots")
-        },
-    ))
+    Ok(folder.join(if file.eq_ignore_ascii_case(crate::cli::STORE_FILE) {
+        "Screenshots".to_string()
+    } else {
+        format!("{file}.screenshots")
+    }))
 }
 
 /// A folder name for an id: the id itself when it is a UUID as the store writes them, otherwise its

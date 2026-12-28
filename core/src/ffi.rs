@@ -130,17 +130,6 @@ pub extern "C" fn ob_default_store_path() -> *mut c_char {
     owned(crate::cli::default_store_path().to_string_lossy().into_owned())
 }
 
-/// Copies the data from before the app was called Tavlane, when it has none yet. Null when all is
-/// well, else what went wrong.
-#[unsafe(no_mangle)]
-pub extern "C" fn ob_carry_over() -> *mut c_char {
-    match catch_unwind(crate::carry_over::carry_over) {
-        Ok(Ok(())) => std::ptr::null_mut(),
-        Ok(Err(error)) => owned(error.to_string()),
-        Err(_) => owned("The copy stopped.".into()),
-    }
-}
-
 /// The agent guide (`tavlane help`), for the app's Help menu.
 #[unsafe(no_mangle)]
 pub extern "C" fn ob_guide() -> *mut c_char {

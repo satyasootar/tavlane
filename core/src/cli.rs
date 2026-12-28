@@ -14,7 +14,6 @@ use crate::agent::{self, Command};
 pub fn run(mut args: Vec<String>) -> i32 {
     let chosen =
         take_store_option(&mut args).or_else(|| std::env::var("TAVLANE_STORE").ok().filter(|path| !path.is_empty()));
-    let is_default = chosen.is_none();
     let store_path = chosen.unwrap_or_else(default_store);
 
     let command = match agent::parse_command(&args) {
@@ -28,9 +27,6 @@ pub fn run(mut args: Vec<String>) -> i32 {
         }
         Command::Refused(message) => return fail(&message),
         _ => {}
-    }
-    if is_default && let Err(error) = crate::carry_over::carry_over() {
-        return fail(&format!("The data from OpenBoard could not be copied: {error}"));
     }
     // The app creates the store; an agent pointed at a missing file is most likely a typo.
     if !std::path::Path::new(&store_path).exists() {

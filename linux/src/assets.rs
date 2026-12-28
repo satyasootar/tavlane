@@ -17,6 +17,8 @@ macro_rules! icons {
     };
 }
 icons!(
+    "tavlane-dark",
+    "tavlane-light",
     "checklist-dark",
     "checklist-light",
     "checkmark-dark",
@@ -38,7 +40,7 @@ icons!(
     "stack-dark",
     "stack-light",
 );
-pub const DEFAULT_ICON: &str = "columns-dark";
+pub const DEFAULT_ICON: &str = "tavlane-dark";
 
 #[link(name = "fontconfig")]
 unsafe extern "C" {
@@ -61,7 +63,7 @@ pub fn load_font() {
 
 /// The app icon `name` (or the default) as a texture, for the sidebar.
 pub fn icon_texture(name: &str) -> Option<gtk4::gdk::Texture> {
-    let bytes = ICONS.iter().find(|(n, _)| *n == name).map_or(ICONS[4].1, |(_, b)| b);
+    let bytes = ICONS.iter().find(|(n, _)| *n == name).map_or(ICONS[0].1, |(_, b)| b);
     gtk4::gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)).ok()
 }
 
@@ -72,7 +74,7 @@ pub fn icon_path() -> PathBuf {
 
 /// Writes the icon `name` where launchers look for it.
 pub fn set_icon(name: &str) -> std::io::Result<()> {
-    let bytes = ICONS.iter().find(|(n, _)| *n == name).map_or(ICONS[4].1, |(_, b)| b);
+    let bytes = ICONS.iter().find(|(n, _)| *n == name).map_or(ICONS[0].1, |(_, b)| b);
     let path = icon_path();
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -92,7 +94,7 @@ mod tests {
     #[test]
     fn carries_the_font_and_every_icon() {
         assert!(super::INTER.len() > 100_000);
-        assert_eq!(super::ICONS[4].0, super::DEFAULT_ICON);
+        assert_eq!(super::ICONS[0].0, super::DEFAULT_ICON);
         assert!(super::ICONS.iter().all(|(_, png)| png.starts_with(b"\x89PNG")));
     }
 }
