@@ -487,8 +487,11 @@ public class AppIconTests
     [Fact]
     public void TheExecutableIconIsTheDefaultDrawnIcon()
     {
-        var committed = Images(File.ReadAllBytes(Path.Combine(Repository(), "windows", "src", "Tavlane.App", "Assets", "Tavlane.ico")));
-        var drawn = Images(AppIconArt.Ico(AppIconStyle.Tavlane, AppIconLook.Light));
+        var file = Path.Combine(Repository(), "windows", "src", "Tavlane.App", "Assets", "Tavlane.ico");
+        // After the drawing changed: run this test once with WRITE_ICON=1 to make the file again.
+        if (Environment.GetEnvironmentVariable("WRITE_ICON") == "1") File.WriteAllBytes(file, AppIconArt.Ico(AppIconStyle.Tavlane, AppIconLook.Dark));
+        var committed = Images(File.ReadAllBytes(file));
+        var drawn = Images(AppIconArt.Ico(AppIconStyle.Tavlane, AppIconLook.Dark));
         Assert.Equal(drawn.Keys.Order(), committed.Keys.Order());
         foreach (var (size, pixels) in drawn)
         {
@@ -512,14 +515,18 @@ public class AppIconTests
     }
 
     [Fact]
-    public void TheNewMarkIsSharpWhenSmallAndLeavesTheOldIconsAsTheyWere()
+    public void TheMarkIsTwoTilesInItsOwnColoursAndTheOldIconsAreAsTheyWere()
     {
-        // 16 px: strokes of 3 on whole pixels, 2 px from each edge, and a blue card after a gap of 1.
-        var small = AppIconArt.Render(AppIconStyle.Tavlane, AppIconLook.Light, 16, 0);
-        (byte Red, byte Blue) At(int x, int y) => (small[(y * 16 + x) * 4 + 2], small[(y * 16 + x) * 4]);
-        Assert.Equal(((byte)15, (byte)15), At(8, 10));
-        Assert.Equal(((byte)0x2C, (byte)0xDB), At(12, 3));
-        Assert.True(At(10, 3).Red > 230 && At(6, 10).Red > 230 && At(8, 14).Red > 230, "nothing beside the strokes");
+        // 64 px: bone (#ECE8E1) tiles on an ink (#07090E) ground, which shows between them in the middle.
+        foreach (var (look, mark, ground) in new[] { (AppIconLook.Dark, 0xEC, 0x07), (AppIconLook.Light, 0x07, 0xEC) })
+        {
+            var icon = AppIconArt.Render(AppIconStyle.Tavlane, look, 64, 0);
+            int Red(int x, int y) => icon[(y * 64 + x) * 4 + 2];
+            Assert.Equal(mark, Red(27, 23));
+            Assert.Equal(mark, Red(36, 40));
+            Assert.Equal(ground, Red(32, 32));
+            Assert.Equal(ground, Red(32, 4));
+        }
 
         // The ten styles from before, as they were drawn before a shape could have a colour.
         using var all = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);

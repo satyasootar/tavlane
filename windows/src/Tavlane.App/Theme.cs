@@ -82,8 +82,6 @@ public static class Theme
     public static readonly Tone Review = new(0x0C7480, 0x62C6D2, UIElementType.WindowText);
     public static readonly Tone Pink = new(0xB2357C, 0xEE8DC0, UIElementType.WindowText);
     public static readonly Tone Violet = new(0x6B4FC0, 0xB7A3FA, UIElementType.WindowText);
-    /// The card in the logo. It follows neither the accent nor the project's theme.
-    public static readonly Tone Logo = new(DefaultAccentLight, DefaultAccentDark, UIElementType.WindowText);
     /// The blue of a label, whatever the accent is.
     private static readonly Tone LabelBlue = new(DefaultAccentLight, DefaultAccentDark, UIElementType.WindowText);
 
