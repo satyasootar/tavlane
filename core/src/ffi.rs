@@ -1,0 +1,968 @@
+//! The C ABI the Windows app (C#, `windows/src/Tavlane.Core/Native.cs`) uses to reach the store.
+//!
+//! The Swift app goes through UniFFI. C# has no UniFFI generator that keeps up with it, so this is a
+//! small, fixed C surface instead, with JSON as the wire format: every model already serializes with
+//! serde, so a new store method needs one line in [`dispatch`] and nothing else changes shape.
+//!
+//! Safety rules, kept by every function here:
+//! - No panic crosses the boundary: each entry point runs inside `catch_unwind` and reports a panic
+//!   as an error value.
+//! - Null pointers and strings that aren't UTF-8 are errors, never undefined behavior.
+//! - Strings returned to the caller are owned by Rust and must go back through [`ob_string_free`];
+//!   a store handle from [`ob_store_open`] goes back through [`ob_store_close`], once.
+//!
+//! A call answers `{"ok": <value>}` or `{"error": {"kind": "...", "message": "..."}}`. Kinds are
+//! `storage`, `not_found`, `invalid_input`, `import` (the [`CoreError`] cases), and `bad_call` for a
+//! method or argument the bridge doesn't know.
+
+use std::ffi::{CStr, CString, c_char};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::error::CoreError;
+use crate::model::{
+    AgentSession, Cycle, LinkKind, Module, NewProject, PinKind, Project, TaskItem, TaskLabel, TaskStatus,
+};
+use crate::store::ProjectStore;
+use crate::transfer::ImportMode;
+
+/// Bumped when a function here changes signature or a call changes meaning.
+pub const ABI_VERSION: u32 = 1;
+
+/// An open store, as the caller holds it.
+pub struct StoreHandle {
+    store: Arc<ProjectStore>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+/// Opens or creates the store at `path`. Returns null and sets `*error` (when `error` isn't null) to
+/// an owned message on failure.
+///
+/// # Safety
+/// `path` must be null or a NUL-terminated string; `error` must be null or point to writable memory
+/// for one pointer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ob_store_open(path: *const c_char, error: *mut *mut c_char) -> *mut StoreHandle {
+    let opened = catch_unwind(|| {
+        // SAFETY: the caller passes null or a NUL-terminated string.
+        let path = unsafe { text(path) }.map_err(|message| CoreError::InvalidInput { message })?;
+        ProjectStore::open(path)
+    });
+    let failure = match opened {
+        Ok(Ok(store)) => return Box::into_raw(Box::new(StoreHandle { store })),
+        Ok(Err(error)) => error.to_string(),
+        Err(_) => "The store panicked while opening.".to_string(),
+    };
+    if !error.is_null() {
+        // SAFETY: the caller passes null or a pointer to writable memory for one pointer.
+        unsafe { *error = owned(failure) };
+    }
+    std::ptr::null_mut()
+}
+
+/// Closes a store from [`ob_store_open`]. Null is ignored.
+///
+/// # Safety
+/// `handle` must be null or a handle from [`ob_store_open`] that hasn't been closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ob_store_close(handle: *mut StoreHandle) {
+    if !handle.is_null() {
+        // SAFETY: the handle came from `Box::into_raw` in `ob_store_open` and is closed once.
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(handle) })));
+    }
+}
+
+/// Runs one store method with JSON arguments (an object, or null for none) and returns the JSON
+/// answer described in the module docs. Never returns null.
+///
+/// # Safety
+/// `handle` must be null or a live handle from [`ob_store_open`]; `method` and `arguments` must be
+/// null or NUL-terminated strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ob_store_call(
+    handle: *const StoreHandle,
+    method: *const c_char,
+    arguments: *const c_char,
+) -> *mut c_char {
+    let answer = catch_unwind(AssertUnwindSafe(|| {
+        if handle.is_null() {
+            return bad_call("The store is not open.");
+        }
+        // SAFETY: a non-null handle is live, per the contract above.
+        let store = unsafe { &(*handle).store };
+        // SAFETY: the caller passes null or NUL-terminated strings.
+        let (method, arguments) = match unsafe { (text(method), optional_text(arguments)) } {
+            (Ok(method), Ok(arguments)) => (method, arguments),
+            (Err(message), _) | (_, Err(message)) => return bad_call(&message),
+        };
+        let arguments = match arguments.map(|raw| serde_json::from_str::<Value>(&raw)).transpose() {
+            Ok(value) => value.unwrap_or(Value::Null),
+            Err(error) => return bad_call(&format!("The arguments are not JSON: {error}")),
+        };
+        call(store, &method, &arguments)
+    }))
+    .unwrap_or_else(|_| json!({ "error": { "kind": "panic", "message": "The store panicked." } }));
+    owned(answer.to_string())
+}
+
+/// Frees a string this library returned. Null is ignored.
+///
+/// # Safety
+/// `value` must be null or a string from this library that hasn't been freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ob_string_free(value: *mut c_char) {
+    if !value.is_null() {
+        // SAFETY: the string came from `CString::into_raw` in `owned` and is freed once.
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { CString::from_raw(value) })));
+    }
+}
+
+/// The store the app and the `tavlane` command use when no other is given, for this platform.
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_default_store_path() -> *mut c_char {
+    owned(crate::cli::default_store_path().to_string_lossy().into_owned())
+}
+
+/// Copies the data from before the app was called Tavlane, when it has none yet. Null when all is
+/// well, else what went wrong.
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_carry_over() -> *mut c_char {
+    match catch_unwind(crate::carry_over::carry_over) {
+        Ok(Ok(())) => std::ptr::null_mut(),
+        Ok(Err(error)) => owned(error.to_string()),
+        Err(_) => owned("The copy stopped.".into()),
+    }
+}
+
+/// The agent guide (`tavlane help`), for the app's Help menu.
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_guide() -> *mut c_char {
+    owned(crate::agent::guide().to_string())
+}
+
+/// Runs `method` on `store`: the same answer [`ob_store_call`] returns, as a value.
+pub fn call(store: &Arc<ProjectStore>, method: &str, arguments: &Value) -> Value {
+    match dispatch(store, method, arguments) {
+        Ok(Ok(value)) => json!({ "ok": value }),
+        Ok(Err(error)) => {
+            let kind = match &error {
+                CoreError::Storage { .. } => "storage",
+                CoreError::NotFound { .. } => "not_found",
+                CoreError::InvalidInput { .. } => "invalid_input",
+                CoreError::Import { .. } => "import",
+            };
+            json!({ "error": { "kind": kind, "message": error.to_string() } })
+        }
+        Err(message) => bad_call(&message),
+    }
+}
+
+/// The outer `Result` is a bad call (unknown method, missing or malformed argument); the inner one is
+/// the store's own answer.
+fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<Value, CoreError>, String> {
+    let a = Args(args);
+    Ok(match method {
+        "projects" => to_json(store.projects(a.get("include_archived")?)),
+        "create_project" => to_json(store.create_project(a.get("name")?)),
+        "create_project_from" => to_json(store.create_project_from(a.get::<NewProject>("draft")?)),
+        "start_project" => {
+            to_json(store.start_project(a.get::<NewProject>("draft")?, a.get("notes")?, a.get("folder")?))
+        }
+        "check_project_key" => to_json(store.check_project_key(a.get("key")?)),
+        "check_project_folder" => to_json(store.check_project_folder(a.get("path")?)),
+        "suggest_project_key" => to_json(store.first_key(a.get("name")?)),
+        "check_import_file" => to_json(store.check_import_file(a.get("content")?)),
+        "rename_project" => to_json(store.rename_project(a.get("id")?, a.get("name")?)),
+        "update_project" => to_json(store.update_project(a.get::<Project>("project")?)),
+        "save_project_settings" => to_json(store.save_project_settings(
+            a.get::<Project>("project")?,
+            a.get::<Vec<TaskLabel>>("labels")?,
+            a.get("new_label_name")?,
+            a.get("new_label_color")?,
+            a.get("repository")?,
+        )),
+        // None without a linked repository: the list is a help, and an id can be typed without it.
+        "recent_commits" => to_json(
+            store
+                .project_repository(a.get("project_id")?)
+                .and_then(|path| path.map_or(Ok(Vec::new()), |path| crate::git::recent(&path, 8))),
+        ),
+        "project_repository" => to_json(store.project_repository(a.get("project_id")?)),
+        "set_project_repository" => to_json(store.set_project_repository(a.get("project_id")?, a.get("path")?)),
+        "move_project" => to_json(store.move_project(a.get("id")?, a.get("index")?)),
+        "set_project_archived" => to_json(store.set_project_archived(a.get("id")?, a.get("archived")?)),
+        "delete_project" => to_json(store.delete_project(a.get("id")?)),
+
+        "labels" => to_json(store.labels(a.get("project_id")?)),
+        "create_label" => to_json(store.create_label(a.get("project_id")?, a.get("name")?, a.get("color")?)),
+        "update_label" => to_json(store.update_label(a.get::<TaskLabel>("label")?)),
+        "delete_label" => to_json(store.delete_label(a.get("id")?)),
+        "set_task_labels" => to_json(store.set_task_labels(a.get("task_id")?, a.get("label_ids")?)),
+
+        "lanes" => to_json(store.lanes(a.get("project_id")?)),
+        "create_lane" => {
+            to_json(store.create_lane(a.get("project_id")?, a.get("name")?, a.get::<TaskStatus>("status")?))
+        }
+        "rename_lane" => to_json(store.rename_lane(a.get("id")?, a.get("name")?)),
+        "set_lane_status" => to_json(store.set_lane_status(a.get("id")?, a.get::<TaskStatus>("status")?)),
+        "move_lane" => to_json(store.move_lane(a.get("id")?, a.get("index")?)),
+        "delete_lane" => to_json(store.delete_lane(a.get("id")?, a.get("move_tasks_to")?)),
+
+        "tasks" => to_json(store.tasks(a.get("project_id")?)),
+        // Archived or not; null when there is none.
+        "task" => to_json(store.task(a.get("id")?)),
+        "create_task" => to_json(store.create_task(a.get("lane_id")?, a.get("title")?, a.get("at_top")?)),
+        "update_task" => {
+            // Older clients (including the Windows UI) do not serialize commit fields.
+            // Omission preserves the stored reference; explicit null still unlinks it.
+            let update_commit = args.get("task").and_then(|task| task.get("commit_id")).is_some();
+            let update_plan = args.get("task").and_then(|task| task.get("how_to_test")).is_some();
+            to_json(store.update_task_fields(a.get::<TaskItem>("task")?, update_commit, update_plan))
+        }
+        "update_task_from" => to_json(store.update_task_from(a.get::<TaskItem>("base")?, a.get::<TaskItem>("task")?)),
+        "save_task_edit" => to_json(store.save_task_edit(a.get::<TaskItem>("base")?, a.get::<TaskItem>("task")?)),
+        // A selection in the app: the edits agents make with `update_tasks`, every one or none.
+        "update_tasks" => crate::agent::update_tasks_for_app(store, args),
+        // Archives or restores several items together, or none of them.
+        "set_tasks_archived" => {
+            let ids: Vec<String> = a.get("ids")?;
+            let archived: bool = a.get("archived")?;
+            to_json(crate::agent::together(store, || {
+                ids.into_iter()
+                    .map(|id| if archived { store.archive_task(id) } else { store.restore_task(id) })
+                    .collect::<Result<Vec<_>, _>>()
+            }))
+        }
+        "move_task" => to_json(store.move_task(a.get("id")?, a.get("lane_id")?, a.get("index")?)),
+        "set_task_status" => to_json(store.set_task_status(a.get("id")?, a.get::<TaskStatus>("status")?)),
+        "delete_task" => to_json(store.delete_task(a.get("id")?)),
+        "archive_task" => to_json(store.archive_task(a.get("id")?)),
+        "restore_task" => to_json(store.restore_task(a.get("id")?)),
+        "claim_task" => to_json(store.claim_task(
+            a.get("id")?,
+            a.get("agent")?,
+            a.optional("claim")?,
+            a.optional("force")?.unwrap_or(false),
+        )),
+        "release_task" => to_json(store.release_task(a.get("id")?, a.optional("agent")?, a.optional("claim")?)),
+        "set_agent_session" => to_json(store.set_agent_session(
+            a.get("id")?,
+            a.get::<AgentSession>("session")?,
+            a.optional("agent")?,
+            a.optional("claim")?,
+        )),
+        "archived_tasks" => to_json(store.archived_tasks(a.get("project_id")?)),
+        "project_analytics" => to_json(store.project_analytics(
+            a.get("project_id")?,
+            a.get("now")?,
+            a.get("utc_offset_minutes")?,
+            a.optional("with_archived")?.unwrap_or(true),
+        )),
+        "task_history" => to_json(store.task_history(a.get("task_id")?)),
+        "home" => to_json(store.home(a.get("today")?, a.get("today_started")?)),
+        // The Archive page: a page of the list, and several items restored or deleted at once.
+        "archive" => to_json(store.archive(
+            a.optional("project_id")?,
+            a.optional("kinds")?.unwrap_or_default(),
+            a.optional("text")?.unwrap_or_default(),
+            a.optional("limit")?.unwrap_or(100),
+            a.optional("offset")?.unwrap_or(0),
+        )),
+        "restore_archived" => to_json(store.restore_archived(a.get("items")?)),
+        "delete_archived" => to_json(store.delete_archived(a.get("items")?)),
+        "last_agent" => to_json(store.last_agent()),
+        "project_agents" => to_json(store.project_agents(a.get("project_id")?)),
+        "remove_label" => to_json(store.remove_label(a.get("id")?)),
+        "restore_label" => to_json(store.restore_label(a.get("removed")?)),
+        "remove_module" => to_json(store.remove_module(a.get("id")?)),
+        "restore_module" => to_json(store.restore_module(a.get("removed")?)),
+        "remove_lane" => to_json(store.remove_lane(a.get("id")?, a.get("move_tasks_to")?)),
+        "restore_lane" => to_json(store.restore_lane(a.get("removed")?)),
+        // Not a store call, but the apps ask here so one table decides whose mark an actor gets.
+        "agent_provider" => Ok(json!(crate::provider::provider(&a.get::<String>("actor")?))),
+        "attachments" => to_json(store.attachments(a.get("task_id")?)),
+        "add_attachment" => to_json(store.add_attachment(a.get("task_id")?, a.get("path")?)),
+        "check_attachment" => crate::attachments::check(&a.get::<String>("path")?).map(|(_, kind)| json!(kind)),
+        "remove_attachment" => to_json(store.remove_attachment(a.get("task_id")?, a.get("name")?)),
+        "attachments_size" => Ok(json!(store.attachments_size(a.get("project_id")?))),
+        "undo_release" => to_json(store.undo_release(a.get("id")?)),
+        "restore_change" => to_json(store.restore_change(a.get("change")?)),
+
+        "prototypes" => to_json(store.prototypes(a.get("project_id")?, a.optional("archived")?.unwrap_or(false))),
+        "prototype" => to_json(store.prototype(a.get("id")?)),
+        "prototype_versions" => to_json(store.prototype_versions(a.get("id")?)),
+        "prototype_comments" => to_json(store.prototype_comments(a.get("id")?)),
+        "create_prototype" => to_json(store.create_prototype(
+            a.get("project_id")?,
+            a.get("name")?,
+            a.optional("description")?.unwrap_or_default(),
+            a.optional("files")?.unwrap_or_default(),
+            a.optional("folder")?,
+            a.optional("note")?.unwrap_or_default(),
+        )),
+        "save_prototype_version" => {
+            to_json(store.save_prototype_version(a.get("id")?, a.get("change")?).map(|(version, _)| version))
+        }
+        "undo_prototype_version" => to_json(store.undo_prototype_version(a.get("id")?, a.get("number")?)),
+        "update_prototype" => {
+            to_json(store.update_prototype(a.get("id")?, a.optional("name")?, a.optional("description")?))
+        }
+        "set_prototype_state" => to_json(store.set_prototype_state(a.get("id")?, a.get("state")?)),
+        "set_prototype_task" => to_json(store.set_prototype_task(a.get("id")?, a.optional("task_id")?)),
+        "set_prototype_archived" => to_json(store.set_prototype_archived(a.get("id")?, a.get("archived")?)),
+        "set_prototype_tweaks" => to_json(store.set_prototype_tweaks(a.get("id")?, a.get("values")?)),
+        "pick_prototype_variant" => to_json(store.pick_prototype_variant(a.get("id")?, a.get("variant")?)),
+        "set_prototype_errors" => {
+            to_json(store.set_prototype_errors(a.get("id")?, a.get("version")?, a.get("variant")?, a.get("messages")?))
+        }
+        "add_prototype_comment" => to_json(store.add_prototype_comment(
+            a.get("id")?,
+            a.get("text")?,
+            a.optional("selector")?.unwrap_or_default(),
+            a.optional("element_text")?.unwrap_or_default(),
+            a.optional("place")?.unwrap_or_default(),
+            a.optional("version")?.unwrap_or(0),
+            a.optional("variant")?.unwrap_or_default(),
+        )),
+        "resolve_prototype_comment" => to_json(store.resolve_prototype_comment(
+            a.get("id")?,
+            a.get("number")?,
+            a.get("resolved")?,
+            a.optional("reply")?.unwrap_or_default(),
+        )),
+        "prototype_folder" => {
+            to_json(store.prototype_folder(a.get("id")?, a.optional("version")?, a.optional("variant")?))
+        }
+        "prototypes_size" => Ok(json!(store.prototypes_size(a.get("project_id")?))),
+
+        "item_links" => to_json(store.item_links(a.get("task_id")?)),
+        "create_item_link" => to_json(store.create_item_link(
+            a.get("source_item")?,
+            a.get::<LinkKind>("kind")?,
+            a.get("target_item")?,
+            a.get("target_ref")?,
+        )),
+        "delete_item_link" => to_json(store.delete_item_link(a.get("id")?)),
+        "blocked_task_ids" => to_json(store.blocked_task_ids(a.get("project_id")?)),
+        "outside_links" => to_json(store.outside_links(a.get("task_id")?, a.get("connector")?)),
+        "outside_link" => to_json(store.outside_link(a.get("connector")?, a.get("outside_id")?)),
+        "connect_task" => to_json(store.connect_task(
+            a.get("task_id")?,
+            a.get("connector")?,
+            a.get("outside_id")?,
+            a.optional::<String>("url")?.unwrap_or_default(),
+        )),
+        "set_outside_state" => {
+            to_json(store.set_outside_state(a.get("task_id")?, a.get("connector")?, a.get("agreed")?))
+        }
+        "disconnect_task" => to_json(store.disconnect_task(a.get("task_id")?, a.get("connector")?)),
+        "connector_state" => to_json(store.connector_state(a.get("connector")?)),
+        "set_connector_state" => to_json(store.set_connector_state(
+            a.get("connector")?,
+            a.optional("set")?.unwrap_or_default(),
+            a.optional("unset")?.unwrap_or_default(),
+            a.optional("clear")?.unwrap_or_default(),
+        )),
+
+        "search" => to_json(store.search(a.get("query")?, a.get("limit")?)),
+        "search_tasks" => to_json(store.search_tasks(a.get("query")?, a.get("limit")?)),
+
+        "cycles" => to_json(store.cycles(a.get("project_id")?)),
+        "create_cycle" => {
+            to_json(store.create_cycle(a.get("project_id")?, a.get("name")?, a.get("start_date")?, a.get("end_date")?))
+        }
+        "update_cycle" => to_json(store.update_cycle(a.get::<Cycle>("cycle")?)),
+        "delete_cycle" => to_json(store.delete_cycle(a.get("id")?)),
+
+        "modules" => to_json(store.modules(a.get("project_id")?)),
+        "create_module" => to_json(store.create_module(a.get("project_id")?, a.get("name")?, a.get("description")?)),
+        "update_module" => to_json(store.update_module(a.get::<Module>("module")?)),
+        "move_module" => to_json(store.move_module(a.get("id")?, a.get("index")?)),
+        "delete_module" => to_json(store.delete_module(a.get("id")?)),
+
+        "pins" => to_json(store.pins(a.get("project_id")?)),
+        "pin_item" => to_json(store.pin_item(a.get::<PinKind>("kind")?, a.get("item_id")?)),
+        "unpin_item" => to_json(store.unpin_item(a.get::<PinKind>("kind")?, a.get("item_id")?)),
+        "move_pin" => to_json(store.move_pin(a.get("id")?, a.get("index")?)),
+
+        // Canvases: the app makes the calls agents make (`canvas/tools.rs`), so the rules are the same.
+        "canvas" => {
+            let tool: String = a.get("tool")?;
+            if !crate::canvas::tools::handles(&tool) {
+                return Err(format!("Unknown canvas call '{tool}'."));
+            }
+            let args = a.optional::<serde_json::Map<String, Value>>("args")?.unwrap_or_default();
+            crate::canvas::tools::call(store, &tool, &args)
+        }
+
+        // Hand off: the text the command and MCP give (`handoff.rs`), for the app's button.
+        "handoff" => {
+            crate::handoff::call(store, &a.optional::<serde_json::Map<String, Value>>("args")?.unwrap_or_default())
+        }
+
+        "data_version" => to_json(store.data_version()),
+        "export_json" => to_json(store.export_json()),
+        "export_project_json" => to_json(store.export_project_json(a.get("project_id")?)),
+        "import_json" => to_json(store.import_json(a.get("json")?, a.get::<ImportMode>("mode")?)),
+        "import_external" => to_json(store.import_external(a.get("project_id")?, a.get("content")?)),
+        _ => return Err(format!("Unknown store method '{method}'.")),
+    })
+}
+
+struct Args<'a>(&'a Value);
+
+impl Args<'_> {
+    fn get<T: DeserializeOwned>(&self, name: &str) -> Result<T, String> {
+        let value = self.0.get(name).ok_or_else(|| format!("Missing argument '{name}'."))?;
+        serde_json::from_value(value.clone()).map_err(|error| format!("Argument '{name}': {error}"))
+    }
+
+    /// An argument that may be left out or null.
+    fn optional<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>, String> {
+        match self.0.get(name) {
+            None | Some(Value::Null) => Ok(None),
+            Some(_) => self.get(name).map(Some),
+        }
+    }
+}
+
+fn to_json<T: serde::Serialize>(result: Result<T, CoreError>) -> Result<Value, CoreError> {
+    result.and_then(|value| {
+        serde_json::to_value(value).map_err(|error| CoreError::Storage { message: error.to_string() })
+    })
+}
+
+fn bad_call(message: &str) -> Value {
+    json!({ "error": { "kind": "bad_call", "message": message } })
+}
+
+/// A C string handed to the caller; NUL bytes inside (impossible in JSON, possible in a path) are dropped.
+fn owned(value: String) -> *mut c_char {
+    let value = CString::new(value).unwrap_or_else(|error| {
+        let mut bytes = error.into_vec();
+        bytes.retain(|byte| *byte != 0);
+        CString::new(bytes).unwrap_or_default()
+    });
+    value.into_raw()
+}
+
+/// # Safety
+/// `value` must be null or a NUL-terminated string.
+unsafe fn text(value: *const c_char) -> Result<String, String> {
+    // SAFETY: forwarded from the caller.
+    unsafe { optional_text(value) }?.ok_or_else(|| "A required string was null.".to_string())
+}
+
+/// # Safety
+/// `value` must be null or a NUL-terminated string.
+unsafe fn optional_text(value: *const c_char) -> Result<Option<String>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: the caller passes a NUL-terminated string.
+    let value = unsafe { CStr::from_ptr(value) };
+    value.to_str().map(|text| Some(text.to_string())).map_err(|_| "A string was not UTF-8.".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::IN_MEMORY;
+
+    fn store() -> Arc<ProjectStore> {
+        ProjectStore::open(IN_MEMORY.to_string()).unwrap()
+    }
+
+    fn ok(answer: Value) -> Value {
+        assert!(answer.get("error").is_none(), "unexpected error: {answer}");
+        answer["ok"].clone()
+    }
+
+    #[test]
+    fn legacy_task_updates_preserve_commit_metadata_but_explicit_null_clears_it() {
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let project = store.create_project("Git bridge".into()).unwrap();
+        let lane = store.lanes(project.id.clone()).unwrap().remove(0);
+        let (path, id) = crate::git::test_repository();
+        store.set_project_repository(project.id.clone(), Some(path.clone())).unwrap();
+        let mut task = store.create_task(lane.id, "Before".into(), false).unwrap();
+        task.commit_id = Some(id);
+        task.how_to_test = "Check the panel".into();
+        let saved = store.update_task(task).unwrap();
+        let linked = ok(call(&store, "project_repository", &json!({ "project_id": project.id })));
+        assert_eq!(linked, json!(store.project_repository(project.id.clone()).unwrap()));
+        let recent = ok(call(&store, "recent_commits", &json!({ "project_id": project.id })));
+        assert_eq!(recent, json!([{ "id": saved.commit_id, "title": "Fixture" }]));
+        ok(call(&store, "set_project_repository", &json!({ "project_id": project.id, "path": null })));
+        assert_eq!(ok(call(&store, "recent_commits", &json!({ "project_id": project.id }))), json!([]));
+        assert!(store.project_repository(project.id).unwrap().is_none());
+        std::fs::remove_dir_all(path).unwrap();
+        let mut legacy = json!(saved);
+        legacy.as_object_mut().unwrap().remove("commit_id");
+        legacy.as_object_mut().unwrap().remove("commit_date");
+        legacy.as_object_mut().unwrap().remove("how_to_test");
+        legacy["title"] = json!("Edited by Windows");
+        let updated = ok(call(&store, "update_task", &json!({"task": legacy})));
+        assert_eq!(updated["title"], "Edited by Windows");
+        assert_eq!(updated["commit_id"], json!(saved.commit_id));
+        assert_eq!(updated["commit_date"], json!(saved.commit_date));
+        assert_eq!(updated["how_to_test"], "Check the panel");
+        legacy["commit_id"] = Value::Null;
+        let cleared = ok(call(&store, "update_task", &json!({"task": legacy})));
+        assert!(cleared["commit_id"].is_null());
+        assert!(cleared["commit_date"].is_null());
+    }
+
+    #[test]
+    fn runs_store_methods_with_json_arguments() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Personal Website" })));
+        assert_eq!(project["key"], "PW");
+        let project_id = project["id"].as_str().unwrap();
+
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project_id })));
+        let statuses: Vec<_> = lanes.as_array().unwrap().iter().map(|lane| lane["status"].clone()).collect();
+        assert_eq!(statuses, [json!("backlog"), json!("todo"), json!("doing"), json!("done")]);
+
+        let todo = lanes[1]["id"].as_str().unwrap();
+        let mut task = ok(call(&store, "create_task", &json!({ "lane_id": todo, "title": "Write", "at_top": false })));
+        assert_eq!(task["priority"], "none");
+        task["priority"] = json!("high");
+        task["due_date"] = json!("2026-12-01");
+        let saved = ok(call(&store, "update_task", &json!({ "task": task })));
+        assert_eq!(saved["priority"], "high");
+        assert_eq!(saved["due_date"], "2026-12-01");
+        let mut stale = task.clone();
+        stale["priority"] = json!("none");
+        let mut renamed = stale.clone();
+        renamed["title"] = json!("Write more");
+        let patched = ok(call(&store, "update_task_from", &json!({ "base": stale, "task": renamed })));
+        assert_eq!((&patched["title"], &patched["priority"]), (&json!("Write more"), &json!("high")));
+        // Both changed the title since `stale`: it isn't written and comes back with both.
+        let mut mine = stale.clone();
+        mine["title"] = json!("Write less");
+        mine["notes"] = json!("And a note");
+        let edit = ok(call(&store, "save_task_edit", &json!({ "base": stale, "task": mine })));
+        assert_eq!((&edit["task"]["title"], &edit["task"]["notes"]), (&json!("Write more"), &json!("And a note")));
+        assert_eq!(edit["conflicts"][0]["mine"], "Write less");
+        assert_eq!(edit["conflicts"].as_array().unwrap().len(), 1);
+        mine["id"] = json!("gone");
+        let gone = call(&store, "save_task_edit", &json!({ "base": stale, "task": mine }));
+        assert_eq!(gone["error"]["kind"], "not_found");
+
+        let found = ok(call(&store, "search", &json!({ "query": "write", "limit": 10 })));
+        assert_eq!(found["tasks"].as_array().unwrap().len(), 1);
+
+        let history = ok(call(&store, "task_history", &json!({ "task_id": saved["id"] })));
+        assert!(history.as_array().unwrap().iter().any(|change| change["field"] == "priority"));
+        // Each entry carries its number; restoring the title entry sets that title again.
+        let seq = history.as_array().unwrap().iter().find(|change| change["field"] == "title").unwrap()["seq"].clone();
+        assert!(ok(call(&store, "restore_change", &json!({ "change": format!("t{seq}") }))).is_null());
+        assert!(call(&store, "restore_change", &json!({ "change": "t0" })).get("error").is_some());
+
+        let exported = ok(call(&store, "export_json", &Value::Null));
+        let fresh = self::store();
+        let summary = ok(call(&fresh, "import_json", &json!({ "json": exported, "mode": "replace" })));
+        assert_eq!(summary, json!({ "projects": 1, "tasks": 1 }));
+    }
+
+    #[test]
+    fn a_selection_is_edited_and_archived_together_or_not_at_all() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Many" })));
+        let key = project["key"].as_str().unwrap();
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let todo = lanes.as_array().unwrap().iter().find(|lane| lane["status"] == "todo").unwrap();
+        let ids: Vec<Value> = ["One", "Two", "Three"]
+            .iter()
+            .map(|title| {
+                ok(call(&store, "create_task", &json!({ "lane_id": todo["id"], "title": title, "at_top": false })))
+                        ["id"]
+                        .clone()
+            })
+            .collect();
+        let listed = || ok(call(&store, "tasks", &json!({ "project_id": project["id"] })));
+        let edits = |priority: &str| {
+            let tasks: Vec<Value> =
+                (1..=3).map(|n| json!({ "id": format!("{key}-{n}"), "priority": priority })).collect();
+            json!({ "tasks": tasks })
+        };
+
+        let answer = ok(call(&store, "update_tasks", &edits("high")));
+        assert_eq!(answer.as_array().unwrap().len(), 3);
+        assert!(listed().as_array().unwrap().iter().all(|task| task["priority"] == "high"));
+        // One edit that is refused saves none of them.
+        let mut bad = edits("low");
+        bad["tasks"][2] = json!({ "id": format!("{key}-3"), "priority": "sometime" });
+        assert_eq!(call(&store, "update_tasks", &bad)["error"]["kind"], "invalid_input");
+        assert!(listed().as_array().unwrap().iter().all(|task| task["priority"] == "high"));
+
+        ok(call(&store, "set_tasks_archived", &json!({ "ids": ids, "archived": true })));
+        assert_eq!(listed().as_array().unwrap().len(), 0);
+        // An id that isn't there: the two that are stay archived as they were, and none is restored.
+        let some = json!({ "ids": [ids[0], "nope", ids[1]], "archived": false });
+        assert_eq!(call(&store, "set_tasks_archived", &some)["error"]["kind"], "not_found");
+        assert_eq!(listed().as_array().unwrap().len(), 0);
+        ok(call(&store, "set_tasks_archived", &json!({ "ids": ids, "archived": false })));
+        assert_eq!(listed().as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn counts_a_project_for_the_analytics_panel() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({"name": "Numbers"})));
+        let lanes = ok(call(&store, "lanes", &json!({"project_id": project["id"]})));
+        let todo = lanes.as_array().unwrap().iter().find(|lane| lane["status"] == "todo").unwrap();
+        let first = ok(call(&store, "create_task", &json!({"lane_id": todo["id"], "title": "One", "at_top": false})));
+        let second = ok(call(&store, "create_task", &json!({"lane_id": todo["id"], "title": "Two", "at_top": false})));
+        ok(call(&store, "set_task_status", &json!({"id": first["id"], "status": "done"})));
+        ok(call(&store, "archive_task", &json!({"id": second["id"]})));
+        ok(call(&store, "create_task", &json!({"lane_id": todo["id"], "title": "Three", "at_top": false})));
+        let now = first["created_at"].as_i64().unwrap();
+        let answer = ok(call(
+            &store,
+            "project_analytics",
+            &json!({"project_id": project["id"], "now": now, "utc_offset_minutes": 0}),
+        ));
+        // The archived item counts in the weeks and months only.
+        assert_eq!((&answer["total"], &answer["todo"], &answer["done"]), (&json!(2), &json!(1), &json!(1)));
+        assert_eq!(answer["weekly"].as_array().unwrap().len(), 12);
+        assert_eq!(answer["weekly"][11]["created"], 3);
+        assert_eq!(answer["weekly"][11]["done"], 1);
+        assert_eq!(answer["monthly"][11]["created"], 3);
+        assert_eq!(answer["by_maker"], json!([{"key": "you", "name": "You", "weekly": 1, "monthly": 1}]));
+        assert_eq!(answer["by_priority"][4]["name"], "No priority");
+        assert_eq!(answer["by_priority"][4]["open"], 1);
+        assert_eq!(answer["by_priority"][4]["done"], 1);
+        assert_eq!(answer["by_lane"].as_array().unwrap().len(), lanes.as_array().unwrap().len());
+        let without = ok(call(
+            &store,
+            "project_analytics",
+            &json!({"project_id": project["id"], "now": now, "utc_offset_minutes": 0, "with_archived": false}),
+        ));
+        assert_eq!((&without["weekly"][11]["created"], &without["total"]), (&json!(2), &json!(2)));
+        let missing = call(&store, "project_analytics", &json!({"project_id": project["id"]}));
+        assert_eq!(missing["error"]["kind"], "bad_call");
+    }
+
+    #[test]
+    fn links_items_to_each_other_and_to_outside_items() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Website" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let todo = lanes[1]["id"].as_str().unwrap();
+        let a = ok(call(&store, "create_task", &json!({ "lane_id": todo, "title": "A", "at_top": false })));
+        let b = ok(call(&store, "create_task", &json!({ "lane_id": todo, "title": "B", "at_top": false })));
+
+        let blocks = json!({ "source_item": a["id"], "kind": "blocks", "target_item": b["id"], "target_ref": null });
+        let link = ok(call(&store, "create_item_link", &blocks));
+        assert_eq!(call(&store, "create_item_link", &blocks)["error"]["kind"], "invalid_input");
+        assert_eq!(ok(call(&store, "item_links", &json!({ "task_id": b["id"] }))).as_array().unwrap().len(), 1);
+        assert_eq!(ok(call(&store, "blocked_task_ids", &json!({ "project_id": null }))), json!([b["id"]]));
+        assert!(ok(call(&store, "delete_item_link", &json!({ "id": link["id"] }))).is_null());
+        assert_eq!(ok(call(&store, "item_links", &json!({ "task_id": null }))), json!([]));
+
+        let connect = json!({ "task_id": a["id"], "connector": "github", "outside_id": "o/r#24", "url": "https://x" });
+        let outside = ok(call(&store, "connect_task", &connect));
+        assert_eq!((&outside["connector"], &outside["outside_id"]), (&json!("github"), &json!("o/r#24")));
+        let taken = json!({ "task_id": b["id"], "connector": "github", "outside_id": "o/r#24" });
+        assert_eq!(call(&store, "connect_task", &taken)["error"]["kind"], "invalid_input");
+        let found = ok(call(&store, "outside_link", &json!({ "connector": "github", "outside_id": "o/r#24" })));
+        assert_eq!(found["task_id"], a["id"]);
+        let state = json!({ "task_id": a["id"], "connector": "github", "agreed": "{\"title\":\"A\"}" });
+        assert_eq!(ok(call(&store, "set_outside_state", &state))["agreed"], "{\"title\":\"A\"}");
+        let all = ok(call(&store, "outside_links", &json!({ "task_id": null, "connector": "github" })));
+        assert_eq!(all.as_array().unwrap().len(), 1);
+        let gone = json!({ "task_id": a["id"], "connector": "github" });
+        assert!(ok(call(&store, "disconnect_task", &gone)).is_null());
+        assert!(ok(call(&store, "outside_link", &json!({ "connector": "github", "outside_id": "o/r#24" }))).is_null());
+
+        let saved = json!({ "connector": "github", "set": { "position": "12", "cursor": "\"abc\"" } });
+        assert_eq!(ok(call(&store, "set_connector_state", &saved))["position"], "12");
+        let state = ok(call(&store, "connector_state", &json!({ "connector": "GitHub" })));
+        assert_eq!(state, json!({ "position": "12", "cursor": "\"abc\"" }));
+        let cleared = json!({ "connector": "github", "clear": true });
+        assert_eq!(ok(call(&store, "set_connector_state", &cleared)), json!({}));
+    }
+
+    #[test]
+    fn claims_and_releases_tasks_for_agents() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Website" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let task =
+            ok(call(&store, "create_task", &json!({ "lane_id": lanes[1]["id"], "title": "Ship", "at_top": false })));
+
+        let claimed = ok(call(&store, "claim_task", &json!({ "id": task["id"], "agent": "Claude" })));
+        assert_eq!((claimed["agent"].clone(), claimed["agent_session"].clone()), (json!("claude"), json!("working")));
+        assert_eq!(claimed["status"], "doing");
+        let refused = call(&store, "claim_task", &json!({ "id": task["id"], "agent": "codex" }));
+        assert_eq!(refused["error"]["kind"], "invalid_input");
+
+        let blocked = ok(call(&store, "set_agent_session", &json!({ "id": task["id"], "session": "blocked" })));
+        assert_eq!(blocked["agent_session"], "blocked");
+        let released = ok(call(&store, "release_task", &json!({ "id": task["id"], "agent": null })));
+        assert_eq!((released["agent"].clone(), released["agent_session"].clone()), (json!("claude"), json!("idle")));
+        // Undo gives it back as it was, once.
+        let again = ok(call(&store, "undo_release", &json!({ "id": task["id"] })));
+        assert_eq!((again["agent"].clone(), again["agent_session"].clone()), (json!("claude"), json!("blocked")));
+        assert!(call(&store, "undo_release", &json!({ "id": task["id"] })).get("error").is_some());
+        ok(call(&store, "release_task", &json!({ "id": task["id"], "agent": null })));
+        let taken = ok(call(&store, "claim_task", &json!({ "id": task["id"], "agent": "codex", "force": false })));
+        assert_eq!(taken["agent"], "codex");
+        assert!(call(&store, "undo_release", &json!({ "id": task["id"] })).get("error").is_some());
+    }
+
+    #[test]
+    fn creates_a_project_from_a_draft() {
+        let store = store();
+        let draft = json!({
+            "name": "Apartment Move", "key": "", "icon": "house.fill", "color": "",
+            "theme_colors": ["#f2a65a"], "theme_mode": "dark", "theme_intensity": 60, "theme_grain": 10
+        });
+        let project = ok(call(&store, "create_project_from", &json!({ "draft": draft })));
+        assert_eq!(project["key"], "AM");
+        assert_eq!(project["theme_colors"], json!(["#F2A65A"]));
+        assert_eq!(project["theme_mode"], "dark");
+    }
+
+    #[test]
+    fn who_made_and_finished_a_task_goes_through_the_bridge() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Agents" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        store.set_actor("claude-code");
+        let made = json!({ "lane_id": lanes[1]["id"], "title": "Made by an agent", "at_top": false });
+        let task = ok(call(&store, "create_task", &made));
+        assert_eq!((task["created_by"].as_str(), task["completed_by"].as_str()), (Some("claude-code"), Some("")));
+        store.set_actor("codex");
+        let done = lanes.as_array().unwrap().iter().find(|lane| lane["status"] == "done").unwrap();
+        let moved = ok(call(&store, "move_task", &json!({ "id": task["id"], "lane_id": done["id"], "index": 0 })));
+        assert_eq!(moved["completed_by"], "codex");
+        let listed = ok(call(&store, "tasks", &json!({ "project_id": project["id"] })));
+        assert_eq!(
+            (listed[0]["created_by"].as_str(), listed[0]["completed_by"].as_str()),
+            (Some("claude-code"), Some("codex"))
+        );
+        assert_eq!(
+            ok(call(&store, "agent_provider", &json!({ "actor": "Claude-Code" }))),
+            json!({ "id": "claude", "name": "Claude" })
+        );
+        assert_eq!(ok(call(&store, "agent_provider", &json!({ "actor": "" })))["id"], "you");
+        assert_eq!(ok(call(&store, "agent_provider", &json!({ "actor": "my-bot" })))["id"], "agent");
+    }
+
+    #[test]
+    fn home_is_one_call() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Website" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let task =
+            ok(call(&store, "create_task", &json!({ "lane_id": lanes[1]["id"], "title": "First", "at_top": false })));
+        let home = ok(call(&store, "home", &json!({ "today": "2026-12-23", "today_started": 0 })));
+        assert_eq!(home["recent"][0]["task"]["id"], task["id"]);
+        assert_eq!(home["recent"][0]["change"], "created");
+        assert_eq!((&home["projects"][0]["project_id"], &home["projects"][0]["open"]), (&project["id"], &json!(1)));
+        assert_eq!(home["up_next"][0]["id"], task["id"]);
+        for list in ["working", "today"] {
+            assert_eq!(home[list], json!([]), "{list}");
+        }
+        let refused = call(&store, "home", &json!({ "today": "soon", "today_started": 0 }));
+        assert_eq!(refused["error"]["kind"], "invalid_input");
+    }
+
+    #[test]
+    fn the_hand_off_is_the_text_the_command_gives() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Website" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        ok(call(&store, "create_task", &json!({ "lane_id": lanes[1]["id"], "title": "First", "at_top": false })));
+        let id = format!("{}-1", project["key"].as_str().unwrap());
+        let read = ok(call(&store, "handoff", &json!({ "args": { "id": id, "only": ["task"] } })));
+        let told = crate::agent::call(&store, "get_handoff", &json!({ "id": id, "only": "task" })).unwrap();
+        assert_eq!(read["markdown"], told["markdown"]);
+        assert!(read["markdown"].as_str().unwrap().starts_with(&format!("# {id} First\n")), "{read}");
+        assert_eq!(read["parts"][0]["key"], "task");
+        let refused = call(&store, "handoff", &json!({ "args": { "id": id, "only": ["nothing"] } }));
+        assert_eq!(refused["error"]["kind"], "invalid_input");
+    }
+
+    #[test]
+    fn attachments_go_through_the_bridge() {
+        use crate::attachments::tests::{PNG, file, scratch};
+        let (folder, path) = scratch("ffi-attachments");
+        let store = ProjectStore::open(path).unwrap();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Shots" })));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let made = json!({ "lane_id": lanes[1]["id"], "title": "Pasted", "at_top": false });
+        let task = ok(call(&store, "create_task", &made));
+        let source = file(&folder, "paste.png", PNG);
+        assert_eq!(ok(call(&store, "check_attachment", &json!({ "path": source }))), "png");
+        assert_eq!(call(&store, "check_attachment", &json!({ "path": "nope.png" }))["error"]["kind"], "invalid_input");
+        let added = ok(call(&store, "add_attachment", &json!({ "task_id": task["id"], "path": source })));
+        assert_eq!((added["media_type"].as_str(), added["size"].as_u64()), (Some("image/png"), Some(PNG.len() as u64)));
+        let listed = ok(call(&store, "attachments", &json!({ "task_id": task["id"] })));
+        assert_eq!(listed[0]["name"], added["name"]);
+        assert_eq!(ok(call(&store, "attachments_size", &json!({ "project_id": project["id"] }))), PNG.len());
+        let refused = call(&store, "add_attachment", &json!({ "task_id": task["id"], "path": "nope.png" }));
+        assert_eq!(refused["error"]["kind"], "invalid_input");
+        ok(call(&store, "remove_attachment", &json!({ "task_id": task["id"], "name": added["name"] })));
+        assert_eq!(ok(call(&store, "attachments", &json!({ "task_id": task["id"] }))), json!([]));
+        drop(store);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn prototypes_go_through_the_bridge() {
+        let (folder, path) = crate::attachments::tests::scratch("ffi-prototypes");
+        let store = ProjectStore::open(path).unwrap();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Pages" })));
+        let files = json!([{ "path": "index.html", "text": "<button id=go>Next</button>" }]);
+        let made = ok(call(
+            &store,
+            "create_prototype",
+            &json!({ "project_id": project["id"], "name": "Checkout", "files": files }),
+        ));
+        let id = &made["id"];
+        assert_eq!(
+            (made["number"].as_i64(), made["state"].as_str(), made["version"].as_i64()),
+            (Some(1), Some("draft"), Some(1))
+        );
+        let change = json!({ "files": [{ "path": "app.js", "text": "// more" }], "note": "Adds a script" });
+        let version = ok(call(&store, "save_prototype_version", &json!({ "id": id, "change": change })));
+        assert_eq!((version["number"].as_i64(), version["files"].as_array().map(Vec::len)), (Some(2), Some(2)));
+        let refused = call(
+            &store,
+            "save_prototype_version",
+            &json!({ "id": id, "change": { "files": [{ "path": "x.exe", "text": "" }] } }),
+        );
+        assert_eq!(refused["error"]["kind"], "invalid_input");
+        let bad = call(&store, "save_prototype_version", &json!({ "id": id, "change": { "fles": [] } }));
+        assert_eq!(bad["error"]["kind"], "bad_call");
+
+        let folder_of_run = ok(call(&store, "prototype_folder", &json!({ "id": id })));
+        assert!(std::path::Path::new(folder_of_run.as_str().unwrap()).join("app.js").is_file());
+        let comment = json!({ "id": id, "text": "Greener", "selector": "#go", "element_text": "Next", "version": 2, "variant": "A" });
+        assert_eq!(ok(call(&store, "add_prototype_comment", &comment))["number"], 1);
+        let resolved = json!({ "id": id, "number": 1, "resolved": true, "reply": "Done" });
+        assert_eq!(ok(call(&store, "resolve_prototype_comment", &resolved))["state"], "resolved");
+        assert_eq!(ok(call(&store, "prototype_comments", &json!({ "id": id })))[0]["reply"], "Done");
+        ok(call(
+            &store,
+            "set_prototype_errors",
+            &json!({ "id": id, "version": 2, "variant": "A", "messages": ["boom"] }),
+        ));
+        ok(call(&store, "set_prototype_tweaks", &json!({ "id": id, "values": { "Spacing": 12 } })));
+        ok(call(&store, "pick_prototype_variant", &json!({ "id": id, "variant": "A" })));
+        ok(call(&store, "update_prototype", &json!({ "id": id, "name": "Checkout, two steps" })));
+        let approved = ok(call(&store, "set_prototype_state", &json!({ "id": id, "state": "approved" })));
+        assert_eq!((approved["state"].as_str(), approved["approved_version"].as_i64()), (Some("approved"), Some(2)));
+        let lanes = ok(call(&store, "lanes", &json!({ "project_id": project["id"] })));
+        let task = ok(call(
+            &store,
+            "create_task",
+            &json!({ "lane_id": lanes[1]["id"], "title": "Build it", "at_top": false }),
+        ));
+        let linked = ok(call(&store, "set_prototype_task", &json!({ "id": id, "task_id": task["id"] })));
+        assert_eq!(linked["task_id"], task["id"]);
+        assert!(ok(call(&store, "set_prototype_task", &json!({ "id": id })))["task_id"].is_null());
+
+        let read = ok(call(&store, "prototype", &json!({ "id": id })));
+        assert_eq!(
+            (read["name"].as_str(), read["errors"]["messages"][0].as_str()),
+            (Some("Checkout, two steps"), Some("boom"))
+        );
+        assert_eq!((read["tweaks"]["Spacing"].as_i64(), read["variant"].as_str()), (Some(12), Some("A")));
+        assert_eq!(ok(call(&store, "prototype_versions", &json!({ "id": id }))).as_array().map(Vec::len), Some(2));
+        assert!(ok(call(&store, "prototypes_size", &json!({ "project_id": project["id"] }))).as_u64() > Some(0));
+        ok(call(&store, "set_prototype_archived", &json!({ "id": id, "archived": true })));
+        assert_eq!(ok(call(&store, "prototypes", &json!({ "project_id": project["id"] }))), json!([]));
+        let archived = ok(call(&store, "prototypes", &json!({ "project_id": project["id"], "archived": true })));
+        assert_eq!(archived[0]["id"], *id);
+        assert_eq!(call(&store, "prototype", &json!({ "id": "missing" }))["error"]["kind"], "not_found");
+        drop(store);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn reports_store_errors_by_kind() {
+        let store = store();
+        let answer = call(&store, "delete_task", &json!({ "id": "missing" }));
+        assert_eq!(answer["error"]["kind"], "not_found");
+        let answer = call(&store, "create_project", &json!({ "name": "  " }));
+        assert_eq!(answer["error"]["kind"], "invalid_input");
+    }
+
+    #[test]
+    fn refuses_unknown_methods_and_bad_arguments() {
+        let store = store();
+        assert_eq!(call(&store, "drop_everything", &Value::Null)["error"]["kind"], "bad_call");
+        assert_eq!(call(&store, "lanes", &json!({}))["error"]["kind"], "bad_call");
+        assert_eq!(
+            call(&store, "move_task", &json!({ "id": "x", "lane_id": "y", "index": -1 }))["error"]["kind"],
+            "bad_call"
+        );
+    }
+
+    #[test]
+    fn the_c_functions_round_trip_and_survive_bad_pointers() {
+        unsafe {
+            let path = CString::new(IN_MEMORY).unwrap();
+            let mut error = std::ptr::null_mut();
+            let handle = ob_store_open(path.as_ptr(), &mut error);
+            assert!(!handle.is_null());
+            assert!(error.is_null());
+
+            let method = CString::new("create_project").unwrap();
+            let args = CString::new(r#"{"name":"Reading List"}"#).unwrap();
+            let answer = ob_store_call(handle, method.as_ptr(), args.as_ptr());
+            let text = CStr::from_ptr(answer).to_str().unwrap().to_string();
+            ob_string_free(answer);
+            assert!(text.contains(r#""key":"RL""#), "{text}");
+
+            let answer = ob_store_call(handle, std::ptr::null(), std::ptr::null());
+            assert!(CStr::from_ptr(answer).to_str().unwrap().contains("bad_call"));
+            ob_string_free(answer);
+
+            let answer = ob_store_call(std::ptr::null(), method.as_ptr(), args.as_ptr());
+            assert!(CStr::from_ptr(answer).to_str().unwrap().contains("not open"));
+            ob_string_free(answer);
+
+            let bad = CString::new("{not json").unwrap();
+            let answer = ob_store_call(handle, method.as_ptr(), bad.as_ptr());
+            assert!(CStr::from_ptr(answer).to_str().unwrap().contains("not JSON"));
+            ob_string_free(answer);
+
+            ob_store_close(handle);
+            ob_store_close(std::ptr::null_mut());
+            ob_string_free(std::ptr::null_mut());
+
+            let handle = ob_store_open(std::ptr::null(), &mut error);
+            assert!(handle.is_null());
+            assert!(!error.is_null());
+            ob_string_free(error);
+            assert_eq!(ob_abi_version(), ABI_VERSION);
+        }
+    }
+
+    #[test]
+    fn saves_project_settings_in_one_call() {
+        let store = store();
+        let project = ok(call(&store, "create_project", &json!({ "name": "Website" })));
+        let mut label =
+            ok(call(&store, "create_label", &json!({ "project_id": project["id"], "name": "Bug", "color": "red" })));
+        label["name"] = json!("Defect");
+        let args = json!({ "project": project, "labels": [label], "new_label_name": "Design", "new_label_color": "pink", "repository": null });
+        ok(call(&store, "save_project_settings", &args));
+        let labels = ok(call(&store, "labels", &json!({ "project_id": project["id"] })));
+        let names: Vec<_> = labels.as_array().unwrap().iter().map(|label| label["name"].clone()).collect();
+        assert_eq!(names, [json!("Defect"), json!("Design")]);
+    }
+}
