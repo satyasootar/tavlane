@@ -1,0 +1,4 @@
+[bindings.swift]
+module_name = "TavlaneCore"
+ffi_module_name = "TavlaneCoreFFI"
+ffi_module_filename = "TavlaneCoreFFI"
