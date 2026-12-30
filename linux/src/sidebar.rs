@@ -1,14 +1,19 @@
-//! The sidebar: one project at a time, its tabs, pins, modules, and labels, and the projects along
-//! the bottom.
+//! The sidebar, 224 px: the project switcher and Search, New task, Home, the project's pages with
+//! their counts, what is pinned, its modules and labels, the card of the agent at work, and the
+//! app's own icons. Hidden (Ctrl S, or a narrow window) it is a strip of icons, 52 px.
 
 use gtk::prelude::*;
+use gtk::{gdk, glib};
 use gtk4 as gtk;
-use tavlane_core::PinKind;
+use tavlane_core::{AgentSession, PinKind, Priority, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph};
-use crate::{A, Filter, View, dialogs, progress};
+use crate::{A, Filter, State, View, dialogs, motion, progress};
 
-fn row(icon: &impl IsA<gtk::Widget>, text: &str, trailing: &str, selected: bool, f: impl Fn() + 'static) -> gtk::Box {
+const PAGES: [(View, &str, &str); 3] =
+    [(View::Overview, "grid", "Overview"), (View::Items, "tasks", "Tasks"), (View::Modules, "layers", "Modules")];
+
+fn row(icon: &impl IsA<gtk::Widget>, text: &str, selected: bool, f: impl Fn() + 'static) -> gtk::Box {
     let row = ui::tab_stop(gtk::Orientation::Horizontal, 10);
     row.add_css_class("ob-row");
     if selected {
@@ -18,24 +23,54 @@ fn row(icon: &impl IsA<gtk::Widget>, text: &str, trailing: &str, selected: bool,
     let label = ui::lbl(text, "");
     label.set_hexpand(true);
     row.append(&label);
-    if !trailing.is_empty() {
-        row.append(&ui::lbl(trailing, "dim small"));
-    }
     ui::on_click(&row, f);
     row
 }
 
-/// Everything the sidebar shows. Of the tasks it shows only the pinned ones, and how far a module is.
+/// The number at a row's end, in the late color when `late` says why.
+fn count(row: &gtk::Box, text: &str, late: Option<&str>) {
+    let number = ui::lbl(text, if late.is_some() { "count late" } else { "count" });
+    number.set_tooltip_text(late);
+    row.append(&number);
+}
+
+/// The task an agent works on here, or else the one to do next: blocked and working first, then To
+/// Do by priority, due date, and place.
+fn next_up(s: &State) -> Option<(&TaskItem, bool)> {
+    let held = s.tasks.iter().filter(|t| t.agent_session.holds() && t.status != TaskStatus::Done);
+    if let Some(task) = held.min_by_key(|t| t.agent_session != AgentSession::Blocked) {
+        return Some((task, true));
+    }
+    let rank = |p: Priority| ui::PRIOS.iter().position(|other| *other == p);
+    s.tasks
+        .iter()
+        .filter(|t| t.status == TaskStatus::Todo)
+        .min_by_key(|t| (rank(t.priority), t.due_date.is_none(), t.due_date.clone(), t.sort_order))
+        .map(|task| (task, false))
+}
+
+/// Open and late tasks of the project: what the Tasks row counts.
+fn counts(s: &State) -> (usize, usize) {
+    let today = ui::today();
+    let open = s.tasks.iter().filter(|t| t.status != TaskStatus::Done);
+    let late = open.clone().filter(|t| t.due_date.as_ref().is_some_and(|due| *due < today));
+    (open.count(), late.count())
+}
+
+/// Everything the sidebar shows. Of the tasks it shows only the pinned ones, the next one, the
+/// counts, and how far a module is.
 fn key(app: &A) -> String {
     let s = app.st.borrow();
-    let counted: Vec<_> = s.tasks.iter().map(|t| (&t.module_id, &t.lane_id, t.status)).collect();
+    let counted: Vec<_> = s.tasks.iter().map(|t| (&t.module_id, &t.lane_id, t.status, &t.label_ids)).collect();
     let pinned: Vec<_> = s
         .tasks
         .iter()
         .filter(|t| s.pins.iter().any(|p| p.item_id == t.id))
-        .map(|t| (&t.id, &t.title, t.kind, t.number, s.selected.as_ref() == Some(&t.id)))
+        .map(|t| (&t.id, &t.title, t.status, s.selected.as_ref() == Some(&t.id)))
         .collect();
-    let shows = (s.view, &s.pid, &s.filter, &s.icon, app.dark(), app.accent().css());
+    let next = next_up(&s).map(|(t, live)| (&t.id, &t.title, &t.agent, t.agent_session, live));
+    let looks = (app.dark(), app.accent().css(), s.sidebar_shown(), s.planning, s.up_next, s.tint);
+    let shows = (looks, s.view, &s.pid, &s.filter, counts(&s), next);
     format!("{shows:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}", s.projects, s.lanes, s.modules, s.labels, s.pins)
 }
 
@@ -44,73 +79,185 @@ pub fn build(app: &A) {
     if app.sidebar_key.replace(key.clone()) == key {
         return;
     }
-    let bar = &app.sidebar;
-    ui::clear(bar);
-    let s = app.st.borrow();
-
-    // Window buttons and the app name; dragging here moves the window.
-    let top = ui::vbox(6);
-    let controls = ui::hbox(0);
-    controls.set_height_request(26);
-    let lights = gtk::WindowControls::new(gtk::PackType::Start);
-    lights.add_css_class("ob-lights");
-    lights.set_valign(gtk::Align::Center);
-    controls.append(&lights);
-    top.append(&controls);
-    let brand = ui::hbox(8);
-    brand.set_margin_start(8);
-    brand.set_margin_bottom(8);
-    // The app icon chosen in Settings, as the Mac app shows its own.
-    match crate::assets::icon_texture(&s.icon) {
-        Some(texture) => {
-            let logo = gtk::Image::from_paintable(Some(&texture));
-            logo.set_pixel_size(20);
-            logo.add_css_class("ob-logo");
-            brand.append(&logo);
-        }
-        None => brand.append(&ui::icon("kanban")),
+    // The keyboard goes on from the row or button it was on.
+    let focused = gtk::prelude::RootExt::focus(&app.win)
+        .filter(|widget| widget.is_ancestor(&app.sidebar))
+        .map(|widget| widget.widget_name().to_string());
+    ui::clear(&app.sidebar);
+    let full = app.st.borrow().sidebar_shown();
+    app.sidebar.set_size_request(if full { 224 } else { 52 }, -1);
+    if full {
+        whole(app)
+    } else {
+        strip(app)
     }
-    brand.append(&ui::lbl("Tavlane", "brand"));
-    top.append(&brand);
+    if let Some(name) = focused.filter(|name| !name.is_empty()) {
+        focus_named(app.sidebar.upcast_ref(), &name);
+    }
+}
+
+fn focus_named(at: &gtk::Widget, name: &str) -> bool {
+    if at.widget_name() == name {
+        return at.grab_focus();
+    }
+    let mut child = at.first_child();
+    while let Some(widget) = child {
+        if focus_named(&widget, name) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
+}
+
+/// The window's buttons, where the desktop has them at the left; they take no room otherwise.
+fn left_controls() -> gtk::WindowControls {
+    let controls = gtk::WindowControls::new(gtk::PackType::Start);
+    controls.set_valign(gtk::Align::Center);
+    controls.bind_property("empty", &controls, "visible").sync_create().invert_boolean().build();
+    controls
+}
+
+/// Selected only when no module or label narrows the page: then that row is the selected one.
+fn here(s: &State, view: View) -> bool {
+    s.view == view && (view != View::Items || !s.filter.active())
+}
+
+fn whole(app: &A) {
+    let bar = &app.sidebar;
+    let s = app.st.borrow();
+    let project = s.projects.iter().find(|p| p.id == s.pid);
+
+    let top = ui::hbox(2);
+    top.set_height_request(44);
+    top.append(&left_controls());
+    let switch = ui::hbox(8);
+    match project {
+        Some(p) => switch.append(&ui::project_tile(p, 20)),
+        None => switch.append(&ui::icon("folder")),
+    }
+    let name = ui::lbl(project.map_or("No project", |p| p.name.as_str()), "");
+    // The sidebar's width decides, not the longest name.
+    name.set_max_width_chars(1);
+    name.set_hexpand(true);
+    switch.append(&name);
+    switch.append(&ui::glyph(Glyph::Icon("chevron-up-down"), 14));
+    let a = app.clone();
+    let switcher = ui::button(&switch, "switch", "Projects (Ctrl P)", move || show_projects(&a));
+    switcher.set_widget_name("sidebar-project-switch");
+    switcher.set_hexpand(true);
+    top.append(&switcher);
+    let a = app.clone();
+    top.append(&ui::button(&ui::icon("search"), "bare", "Search (Ctrl K)", move || dialogs::palette(&a)));
     let handle = gtk::WindowHandle::new();
     handle.set_child(Some(&top));
     bar.append(&handle);
 
-    let a = app.clone();
-    bar.append(&row(&ui::icon("compose"), "New work item", "Ctrl N", false, move || dialogs::new_task(&a, None)));
-    let a = app.clone();
-    bar.append(&row(&ui::icon("search"), "Search", "Ctrl K", false, move || dialogs::palette(&a)));
-
     let list = ui::vbox(1);
-    list.set_margin_top(10);
-    let tabs = [
-        (View::Home, "home", "Home"),
-        (View::Overview, "grid", "Overview"),
-        (View::Items, "layers", "Work items"),
-        (View::Modules, "cube", "Modules"),
-        (View::Labels, "tag", "Labels"),
-    ];
-    // A module or label row below is the selected one when the filter is just that row.
-    let shortcut = s.modules.iter().any(|m| s.filter == Filter::module(&m.id))
-        || s.labels.iter().any(|l| s.filter == Filter::label(&l.id));
-    for (view, icon, title) in tabs {
-        if view != View::Home && s.pid.is_empty() {
-            continue;
+    let new = ui::hbox(10);
+    new.append(&ui::icon("plus"));
+    let label = ui::lbl("New task", "");
+    label.set_hexpand(true);
+    new.append(&label);
+    new.append(&ui::lbl("Ctrl N", "count"));
+    let a = app.clone();
+    let new = ui::button(&new, "new", "", move || dialogs::new_task(&a, None));
+    new.set_widget_name("sidebar-new-item");
+    new.set_margin_bottom(8);
+    new.set_sensitive(project.is_some());
+    list.append(&new);
+
+    let a = app.clone();
+    let home = row(&ui::icon("home"), "Home", s.view == View::Home, move || a.go(View::Home));
+    home.set_widget_name("sidebar-home");
+    home.set_margin_bottom(12);
+    list.append(&home);
+    if project.is_some() {
+        let (open, late) = counts(&s);
+        for (view, icon, title) in PAGES {
+            let a = app.clone();
+            let page = row(&ui::icon(icon), title, here(&s, view), move || a.go(view));
+            page.set_widget_name(&format!("sidebar-{title}"));
+            if view == View::Items {
+                let why = (late > 0).then(|| format!("{late} late"));
+                count(&page, &open.to_string(), why.as_deref());
+            }
+            list.append(&page);
         }
-        let a = app.clone();
-        let tab = row(&ui::icon(icon), title, "", s.view == view && !shortcut, move || a.go(view));
-        if view == View::Home {
-            tab.set_margin_bottom(10);
+        pinned(app, &s, &list);
+        if s.planning {
+            planning(app, &s, &list);
         }
-        list.append(&tab);
+    }
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vadjustment(&app.adjustment("sidebar"))
+        .vexpand(true)
+        .child(&list)
+        .build();
+    bar.append(&scroller);
+
+    if s.up_next
+        && let Some((task, live)) = next_up(&s)
+    {
+        bar.append(&card(app, task, live));
     }
 
-    // How far a module is, as a ring in place of an icon, with the numbers for the row's tooltip.
-    let accent = app.accent();
-    let ring = |id: &str| {
-        let (parts, total) = progress::parts(&s.module_tasks(id), &s.lanes);
-        (ui::ring(&parts, total, accent), progress::summary(&parts, total))
+    let bottom = ui::hbox(2);
+    bottom.set_margin_top(8);
+    for (icon, tip, name, run) in APP_ICONS {
+        let a = app.clone();
+        let button = ui::button(&ui::icon(icon), "bare", tip, move || run(&a));
+        button.set_widget_name(name);
+        bottom.append(&button);
+    }
+    bottom.append(&ui::spacer());
+    let a = app.clone();
+    let hide = ui::button(&ui::icon("sidebar"), "bare", "Hide sidebar (Ctrl S)", move || a.toggle_sidebar());
+    hide.set_widget_name("sidebar-toggle");
+    bottom.append(&hide);
+    bar.append(&bottom);
+}
+
+type AppIcon = (&'static str, &'static str, &'static str, fn(&A));
+const APP_ICONS: [AppIcon; 2] = [
+    ("gear", "Settings (Ctrl ,)", "sidebar-settings", dialogs::settings),
+    ("archive", "Archive", "sidebar-archive", |a| a.go(View::Archived)),
+];
+
+/// `claude is working`, or Up next, with the task's title; a click opens it.
+fn card(app: &A, task: &TaskItem, live: bool) -> gtk::Box {
+    let card = ui::tab_stop(gtk::Orientation::Vertical, 2);
+    card.add_css_class("ob-live-card");
+    card.set_widget_name("sidebar-up-next");
+    let head = ui::hbox(7);
+    if live {
+        let dot = ui::hbox(0);
+        dot.add_css_class("ob-dot");
+        dot.set_valign(gtk::Align::Center);
+        motion::live(&dot);
+        head.append(&dot);
+    }
+    let says = match (live, task.agent_session) {
+        (false, _) => "Up next".to_string(),
+        (true, AgentSession::Blocked) => format!("{} needs you", task.agent),
+        _ => format!("{} is working", task.agent),
     };
+    head.append(&ui::lbl(&says, "faint small"));
+    card.append(&head);
+    let title = ui::lbl(&task.title, "");
+    title.set_max_width_chars(1);
+    title.set_hexpand(true);
+    card.append(&title);
+    let (a, id) = (app.clone(), task.id.clone());
+    ui::on_click(&card, move || {
+        a.st.borrow_mut().view = View::Items;
+        a.select(Some(id.clone()));
+    });
+    card
+}
+
+fn pinned(app: &A, s: &State, list: &gtk::Box) {
     if !s.pins.is_empty() {
         list.append(&ui::lbl("Pinned", "section"));
     }
@@ -118,31 +265,24 @@ pub fn build(app: &A) {
         let pin_row = match pin.kind {
             PinKind::Task => {
                 let Some(task) = s.tasks.iter().find(|t| t.id == pin.item_id) else { continue };
-                let key = s.projects.iter().find(|p| p.id == s.pid).map(|p| p.key.clone()).unwrap_or_default();
                 let (a, id) = (app.clone(), task.id.clone());
-                let selected = s.selected.as_ref() == Some(&task.id);
-                row(
-                    &ui::glyph(Glyph::Kind(task.kind), 16),
-                    &task.title,
-                    &format!("{key}-{}", task.number),
-                    selected,
-                    move || {
-                        a.st.borrow_mut().view = View::Items;
-                        a.select(Some(id.clone()));
-                    },
-                )
+                let ring = match s.lanes.iter().find(|l| l.id == task.lane_id) {
+                    Some(lane) => ui::lane_glyph(&s.lanes, lane, 16),
+                    None => ui::glyph(Glyph::Status(task.status, false), 16),
+                };
+                row(&ring, &task.title, s.selected.as_ref() == Some(&task.id), move || {
+                    a.st.borrow_mut().view = View::Items;
+                    a.select(Some(id.clone()));
+                })
             }
             PinKind::Module => {
                 let Some(module) = s.modules.iter().find(|m| m.id == pin.item_id) else { continue };
-                let (a, id) = (app.clone(), module.id.clone());
-                let (ring, summary) = ring(&module.id);
-                let pinned = row(&ring, &module.name, "", false, move || a.show_items(Filter::module(&id)));
-                pinned.set_tooltip_text(Some(&summary));
-                pinned
+                module_row(app, s, &module.id, &module.name)
             }
             // Cycles were removed from the app; the core still stores them.
             PinKind::Cycle => continue,
         };
+        pin_row.set_widget_name(&format!("sidebar-pin-{}", pin.id));
         let (a, pin, last, target) = (app.clone(), pin.clone(), s.pins.len() - 1, pin_row.clone());
         ui::on_right_click(&pin_row, move |x, y| {
             let mut items = Vec::new();
@@ -160,16 +300,30 @@ pub fn build(app: &A) {
         });
         list.append(&pin_row);
     }
+}
 
+/// A module with how far it is: a ring, and the percent done.
+fn module_row(app: &A, s: &State, id: &str, name: &str) -> gtk::Box {
+    let (parts, total) = progress::parts(&s.module_tasks(id), &s.lanes);
+    let ring = ui::ring(&parts, total, app.accent());
+    let (a, module) = (app.clone(), id.to_string());
+    let selected = s.view == View::Items && s.filter == Filter::module(id);
+    let row = row(&ring, name, selected, move || a.show_items(Filter::module(&module)));
+    row.set_tooltip_text(Some(&progress::summary(&parts, total)));
+    let done: usize = parts.iter().filter(|part| part.done).map(|part| part.count).sum();
+    if let Some(percent) = (done * 100).checked_div(total) {
+        count(&row, &format!("{percent}%"), None);
+    }
+    row
+}
+
+fn planning(app: &A, s: &State, list: &gtk::Box) {
     if !s.modules.is_empty() {
         list.append(&ui::lbl("Modules", "section"));
     }
     for module in &s.modules {
-        let (a, id) = (app.clone(), module.id.clone());
-        let selected = s.filter == Filter::module(&module.id);
-        let (ring, summary) = ring(&module.id);
-        let module_row = row(&ring, &module.name, "", selected, move || a.show_items(Filter::module(&id)));
-        module_row.set_tooltip_text(Some(&summary));
+        let module_row = module_row(app, s, &module.id, &module.name);
+        module_row.set_widget_name(&format!("sidebar-module-{}", module.id));
         let (a, id, target) = (app.clone(), module.id.clone(), module_row.clone());
         let pinned = s.pins.iter().any(|p| p.kind == PinKind::Module && p.item_id == module.id);
         ui::on_right_click(&module_row, move |x, y| {
@@ -180,56 +334,175 @@ pub fn build(app: &A) {
         });
         list.append(&module_row);
     }
-
     if !s.labels.is_empty() {
         list.append(&ui::lbl("Labels", "section"));
     }
     for label in &s.labels {
         let (a, id) = (app.clone(), label.id.clone());
-        let selected = s.filter == Filter::label(&label.id);
-        list.append(&row(
-            &ui::glyph(Glyph::Dot(ui::Rgb::token(&label.color)), 12),
-            &label.name,
-            "",
-            selected,
-            move || a.show_items(Filter::label(&id)),
-        ));
+        let selected = s.view == View::Items && s.filter == Filter::label(&label.id);
+        let dot = ui::glyph(Glyph::Dot(ui::label_color(&label.color)), 10);
+        dot.set_margin_start(3);
+        dot.set_margin_end(3);
+        let row = row(&dot, &label.name, selected, move || a.show_items(Filter::label(&id)));
+        row.set_widget_name(&format!("sidebar-label-{}", label.id));
+        let open = s.tasks.iter().filter(|t| t.status != TaskStatus::Done && t.label_ids.contains(&label.id)).count();
+        count(&row, &open.to_string(), None);
+        list.append(&row);
     }
+}
 
-    let scroller = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vadjustment(&app.adjustment("sidebar"))
-        .vexpand(true)
-        .child(&list)
-        .build();
-    bar.append(&scroller);
-
-    // Settings, the projects, New Project.
-    let bottom = ui::hbox(4);
-    let a = app.clone();
-    bottom.append(&ui::button(&ui::icon("gear"), "bare", "Settings (Ctrl ,)", move || dialogs::settings(&a)));
-    bottom.append(&ui::spacer());
-    for (index, project) in s.projects.iter().enumerate() {
-        let (a, pid) = (app.clone(), project.id.clone());
-        // Dots, as in Arc; the current project shows its icon, if it has one.
-        let tile: gtk::Widget = if project.id == s.pid && !project.icon.is_empty() {
-            ui::project_tile(project, 18)
-        } else {
-            ui::glyph(Glyph::Bullet, 18).upcast()
-        };
-        if project.id != s.pid {
-            tile.set_opacity(0.45);
+/// The 52 px strip in place of a hidden sidebar.
+fn strip(app: &A) {
+    let bar = &app.sidebar;
+    let s = app.st.borrow();
+    let button = |icon: &'static str, tip: &str, name: &str, on: bool, run: Box<dyn Fn(&A)>| {
+        let a = app.clone();
+        let button = ui::button(&ui::icon(icon), if on { "bare on" } else { "bare" }, tip, move || run(&a));
+        button.set_widget_name(name);
+        button.set_size_request(36, 32);
+        button.set_halign(gtk::Align::Center);
+        button
+    };
+    let top = ui::vbox(2);
+    top.append(&left_controls());
+    top.append(&button("search", "Search (Ctrl K)", "sidebar-search", false, Box::new(dialogs::palette)));
+    top.set_margin_top(6);
+    let handle = gtk::WindowHandle::new();
+    handle.set_child(Some(&top));
+    bar.append(&handle);
+    let has_project = !s.pid.is_empty();
+    if has_project {
+        let new =
+            button("plus", "New task (Ctrl N)", "sidebar-new-item", false, Box::new(|a| dialogs::new_task(a, None)));
+        new.set_margin_bottom(10);
+        bar.append(&new);
+    }
+    let home = s.view == View::Home;
+    bar.append(&button("home", "Home (Ctrl 0)", "sidebar-home", home, Box::new(|a| a.go(View::Home))));
+    if has_project {
+        for (view, icon, title) in PAGES {
+            let name = format!("sidebar-{title}");
+            bar.append(&button(icon, title, &name, here(&s, view), Box::new(move |a| a.go(view))));
         }
-        let tip = if index < 9 { format!("{} (Alt {})", project.name, index + 1) } else { project.name.clone() };
-        let b = ui::button(&tile, "bare", &tip, move || a.open_project(&pid));
-        let (a, p, target) = (app.clone(), project.clone(), b.clone());
-        ui::on_right_click(&b, move |x, y| ui::context_menu(&target, x, y, dialogs::project_items(&a, &p)));
-        bottom.append(&b);
     }
-    bottom.append(&ui::spacer());
-    let a = app.clone();
-    bottom.append(&ui::button(&ui::icon("plus"), "bare", "New project (Ctrl Shift N)", move || {
-        dialogs::edit_project(&a, None)
-    }));
-    bar.append(&bottom);
+    let space = ui::vbox(0);
+    space.set_vexpand(true);
+    bar.append(&space);
+    if let Some((task, true)) = next_up(&s) {
+        let dot = ui::hbox(0);
+        dot.add_css_class("ob-dot");
+        dot.set_halign(gtk::Align::Center);
+        dot.set_margin_bottom(10);
+        dot.set_tooltip_text(Some(&format!("{} is working on {}", task.agent, task.title)));
+        motion::live(&dot);
+        bar.append(&dot);
+    }
+    for (icon, tip, name, run) in APP_ICONS {
+        bar.append(&button(icon, tip, name, false, Box::new(run)));
+    }
+    let show = "Show sidebar (Ctrl S)";
+    bar.append(&button("sidebar", show, "sidebar-toggle", false, Box::new(|a| a.toggle_sidebar())));
+}
+
+/// The project switcher, under the project's name: a row a project with its open tasks and its keys,
+/// a field to filter from nine projects on, rows that drag to another place, and what else projects need.
+pub fn show_projects(app: &A) {
+    let pop = ui::popover("ob-pop");
+    let body = ui::vbox(1);
+    body.set_size_request(300, -1);
+    let s = app.st.borrow();
+    let rows = ui::vbox(1);
+    for (at, project) in s.projects.iter().enumerate() {
+        let open = app.store.tasks(project.id.clone()).unwrap_or_default();
+        let open = open.iter().filter(|t| t.status != TaskStatus::Done).count();
+        let (a, pid, weak) = (app.clone(), project.id.clone(), pop.downgrade());
+        let entry = row(&ui::project_tile(project, 20), &project.name, project.id == s.pid, move || {
+            if let Some(pop) = weak.upgrade() {
+                pop.popdown();
+            }
+            a.open_project(&pid);
+        });
+        entry.set_height_request(40);
+        entry.set_widget_name(&project.name.to_lowercase());
+        count(&entry, &open.to_string(), None);
+        if at < 9 {
+            let keys = ui::lbl(&format!("Alt {}", at + 1), "faint small");
+            keys.set_width_chars(5);
+            keys.set_xalign(1.0);
+            entry.append(&keys);
+        }
+        let (a, p, target) = (app.clone(), project.clone(), entry.clone());
+        ui::on_right_click(&entry, move |x, y| ui::context_menu(&target, x, y, dialogs::project_items(&a, &p)));
+        let drag = gtk::DragSource::new();
+        drag.set_actions(gdk::DragAction::MOVE);
+        drag.set_content(Some(&gdk::ContentProvider::for_value(&project.id.to_value())));
+        entry.add_controller(drag);
+        let drop = gtk::DropTarget::new(glib::types::Type::STRING, gdk::DragAction::MOVE);
+        let (a, weak) = (app.clone(), pop.downgrade());
+        drop.connect_drop(move |_, value, _, _| {
+            let Ok(id) = value.get::<String>() else { return false };
+            a.act(a.store.move_project(id, at as u32));
+            // It opens again with the new order.
+            if let Some(pop) = weak.upgrade() {
+                pop.popdown();
+            }
+            let a = a.clone();
+            glib::idle_add_local_once(move || show_projects(&a));
+            true
+        });
+        entry.add_controller(drop);
+        rows.append(&entry);
+    }
+    if s.projects.len() > 8 {
+        let filter = gtk::Entry::new();
+        filter.set_placeholder_text(Some("Find a project"));
+        filter.set_margin_bottom(4);
+        let all = rows.clone();
+        filter.connect_changed(move |filter| {
+            let words = filter.text().to_lowercase();
+            let mut child = all.first_child();
+            while let Some(row) = child {
+                row.set_visible(row.widget_name().contains(&words));
+                child = row.next_sibling();
+            }
+        });
+        body.append(&filter);
+    }
+    body.append(&rows);
+    let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+    line.set_margin_top(5);
+    line.set_margin_bottom(5);
+    body.append(&line);
+    let more: [AppIcon; 3] = [
+        ("plus", "New project", "Ctrl Shift N", |a| dialogs::edit_project(a, None)),
+        ("moon", "Edit theme", "Ctrl Shift T", |a| {
+            if let Some(p) = a.project() {
+                dialogs::edit_theme(a, &p);
+            }
+        }),
+        ("gear", "Project settings", "Ctrl Alt ,", |a| {
+            if let Some(p) = a.project() {
+                dialogs::edit_project(a, Some(p));
+            }
+        }),
+    ];
+    for (icon, title, keys, run) in more {
+        if s.pid.is_empty() && icon != "plus" {
+            continue;
+        }
+        let (a, weak) = (app.clone(), pop.downgrade());
+        let entry = row(&ui::icon(icon), title, false, move || {
+            if let Some(pop) = weak.upgrade() {
+                pop.popdown();
+            }
+            run(&a);
+        });
+        entry.append(&ui::lbl(keys, "faint small"));
+        body.append(&entry);
+    }
+    drop(s);
+    // The popover lies on the page's colors, not on the project's theme.
+    body.add_css_class("ob-over");
+    pop.set_child(Some(&body));
+    ui::show_at(app, &pop, &app.sidebar, 8, 44, gtk::PositionType::Bottom);
 }

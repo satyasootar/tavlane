@@ -1,0 +1,239 @@
+//! The one table of commands: the app menu, the keyboard, and the Ctrl K bar come from it. Each is an
+//! action of the window (`win.<id>`), so GTK shows its keys in the menu and leaves out what can't run now.
+
+use gtk::prelude::*;
+use gtk::{gio, glib};
+use gtk4 as gtk;
+
+use crate::{A, Layout, State, View, dialogs, ui};
+
+pub struct Command {
+    pub id: &'static str,
+    pub title: &'static str,
+    /// Keys as GTK writes them; the first is shown.
+    pub keys: &'static [&'static str],
+    menu: Menu,
+    /// Whether it can run now.
+    pub on: fn(&State) -> bool,
+    pub run: fn(&A),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Menu {
+    File,
+    View,
+    Go,
+    Project,
+    Task,
+    App,
+}
+
+const fn command(
+    menu: Menu,
+    id: &'static str,
+    title: &'static str,
+    keys: &'static [&'static str],
+    on: fn(&State) -> bool,
+    run: fn(&A),
+) -> Command {
+    Command { id, title, keys, menu, on, run }
+}
+
+fn always(_: &State) -> bool {
+    true
+}
+fn project(s: &State) -> bool {
+    !s.pid.is_empty()
+}
+fn task(s: &State) -> bool {
+    s.selected.is_some()
+}
+
+fn layout(app: &A, layout: Layout) {
+    app.st.borrow_mut().view = View::Items;
+    app.set_layout(layout);
+}
+
+fn with_project(app: &A, f: impl Fn(&A, tavlane_core::Project)) {
+    if let Some(project) = app.project() {
+        f(app, project);
+    }
+}
+
+pub const COMMANDS: &[Command] = &[
+    command(Menu::File, "new-task", "New task", &["<Ctrl>n"], project, |a| dialogs::new_task(a, None)),
+    command(Menu::File, "new-project", "New project", &["<Ctrl><Shift>n"], always, |a| dialogs::edit_project(a, None)),
+    command(Menu::File, "import", "Import", &["<Ctrl><Shift>i"], always, dialogs::import),
+    command(Menu::File, "export", "Export", &["<Ctrl><Shift>e"], always, |a| dialogs::export(a, None)),
+    command(Menu::View, "view-board", "Board", &["<Ctrl><Shift>1"], project, |a| layout(a, Layout::Kanban)),
+    command(Menu::View, "view-list", "List", &["<Ctrl><Shift>2"], project, |a| layout(a, Layout::List)),
+    command(Menu::View, "view-timeline", "Timeline", &["<Ctrl><Shift>5"], project, |a| layout(a, Layout::Gantt)),
+    command(Menu::View, "sidebar", "Sidebar as icons", &["<Ctrl>s"], always, |a| a.toggle_sidebar()),
+    command(Menu::Go, "home", "Home", &["<Ctrl>0"], always, |a| a.go(View::Home)),
+    command(Menu::Go, "tab-overview", "Overview", &["<Ctrl>1"], project, |a| a.go(View::Overview)),
+    command(Menu::Go, "tab-tasks", "Tasks", &["<Ctrl>2"], project, |a| a.go(View::Items)),
+    command(Menu::Go, "tab-modules", "Modules", &["<Ctrl>3"], project, |a| a.go(View::Modules)),
+    command(Menu::Go, "tab-labels", "Labels", &["<Ctrl>4"], project, |a| a.go(View::Labels)),
+    command(Menu::Go, "archive", "Archive", &[], project, |a| a.go(View::Archived)),
+    command(Menu::Go, "next-project", "Next project", &["<Ctrl>Tab", "<Ctrl><Alt>Right"], project, |a| {
+        a.step_project(1)
+    }),
+    command(
+        Menu::Go,
+        "previous-project",
+        "Previous project",
+        &["<Ctrl><Shift>ISO_Left_Tab", "<Ctrl><Alt>Left"],
+        project,
+        |a| a.step_project(-1),
+    ),
+    command(Menu::Go, "all-projects", "All projects", &["<Ctrl>p"], project, crate::sidebar::show_projects),
+    command(Menu::Project, "edit-theme", "Edit theme", &["<Ctrl><Shift>t"], project, |a| {
+        with_project(a, |a, p| dialogs::edit_theme(a, &p))
+    }),
+    command(Menu::Project, "project-settings", "Project settings", &["<Ctrl><Alt>comma"], project, |a| {
+        with_project(a, |a, p| dialogs::edit_project(a, Some(p)))
+    }),
+    command(Menu::Project, "change-icon", "Change icon", &["<Ctrl><Alt>i"], project, |a| {
+        with_project(a, |a, p| dialogs::change_icon(a, &a.sidebar, gtk::PositionType::Right, &p))
+    }),
+    command(Menu::Project, "new-module", "New module", &["<Ctrl><Alt>m"], project, dialogs::new_module),
+    command(Menu::Project, "export-project", "Export project", &["<Ctrl><Alt>e"], project, |a| {
+        with_project(a, |a, p| dialogs::export(a, Some(p)))
+    }),
+    command(Menu::Task, "next-lane", "Move to next column", &["<Ctrl>bracketright"], task, |a| a.move_selected(1)),
+    command(Menu::Task, "previous-lane", "Move to previous column", &["<Ctrl>bracketleft"], task, |a| {
+        a.move_selected(-1)
+    }),
+    command(Menu::Task, "mark-done", "Mark as done", &["<Ctrl>Return"], task, |a| a.done_selected()),
+    command(Menu::Task, "close-task", "Close the task", &[], task, |a| a.select(None)),
+    command(Menu::App, "search", "Search and commands", &["<Ctrl>k"], always, dialogs::palette),
+    command(Menu::App, "settings", "Settings", &["<Ctrl>comma"], always, dialogs::settings),
+    command(Menu::App, "shortcuts", "Keyboard shortcuts", &["<Ctrl>slash"], always, shortcuts),
+    command(Menu::App, "check-updates", "Check for updates", &[], always, |a| crate::update::check(a, false)),
+    command(Menu::App, "exit", "Exit", &["<Ctrl>q"], always, |a| a.win.close()),
+];
+
+/// Makes the window's actions and their keys, once.
+pub fn install(app: &A, application: &gtk::Application) {
+    for command in COMMANDS {
+        let action = gio::SimpleAction::new(command.id, None);
+        let (a, run) = (app.clone(), command.run);
+        action.connect_activate(move |_, _| run(&a));
+        app.win.add_action(&action);
+        application.set_accels_for_action(&format!("win.{}", command.id), command.keys);
+    }
+    // The first nine projects, by their place.
+    let go = gio::SimpleAction::new("go", Some(glib::VariantTy::INT32));
+    let a = app.clone();
+    go.connect_activate(move |_, at| {
+        let at = at.and_then(|v| v.get::<i32>()).unwrap_or(0) as usize;
+        let pid = a.st.borrow().projects.get(at).map(|p| p.id.clone());
+        if let Some(pid) = pid {
+            a.open_project(&pid);
+        }
+    });
+    app.win.add_action(&go);
+    for at in 0..9 {
+        application.set_accels_for_action(&format!("win.go({at})"), &[&format!("<Alt>{}", at + 1)]);
+    }
+    let menu = gio::SimpleAction::new("menu", None);
+    let button = app.menu.clone();
+    menu.connect_activate(move |_, _| button.popup());
+    app.win.add_action(&menu);
+    application.set_accels_for_action("win.menu", &["F10"]);
+}
+
+/// What can run now: the others are not in the menu, and their keys do nothing.
+pub fn update(app: &A) {
+    let s = app.st.borrow();
+    for command in COMMANDS {
+        if let Some(action) = app.win.lookup_action(command.id).and_downcast::<gio::SimpleAction>() {
+            action.set_enabled((command.on)(&s));
+        }
+    }
+}
+
+/// The app menu: a submenu a group, then the app's own commands.
+pub fn model(app: &A) -> gio::Menu {
+    let line = |title: &str, action: &str| {
+        let item = gio::MenuItem::new(Some(title), Some(action));
+        item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+        item
+    };
+    let of = |menu: Menu| {
+        let list = gio::Menu::new();
+        for command in COMMANDS.iter().filter(|command| command.menu == menu) {
+            list.append_item(&line(command.title, &format!("win.{}", command.id)));
+        }
+        list
+    };
+    let root = gio::Menu::new();
+    let groups = gio::Menu::new();
+    groups.append_submenu(Some("File"), &of(Menu::File));
+    groups.append_submenu(Some("View"), &of(Menu::View));
+    let go = of(Menu::Go);
+    let projects = gio::Menu::new();
+    for (at, project) in app.st.borrow().projects.iter().take(9).enumerate() {
+        projects.append_item(&line(&format!("Go to {}", project.name), &format!("win.go({at})")));
+    }
+    go.append_section(None, &projects);
+    groups.append_submenu(Some("Go"), &go);
+    if !app.st.borrow().pid.is_empty() {
+        groups.append_submenu(Some("Project"), &of(Menu::Project));
+    }
+    if app.st.borrow().selected.is_some() {
+        groups.append_submenu(Some("Task"), &of(Menu::Task));
+    }
+    root.append_section(None, &groups);
+    root.append_section(None, &of(Menu::App));
+    root
+}
+
+/// A command's first keys as people read them: `Ctrl Shift N`.
+pub fn keys(command: &Command) -> String {
+    let Some((key, mods)) = command.keys.first().and_then(|keys| gtk::accelerator_parse(*keys)) else {
+        return String::new();
+    };
+    gtk::accelerator_get_label(key, mods).replace('+', " ")
+}
+
+fn shortcuts(app: &A) {
+    let (window, body) = dialogs::modal(app, "Keyboard shortcuts", 420);
+    let list = ui::vbox(0);
+    let more = [("Go to a project", "Alt 1 to Alt 9"), ("App menu", "F10"), ("Close the task or a window", "Esc")];
+    let commands = COMMANDS.iter().map(|c| (c.title, keys(c))).filter(|(_, keys)| !keys.is_empty());
+    for (title, keys) in commands.chain(more.map(|(title, keys)| (title, keys.to_string()))) {
+        let row = ui::hbox(12);
+        row.add_css_class("ob-sep");
+        row.set_height_request(32);
+        let name = ui::lbl(title, "");
+        name.set_hexpand(true);
+        row.append(&name);
+        row.append(&ui::lbl(&keys, "faint small"));
+        list.append(&row);
+    }
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .min_content_height(460)
+        .child(&list)
+        .build();
+    body.append(&scroller);
+    window.present();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::COMMANDS;
+
+    #[test]
+    fn every_command_has_its_own_id_and_keys() {
+        let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
+        let mut keys: Vec<_> = COMMANDS.iter().flat_map(|c| c.keys).collect();
+        let (all_ids, all_keys) = (ids.len(), keys.len());
+        ids.sort();
+        ids.dedup();
+        keys.sort();
+        keys.dedup();
+        assert_eq!((ids.len(), keys.len()), (all_ids, all_keys));
+    }
+}

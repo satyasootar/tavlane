@@ -9,12 +9,16 @@ mod assets;
 mod dialogs;
 mod gantt;
 mod icons;
+mod lines;
 mod markdown;
+mod menu;
+mod motion;
 mod pages;
 mod panel;
 mod pickers;
 mod progress;
 mod sidebar;
+mod theme;
 mod ui;
 mod update;
 
@@ -53,7 +57,7 @@ pub enum Layout {
 
 impl Layout {
     pub const ALL: [(Layout, &'static str, &'static str); 3] =
-        [(Layout::Kanban, "kanban", "Kanban"), (Layout::List, "list", "List"), (Layout::Gantt, "gantt", "Gantt")];
+        [(Layout::Kanban, "kanban", "Board"), (Layout::List, "list", "List"), (Layout::Gantt, "gantt", "Timeline")];
 }
 
 /// The Filters menu: a work item passes when it matches every part that is set.
@@ -120,6 +124,13 @@ pub struct State {
     /// Look for a new version once a day, and the day it last looked (`2026-12-22`).
     pub updates: bool,
     pub checked: String,
+    /// Movement, on unless this or the desktop's own setting is off.
+    pub animations: bool,
+    /// Where a project's theme shows.
+    pub tint: theme::Tint,
+    /// The sidebar lists modules and labels, and shows the agent at work or what is next.
+    pub planning: bool,
+    pub up_next: bool,
     /// The window is narrow (half a screen in a tiling layout): less sits side by side.
     pub compact: bool,
     pub version: i64,
@@ -131,9 +142,9 @@ impl State {
         self.tasks.iter().filter(|task| task.module_id.as_deref() == Some(id)).collect()
     }
 
-    /// Hidden by Ctrl S, and while a narrow window shows the task panel.
+    /// Hidden by Ctrl S, and in a narrow window: then it is the strip of icons.
     pub fn sidebar_shown(&self) -> bool {
-        self.sidebar && !(self.compact && self.selected.is_some())
+        self.sidebar && !self.compact
     }
 }
 
@@ -142,6 +153,10 @@ pub struct App {
     pub store_path: String,
     pub win: gtk::ApplicationWindow,
     pub sidebar: gtk::Box,
+    /// The path in the title strip: the project and the page.
+    path: gtk::Box,
+    /// The three lines at the left of the title strip.
+    pub menu: gtk::MenuButton,
     pub page: gtk::Box,
     pub panel: gtk::Box,
     pub st: RefCell<State>,
@@ -191,9 +206,17 @@ impl App {
     }
 
     /// The accent color: the chosen one, or the desktop's for `system`.
+    /// The accent brought to where it reads on the page: the chosen one, the project's, or the desktop's.
     pub fn accent(&self) -> ui::Rgb {
+        let dark = self.dark();
         let chosen = self.st.borrow().accent.clone();
-        if chosen == "system" { self.system_accent() } else { ui::Rgb::token(&chosen) }
+        let color = match chosen.as_str() {
+            "system" => self.system_accent(),
+            "project" => self.project().map_or(theme::tone("blue", dark), |p| ui::Rgb::token(&p.color)),
+            "blue" => theme::tone("blue", dark),
+            other => ui::Rgb::token(other),
+        };
+        theme::readable(color, theme::tone("page", dark), dark)
     }
 
     /// The desktop's accent color (GNOME 47 and later); blue where there is none.
@@ -212,10 +235,15 @@ impl App {
         ui::set_dark(dark);
         let pid = self.st.borrow().pid.clone();
         let shown = self.preview.borrow().clone().filter(|p| p.id.is_empty() || p.id == pid).or_else(|| self.project());
-        let css = ui::stylesheet(shown.as_ref(), dark, self.accent());
+        let settings = gtk::Settings::default();
+        // A high contrast desktop has no project themes.
+        let plain =
+            settings.as_ref().and_then(|s| s.gtk_theme_name()).is_some_and(|name| name.contains("HighContrast"));
+        let tint = if plain { theme::Tint::Off } else { self.st.borrow().tint };
+        let css = theme::stylesheet(shown.as_ref(), dark, self.accent(), tint);
         if *self.last_css.borrow() != css {
             self.css.load_from_string(&css);
-            if let Some(settings) = gtk::Settings::default() {
+            if let Some(settings) = settings {
                 settings.set_gtk_application_prefer_dark_theme(dark);
             }
             self.last_css.replace(css);
@@ -278,20 +306,40 @@ impl App {
         self.pending.set(false);
         self.reload();
         self.restyle();
-        self.sidebar.set_visible(self.st.borrow().sidebar_shown());
-        if self.st.borrow().solid {
-            self.page.remove_css_class("ob-glass");
-        } else {
-            self.page.add_css_class("ob-glass");
-        }
         if self.st.borrow().dense {
             self.page.add_css_class("ob-dense");
         } else {
             self.page.remove_css_class("ob-dense");
         }
+        menu::update(self);
+        self.name_path();
         sidebar::build(self);
         pages::build(self);
         panel::build(self);
+    }
+
+    /// The title strip's path: `Personal Website › Tasks`.
+    fn name_path(&self) {
+        let (project, page) = {
+            let s = self.st.borrow();
+            let project = s.projects.iter().find(|p| p.id == s.pid && s.view != View::Home).map(|p| p.name.clone());
+            let page = match s.view {
+                View::Home => "Home",
+                _ if project.is_none() => "Tavlane",
+                View::Overview => "Overview",
+                View::Items => "Tasks",
+                View::Modules => "Modules",
+                View::Labels => "Labels",
+                View::Archived => "Archive",
+            };
+            (project, page)
+        };
+        ui::clear(&self.path);
+        if let Some(project) = project {
+            self.path.append(&ui::lbl(&project, ""));
+            self.path.append(&ui::glyph(ui::Glyph::Icon("chevron"), 12));
+        }
+        self.path.append(&ui::lbl(page, "here"));
     }
 
     pub fn save_settings(&self) {
@@ -300,7 +348,7 @@ impl App {
         let layout =
             Layout::ALL.iter().find(|(layout, _, _)| *layout == s.layout).map(|(_, name, _)| *name).unwrap_or("");
         let text = format!(
-            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nicon={}\nupdates={}\nchecked={}\n",
+            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\n",
             s.pid,
             if s.modules_list { "list" } else { "cards" },
             s.appearance,
@@ -312,7 +360,11 @@ impl App {
             s.done_days,
             s.icon,
             s.updates,
-            s.checked
+            s.checked,
+            s.animations,
+            theme::Tint::ALL.iter().find(|(tint, _, _)| *tint == s.tint).map_or("window", |(_, name, _)| name),
+            s.planning,
+            s.up_next
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -481,7 +533,10 @@ impl App {
 
 fn load_settings(state: &mut State) {
     state.sidebar = true;
-    state.accent = "blue".into();
+    state.accent = "project".into();
+    state.animations = true;
+    state.planning = true;
+    state.up_next = true;
     state.show = [true; 5];
     state.backlog_column = true;
     state.done_days = 30;
@@ -509,6 +564,15 @@ fn load_settings(state: &mut State) {
             "icon" => state.icon = value.into(),
             "updates" => state.updates = value != "false",
             "checked" => state.checked = value.into(),
+            "animations" => state.animations = value != "false",
+            "tint" => {
+                state.tint = theme::Tint::ALL
+                    .iter()
+                    .find(|(_, name, _)| *name == value)
+                    .map_or_else(theme::Tint::default, |t| t.0)
+            }
+            "planning" => state.planning = value != "false",
+            "upNext" => state.up_next = value != "false",
             _ => {}
         }
     }
@@ -554,15 +618,14 @@ fn build(application: &gtk::Application) {
         .default_height(800)
         .build();
     win.add_css_class("ob-ob");
-    // A hidden title bar: the sidebar carries the window buttons and drags the window, as on the Mac.
+    // No title bar of the desktop's: the title strip has the window's buttons and drags the window.
     let no_title = ui::hbox(0);
     no_title.set_visible(false);
     win.set_titlebar(Some(&no_title));
 
     let root = ui::hbox(0);
     let sidebar = ui::vbox(0);
-    sidebar.add_css_class("ob-sidebar");
-    sidebar.set_size_request(240, -1);
+    sidebar.add_css_class("ob-side");
     // Rows inside expand; without this the sidebar would share spare width with the page.
     sidebar.set_hexpand(false);
     let page = ui::vbox(0);
@@ -570,9 +633,36 @@ fn build(application: &gtk::Application) {
     let panel = ui::vbox(0);
     panel.add_css_class("ob-panel");
     panel.set_hexpand(false);
+
+    // The title strip, 44 px over the page: the app menu, the path, room that drags the window, its buttons.
+    let menu = gtk::MenuButton::new();
+    menu.set_child(Some(&ui::icon("menu")));
+    menu.add_css_class("ob-bare");
+    menu.set_tooltip_text(Some("App menu (F10)"));
+    menu.set_valign(gtk::Align::Center);
+    let path = ui::hbox(6);
+    path.set_hexpand(true);
+    let strip = ui::hbox(6);
+    strip.add_css_class("ob-strip");
+    strip.set_margin_start(6);
+    strip.set_margin_end(6);
+    strip.append(&menu);
+    strip.append(&path);
+    let controls = gtk::WindowControls::new(gtk::PackType::End);
+    controls.set_valign(gtk::Align::Center);
+    strip.append(&controls);
+    let handle = gtk::WindowHandle::new();
+    handle.set_child(Some(&strip));
+    let content = ui::hbox(0);
+    content.set_vexpand(true);
+    content.append(&page);
+    content.append(&panel);
+    let main = ui::vbox(0);
+    main.set_hexpand(true);
+    main.append(&handle);
+    main.append(&content);
     root.append(&sidebar);
-    root.append(&page);
-    root.append(&panel);
+    root.append(&main);
     win.set_child(Some(&root));
 
     let css = gtk::CssProvider::new();
@@ -593,6 +683,8 @@ fn build(application: &gtk::Application) {
         store_path,
         win: win.clone(),
         sidebar,
+        path,
+        menu,
         page,
         panel,
         st: RefCell::new(state),
@@ -656,36 +748,25 @@ fn build(application: &gtk::Application) {
     });
     app.sidebar.add_controller(swipe);
 
-    let keys = gtk::EventControllerKey::new();
-    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    motion::allow(app.st.borrow().animations);
+    menu::install(&app, application);
+    // The menu is made as it opens: it names the projects, and only what can run now.
     let a = app.clone();
-    keys.connect_key_pressed(move |_, key, _, mods| {
-        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
-        let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
-        let alt = mods.contains(gdk::ModifierType::ALT_MASK);
-        let name = key.to_lower().name().map(|n| n.to_string()).unwrap_or_default();
-        match (name.as_str(), ctrl, shift, alt) {
-            ("k", true, false, false) => dialogs::palette(&a),
-            ("n", true, true, false) => dialogs::edit_project(&a, None),
-            ("n", true, false, false) => dialogs::new_task(&a, None),
-            ("0", true, false, false) => a.go(View::Home),
-            ("s", true, false, false) => a.toggle_sidebar(),
-            ("comma", true, false, false) => dialogs::settings(&a),
-            ("e", true, true, false) => dialogs::export(&a, None),
-            ("i", true, true, false) => dialogs::import(&a),
-            ("bracketright", true, false, false) => a.move_selected(1),
-            ("bracketleft", true, false, false) => a.move_selected(-1),
-            ("Return", true, false, false) => a.done_selected(),
-            ("Escape", false, false, false) if a.st.borrow().selected.is_some() => a.select(None),
-            (digit, false, false, true) if matches!(digit, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") => {
-                let index = digit.parse::<usize>().unwrap_or(1) - 1;
-                let pid = a.st.borrow().projects.get(index).map(|p| p.id.clone());
-                if let Some(pid) = pid {
-                    a.open_project(&pid);
-                }
-            }
-            _ => return glib::Propagation::Proceed,
+    app.menu.set_create_popup_func(move |button| {
+        let pop = gtk::PopoverMenu::from_model(Some(&menu::model(&a)));
+        pop.set_has_arrow(false);
+        pop.add_css_class("ob-menu");
+        button.set_popover(Some(&pop));
+    });
+
+    let keys = gtk::EventControllerKey::new();
+    let a = app.clone();
+    // Escape alone: every other key is a command's (menu.rs). A field or a popover has it first.
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key != gdk::Key::Escape || a.st.borrow().selected.is_none() {
+            return glib::Propagation::Proceed;
         }
+        a.select(None);
         glib::Propagation::Stop
     });
     win.add_controller(keys);
@@ -711,6 +792,19 @@ fn build(application: &gtk::Application) {
         Some("search") => dialogs::palette(&app),
         Some("settings") => dialogs::settings(&app),
         Some("new-task") => dialogs::new_task(&app, None),
+        // These hang on the window, so they open once it is there.
+        Some(over @ ("theme" | "projects" | "menu")) => {
+            let (a, over) = (app.clone(), over.to_string());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || match over.as_str() {
+                "projects" => sidebar::show_projects(&a),
+                "menu" => a.menu.popup(),
+                _ => {
+                    if let Some(project) = a.project() {
+                        dialogs::edit_theme(&a, &project);
+                    }
+                }
+            });
+        }
         _ => {}
     }
     if update::due(&app) {

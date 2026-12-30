@@ -3,12 +3,14 @@
 use std::f64::consts::PI;
 
 use gtk::prelude::*;
-use gtk::{cairo, gdk, gio, glib, pango};
+use gtk::{cairo, gdk, glib, pango};
 use gtk4 as gtk;
-use tavlane_core::{Priority, Project, TaskKind, TaskStatus, ThemeMode};
+use tavlane_core::{Lane, Priority, Project, TaskKind, TaskStatus};
 
 use crate::icons;
+use crate::lines::LINES;
 use crate::progress::Part;
+use crate::theme::tone;
 
 thread_local! {
     /// Whether the app is drawn dark: color tokens are lighter then, like the Mac's system colors.
@@ -17,6 +19,16 @@ thread_local! {
 
 pub fn set_dark(dark: bool) {
     DARK.set(dark);
+}
+
+/// A color of the table (`theme.rs`), light or dark with the app.
+pub fn color(name: &str) -> Rgb {
+    tone(name, DARK.get())
+}
+
+/// A label's color.
+pub fn label_color(token: &str) -> Rgb {
+    crate::theme::label(token, DARK.get())
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -104,100 +116,6 @@ impl Hsb {
 pub fn theme_colors(project: &Project) -> Vec<Rgb> {
     let colors: Vec<Rgb> = project.theme_colors.iter().filter_map(|c| Rgb::hex(c)).collect();
     if colors.is_empty() { vec![Rgb::token(&project.color)] } else { colors }
-}
-
-/// Named colors for this project and appearance, then the fixed rules. Every color is mixed here to
-/// an opaque one, so the window paints two gradients and flat fills: nothing to blend per frame.
-/// The numbers are the Mac app's (`ThemeBackground`): the sidebar takes the gradient at
-/// 0.25 + 0.55 x intensity, the page a wash of it at 0.22 x intensity.
-pub fn stylesheet(project: Option<&Project>, dark: bool, accent: Rgb) -> String {
-    let (colors, mode, intensity) = match project {
-        Some(p) => (theme_colors(p), p.theme_mode, p.theme_intensity.clamp(0, 100) as f64 / 100.0),
-        None => (vec![Rgb::gray(0.5)], ThemeMode::Auto, 0.0),
-    };
-    let stops = match colors.as_slice() {
-        [a] => [*a, *a, *a],
-        [a, b] => [*a, a.mix(*b, 0.5), *b],
-        [a, b, c, ..] => [*a, *b, *c],
-        [] => [Rgb::gray(0.5); 3],
-    };
-    let side_dark = match mode {
-        ThemeMode::Light => false,
-        ThemeMode::Dark => true,
-        ThemeMode::Auto => dark,
-    };
-    let base = Rgb::gray(if side_dark { 0.13 } else { 0.965 });
-    let strength = (0.25 + 0.55 * intensity) * if side_dark { 0.8 } else { 1.0 };
-    let win = stops.map(|s| base.mix(s, strength).css());
-    // The page: the window background color with the same gradient washed over it.
-    let page_base = Rgb::gray(if dark { 0.196 } else { 0.925 });
-    let wash = intensity * if dark { 0.55 } else { 0.7 } * 0.22;
-    let pages = stops.map(|s| page_base.mix(s, wash));
-    let page = pages[1];
-    let lane = page.mix(Rgb::gray(0.0), if dark { 0.12 } else { 0.035 });
-    let card = if dark { Rgb::gray(0.12) } else { Rgb::gray(1.0) };
-    let fg = |is_dark: bool| if is_dark { "#F5F5F7" } else { "#1D1D1F" };
-    // Grain is a small noise tile over the gradients, there only for projects that turn it up; the
-    // page takes it at half strength.
-    let percent = project.map(|p| p.theme_grain.clamp(0, 100)).unwrap_or(0);
-    let grain = |selector: &str, colors: &str, uri: Option<String>| {
-        uri.map(|uri| {
-            format!(
-                "{selector} {{ background-image: url(\"{uri}\"), linear-gradient(135deg, {colors}); \
-                 background-repeat: repeat, no-repeat; background-size: 64px 64px, cover; }}\n"
-            )
-        })
-        .unwrap_or_default()
-    };
-    format!(
-        "@define-color win_a {};\n@define-color win_b {};\n@define-color win_c {};\n@define-color sb_fg {};\n\
-         @define-color page_a {};\n@define-color page_c {};\n\
-         @define-color page_bg {};\n@define-color page_fg {};\n@define-color lane_bg {};\n@define-color card_bg {};\n\
-         @define-color border {};\n@define-color accent {};\n{}{}{}",
-        win[0],
-        win[1],
-        win[2],
-        fg(side_dark),
-        pages[0].css(),
-        pages[2].css(),
-        page.css(),
-        fg(dark),
-        lane.css(),
-        card.css(),
-        if dark { "rgba(255,255,255,0.10)" } else { "rgba(0,0,0,0.10)" },
-        accent.css(),
-        include_str!("style.css"),
-        grain("window.ob-ob", "@win_a, @win_b, @win_c", grain_tile(side_dark, percent * 10)),
-        grain(".ob-page", "@page_a, @page_bg, @page_c", if wash > 0.0 { grain_tile(dark, percent * 5) } else { None }),
-    )
-}
-
-/// The noise tile for a grain strength (in thousandths), written once to the cache folder; its URI.
-/// Seeded like the Mac app's, so the pattern is the same. White specks on dark, black on light.
-fn grain_tile(dark: bool, permille: i64) -> Option<String> {
-    if permille == 0 {
-        return None;
-    }
-    let path =
-        glib::user_cache_dir().join(format!("Tavlane/grain-{}-{permille}.png", if dark { "dark" } else { "light" }));
-    if !path.exists() {
-        const SIDE: usize = 128;
-        let strength = permille as f64 / 1000.0 * if dark { 0.08 } else { 0.14 };
-        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
-        let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
-        for _ in 0..SIDE * SIDE {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-            let noise = (state >> 56) as f64 / 255.0;
-            let (shade, amount) = if dark { (255, noise) } else { (0, 1.0 - noise) };
-            pixels.extend([shade, shade, shade, (amount * strength * 255.0) as u8]);
-        }
-        std::fs::create_dir_all(path.parent()?).ok()?;
-        let bytes = glib::Bytes::from_owned(pixels);
-        gdk::MemoryTexture::new(SIDE as i32, SIDE as i32, gdk::MemoryFormat::R8g8b8a8, &bytes, SIDE * 4)
-            .save_to_png(&path)
-            .ok()?;
-    }
-    Some(gio::File::for_path(path).uri().to_string())
 }
 
 // ---- dates ----
@@ -374,9 +292,23 @@ pub fn item(text: &str, f: impl Fn() + 'static) -> Item {
     (text.to_string(), Box::new(f))
 }
 
+/// The ring of a lane: an In Progress lane after the first is three quarters full.
+pub fn lane_glyph(lanes: &[Lane], lane: &Lane, size: i32) -> gtk::DrawingArea {
+    let first = lanes.iter().find(|l| l.status == TaskStatus::Doing).is_none_or(|l| l.id == lane.id);
+    glyph(Glyph::Status(lane.status, lane.status == TaskStatus::Doing && !first), size)
+}
+
+/// A popover of the app's own look.
+pub fn popover(class: &str) -> gtk::Popover {
+    let pop = gtk::Popover::new();
+    pop.set_has_arrow(false);
+    pop.add_css_class(class);
+    pop
+}
+
 /// A popover of plain rows; a click closes it, then runs the row.
 pub fn menu(items: Vec<Item>) -> gtk::Popover {
-    let pop = gtk::Popover::new();
+    let pop = popover("ob-menu");
     let list = vbox(0);
     for (text, f) in items {
         let weak = pop.downgrade();
@@ -408,6 +340,30 @@ pub fn context_menu(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, items: Vec<I
     pop.set_parent(parent);
     pop.set_has_arrow(false);
     pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    pop.connect_closed(|pop| {
+        let pop = pop.clone();
+        glib::idle_add_local_once(move || pop.unparent());
+    });
+    pop.popup();
+}
+
+/// Shows a popover at a place in `at`. Its parent is the window's content: what it was opened from may
+/// be built again while it is open.
+pub fn show_at(
+    app: &crate::A,
+    pop: &gtk::Popover,
+    at: &impl IsA<gtk::Widget>,
+    x: i32,
+    y: i32,
+    side: gtk::PositionType,
+) {
+    let Some(content) = app.win.child() else { return };
+    let from = at.compute_point(&content, &gtk::graphene::Point::new(x as f32, y as f32));
+    let (x, y) = from.map_or((x, y), |p| (p.x() as i32, p.y() as i32));
+    pop.set_parent(&content);
+    pop.set_position(side);
+    pop.set_halign(gtk::Align::Start);
+    pop.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
     pop.connect_closed(|pop| {
         let pop = pop.clone();
         glib::idle_add_local_once(move || pop.unparent());
@@ -492,14 +448,13 @@ pub fn project_icon(icon: &str, size: i32) -> gtk::Widget {
 #[derive(Clone, Copy)]
 pub enum Glyph {
     Icon(&'static str),
-    Status(TaskStatus),
+    /// A status ring; `true` for an In Progress lane after the first, where work waits for the user.
+    Status(TaskStatus, bool),
     Prio(Priority),
     Kind(TaskKind),
     Dot(Rgb),
     /// A project icon: SVG path data from `icons`.
     Symbol(&'static str),
-    /// A project without an icon in the bottom bar.
-    Bullet,
 }
 
 pub fn icon(name: &'static str) -> gtk::DrawingArea {
@@ -514,11 +469,11 @@ pub fn glyph(g: Glyph, size: i32) -> gtk::DrawingArea {
     area.set_draw_func(move |area, cr, w, _| {
         let fg = area.color();
         cr.scale(w as f64 / 16.0, w as f64 / 16.0);
-        cr.set_line_width(1.3);
+        cr.set_line_width(1.4);
         cr.set_line_cap(cairo::LineCap::Round);
         cr.set_line_join(cairo::LineJoin::Round);
         cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, fg.alpha() as f64);
-        draw(&g, cr, fg.red() > 0.5);
+        draw(&g, cr);
     });
     area
 }
@@ -530,12 +485,12 @@ pub fn ring(parts: &[Part], total: usize, accent: Rgb) -> gtk::DrawingArea {
     let arcs: Vec<(Rgb, f64, f64)> = parts
         .iter()
         .map(|part| {
-            let color = match (part.done, part.step) {
-                (true, _) => Rgb::token("green"),
+            let ink = match (part.done, part.step) {
+                (true, _) => color("done"),
                 (false, 0) => accent,
-                (false, _) => Rgb::token("orange"),
+                (false, _) => color("review"),
             };
-            (color, if part.step > 1 { 0.6 } else { 1.0 }, part.count as f64 / total.max(1) as f64)
+            (ink, if part.step > 1 { 0.6 } else { 1.0 }, part.count as f64 / total.max(1) as f64)
         })
         .collect();
     let area = gtk::DrawingArea::new();
@@ -757,8 +712,7 @@ pub fn svg_path(cr: &cairo::Context, data: &str) {
     }
 }
 
-/// `on_dark`: the text is light, so type colors are lifted to stay readable.
-fn draw(g: &Glyph, cr: &cairo::Context, on_dark: bool) {
+fn draw(g: &Glyph, cr: &cairo::Context) {
     match *g {
         Glyph::Icon(name) => {
             draw_icon(name, cr);
@@ -776,247 +730,82 @@ fn draw(g: &Glyph, cr: &cairo::Context, on_dark: bool) {
             svg_path(cr, path);
             let _ = cr.fill();
         }
-        Glyph::Bullet => {
-            circle(cr, 8.0, 8.0, 3.0);
-            let _ = cr.fill();
-        }
-        Glyph::Status(status) => match status {
-            TaskStatus::Backlog => {
-                cr.set_dash(&[2.0, 2.2], 0.0);
-                circle(cr, 8.0, 8.0, 5.8);
-                let _ = cr.stroke();
-            }
-            TaskStatus::Todo => {
-                circle(cr, 8.0, 8.0, 5.8);
-                let _ = cr.stroke();
-            }
-            TaskStatus::Doing => {
-                src(cr, Rgb::token("orange"), 1.0);
-                circle(cr, 8.0, 8.0, 5.8);
-                let _ = cr.stroke();
-                cr.move_to(8.0, 8.0);
-                cr.arc(8.0, 8.0, 4.0, -PI / 2.0, PI / 2.0);
-                let _ = cr.fill();
-            }
-            TaskStatus::Done => {
-                src(cr, Rgb::token("green"), 1.0);
-                circle(cr, 8.0, 8.0, 6.4);
-                let _ = cr.fill();
-                src(cr, Rgb::gray(1.0), 1.0);
-                poly(cr, &[(5.2, 8.2), (7.2, 10.2), (10.8, 6.0)]);
-                let _ = cr.stroke();
-            }
-        },
-        Glyph::Prio(priority) => {
-            let (color, filled) = match priority {
-                Priority::Urgent => {
-                    src(cr, Rgb::token("red"), 1.0);
-                    rrect(cr, 2.0, 2.0, 12.0, 12.0, 2.5);
-                    let _ = cr.fill();
-                    src(cr, Rgb::gray(1.0), 1.0);
-                    cr.set_line_width(1.8);
-                    poly(cr, &[(8.0, 4.8), (8.0, 8.8)]);
-                    let _ = cr.stroke();
-                    circle(cr, 8.0, 11.2, 0.9);
-                    let _ = cr.fill();
-                    return;
-                }
-                Priority::High => (Rgb::token("orange"), 4),
-                Priority::Medium => (Rgb::token("yellow"), 3),
-                Priority::Low => (Rgb::token("blue"), 2),
-                Priority::NoPriority => {
-                    poly(cr, &[(4.0, 8.0), (12.0, 8.0)]);
-                    let _ = cr.stroke();
-                    return;
-                }
+        Glyph::Status(status, later) => {
+            let ink = match status {
+                TaskStatus::Doing => color(if later { "review" } else { "doing" }),
+                TaskStatus::Done => color("done"),
+                _ => color("text3"),
             };
-            for bar in 0..4 {
-                let height = 4.0 + bar as f64 * 2.5;
-                src(cr, color, if bar < filled { 1.0 } else { 0.3 });
-                rrect(cr, 1.5 + bar as f64 * 3.5, 13.5 - height, 2.5, height, 0.8);
+            src(cr, ink, 1.0);
+            cr.set_line_width(1.5);
+            if status == TaskStatus::Done {
+                circle(cr, 8.0, 8.0, 6.2);
+                let _ = cr.fill();
+                src(cr, color("page"), 1.0);
+                poly(cr, &[(5.3, 8.2), (7.2, 10.1), (10.8, 6.1)]);
+                let _ = cr.stroke();
+                return;
+            }
+            if status == TaskStatus::Backlog {
+                cr.set_dash(&[2.1, 2.2], 0.0);
+            }
+            circle(cr, 8.0, 8.0, 5.6);
+            let _ = cr.stroke();
+            if status == TaskStatus::Doing {
+                // Half full, or three quarters.
+                cr.move_to(8.0, 8.0);
+                cr.arc(8.0, 8.0, 3.4, -PI / 2.0, if later { PI } else { PI / 2.0 });
+                let _ = cr.fill();
+            }
+        }
+        Glyph::Prio(priority) => {
+            if priority == Priority::Urgent {
+                src(cr, color("late"), 1.0);
+                rrect(cr, 2.0, 2.0, 12.0, 12.0, 3.0);
+                let _ = cr.fill();
+                src(cr, color("page"), 1.0);
+                cr.set_line_width(1.6);
+                poly(cr, &[(8.0, 4.9), (8.0, 8.7)]);
+                let _ = cr.stroke();
+                circle(cr, 8.0, 11.0, 0.9);
+                let _ = cr.fill();
+                return;
+            }
+            let filled = match priority {
+                Priority::High => 3,
+                Priority::Medium => 2,
+                Priority::Low => 1,
+                _ => 0,
+            };
+            for bar in 0..3 {
+                let height = 4.0 + bar as f64 * 3.0;
+                src(cr, color(if bar < filled { "text2" } else { "strong" }), 1.0);
+                rrect(cr, 2.5 + bar as f64 * 4.0, 13.0 - height, 3.0, height, 1.0);
                 let _ = cr.fill();
             }
         }
         Glyph::Kind(kind) => {
-            let color = Rgb::token(match kind {
-                TaskKind::Task => "blue",
-                TaskKind::Feature => "indigo",
-                TaskKind::Improvement => "green",
-                TaskKind::Bug => "red",
-            });
-            let color = if on_dark { color.mix(Rgb::gray(1.0), 0.35) } else { color };
-            src(cr, color, if on_dark { 0.24 } else { 0.16 });
-            rrect(cr, 0.0, 0.0, 16.0, 16.0, 4.0);
-            let _ = cr.fill();
-            src(cr, color, 1.0);
-            cr.set_line_width(1.2);
-            match kind {
-                TaskKind::Task => {
-                    rrect(cr, 4.0, 4.0, 8.0, 8.0, 1.5);
-                    poly(cr, &[(6.0, 8.2), (7.5, 9.7), (10.0, 6.4)]);
-                }
-                TaskKind::Feature => {
-                    poly(
-                        cr,
-                        &[
-                            (8.0, 3.5),
-                            (9.2, 6.8),
-                            (12.5, 8.0),
-                            (9.2, 9.2),
-                            (8.0, 12.5),
-                            (6.8, 9.2),
-                            (3.5, 8.0),
-                            (6.8, 6.8),
-                        ],
-                    );
-                    cr.close_path();
-                    let _ = cr.fill_preserve();
-                }
-                TaskKind::Improvement => {
-                    rrect(cr, 4.0, 4.0, 8.0, 8.0, 1.5);
-                    poly(cr, &[(6.5, 9.5), (9.5, 6.5)]);
-                    poly(cr, &[(7.3, 6.5), (9.5, 6.5), (9.5, 8.7)]);
-                }
-                TaskKind::Bug => {
-                    rrect(cr, 6.0, 5.5, 4.0, 6.5, 2.0);
-                    for y in [6.8, 8.8, 10.8] {
-                        poly(cr, &[(3.8, y), (6.0, y)]);
-                        poly(cr, &[(10.0, y), (12.2, y)]);
-                    }
-                    poly(cr, &[(6.8, 5.3), (6.0, 3.8)]);
-                    poly(cr, &[(9.2, 5.3), (10.0, 3.8)]);
-                }
+            if kind == TaskKind::Bug {
+                src(cr, color("late"), 1.0);
             }
+            draw_icon(
+                match kind {
+                    TaskKind::Task => "task-done",
+                    TaskKind::Feature => "spark",
+                    TaskKind::Improvement => "arrow-up",
+                    TaskKind::Bug => "bug",
+                },
+                cr,
+            );
             let _ = cr.stroke();
         }
     }
 }
 
-/// Line icons on a 16 by 16 grid, drawn in the text color. No icon theme or image files needed.
+/// A line icon by its name in `LINES`, on a 16 by 16 grid, in the text color.
 fn draw_icon(name: &str, cr: &cairo::Context) {
-    match name {
-        "home" => {
-            poly(cr, &[(2.5, 8.0), (8.0, 3.0), (13.5, 8.0)]);
-            poly(cr, &[(4.0, 7.2), (4.0, 13.0), (12.0, 13.0), (12.0, 7.2)]);
-        }
-        "grid" => {
-            for (x, y) in [(2.5, 2.5), (9.0, 2.5), (2.5, 9.0), (9.0, 9.0)] {
-                rrect(cr, x, y, 4.5, 4.5, 1.0);
-            }
-        }
-        "layers" => {
-            poly(cr, &[(8.0, 2.0), (14.0, 5.2), (8.0, 8.4), (2.0, 5.2)]);
-            cr.close_path();
-            poly(cr, &[(2.0, 8.2), (8.0, 11.4), (14.0, 8.2)]);
-            poly(cr, &[(2.0, 11.2), (8.0, 14.4), (14.0, 11.2)]);
-        }
-        "cube" => {
-            poly(cr, &[(8.0, 1.8), (13.5, 4.8), (13.5, 11.2), (8.0, 14.2), (2.5, 11.2), (2.5, 4.8)]);
-            cr.close_path();
-            poly(cr, &[(2.5, 4.8), (8.0, 8.0), (13.5, 4.8)]);
-            poly(cr, &[(8.0, 8.0), (8.0, 14.2)]);
-        }
-        "tag" => {
-            poly(cr, &[(2.5, 2.5), (8.0, 2.5), (13.5, 8.0), (8.0, 13.5), (2.5, 8.0)]);
-            cr.close_path();
-            circle(cr, 5.6, 5.6, 0.8);
-        }
-        "search" => {
-            circle(cr, 7.0, 7.0, 4.2);
-            poly(cr, &[(10.2, 10.2), (13.5, 13.5)]);
-        }
-        "compose" => {
-            poly(cr, &[(7.5, 3.0), (3.0, 3.0), (3.0, 13.0), (13.0, 13.0), (13.0, 8.5)]);
-            poly(cr, &[(7.0, 9.0), (13.0, 3.0)]);
-        }
-        "plus" => {
-            poly(cr, &[(8.0, 3.0), (8.0, 13.0)]);
-            poly(cr, &[(3.0, 8.0), (13.0, 8.0)]);
-        }
-        "dots" => {
-            for x in [3.5, 8.0, 12.5] {
-                circle(cr, x, 8.0, 0.6);
-            }
-        }
-        "gear" => {
-            circle(cr, 8.0, 8.0, 2.2);
-            circle(cr, 8.0, 8.0, 4.6);
-            for i in 0..8 {
-                let a = i as f64 * PI / 4.0;
-                poly(cr, &[(8.0 + a.cos() * 4.6, 8.0 + a.sin() * 4.6), (8.0 + a.cos() * 6.2, 8.0 + a.sin() * 6.2)]);
-            }
-        }
-        "calendar" => {
-            rrect(cr, 2.5, 3.5, 11.0, 10.0, 1.5);
-            poly(cr, &[(2.5, 6.5), (13.5, 6.5)]);
-            poly(cr, &[(5.5, 2.0), (5.5, 4.5)]);
-            poly(cr, &[(10.5, 2.0), (10.5, 4.5)]);
-        }
-        "close" => {
-            poly(cr, &[(4.0, 4.0), (12.0, 12.0)]);
-            poly(cr, &[(12.0, 4.0), (4.0, 12.0)]);
-        }
-        "chevron" => poly(cr, &[(6.0, 4.0), (10.0, 8.0), (6.0, 12.0)]),
-        "back" => poly(cr, &[(10.0, 4.0), (6.0, 8.0), (10.0, 12.0)]),
-        "minus" => poly(cr, &[(3.0, 8.0), (13.0, 8.0)]),
-        "kanban" => {
-            rrect(cr, 2.5, 3.0, 11.0, 10.0, 1.5);
-            poly(cr, &[(6.2, 3.0), (6.2, 13.0)]);
-            poly(cr, &[(9.8, 3.0), (9.8, 13.0)]);
-        }
-        "gantt" => {
-            poly(cr, &[(2.5, 4.5), (8.0, 4.5)]);
-            poly(cr, &[(5.5, 8.0), (11.5, 8.0)]);
-            poly(cr, &[(8.5, 11.5), (13.5, 11.5)]);
-        }
-        "list" => {
-            for y in [4.5, 8.0, 11.5] {
-                circle(cr, 3.0, y, 0.4);
-                poly(cr, &[(6.0, y), (13.5, y)]);
-            }
-        }
-        "archive" => {
-            rrect(cr, 2.0, 3.0, 12.0, 3.0, 0.8);
-            poly(cr, &[(3.0, 6.0), (3.0, 13.0), (13.0, 13.0), (13.0, 6.0)]);
-            poly(cr, &[(6.5, 9.0), (9.5, 9.0)]);
-        }
-        "clock" => {
-            circle(cr, 8.0, 8.0, 5.8);
-            poly(cr, &[(8.0, 4.8), (8.0, 8.0), (10.2, 9.4)]);
-        }
-        "alert" => {
-            circle(cr, 8.0, 8.0, 5.8);
-            poly(cr, &[(8.0, 5.0), (8.0, 8.6)]);
-            circle(cr, 8.0, 10.8, 0.3);
-        }
-        "filter" => {
-            poly(cr, &[(3.0, 5.0), (13.0, 5.0)]);
-            poly(cr, &[(5.0, 8.0), (11.0, 8.0)]);
-            poly(cr, &[(7.0, 11.0), (9.0, 11.0)]);
-        }
-        "sliders" => {
-            for (y, knob) in [(4.5, 6.0), (8.0, 10.5), (11.5, 5.0)] {
-                poly(cr, &[(2.5, y), (knob - 1.4, y)]);
-                circle(cr, knob, y, 1.4);
-                poly(cr, &[(knob + 1.4, y), (13.5, y)]);
-            }
-        }
-        // An agent holds the work item.
-        "spark" => {
-            poly(
-                cr,
-                &[(8.0, 2.0), (9.3, 6.7), (14.0, 8.0), (9.3, 9.3), (8.0, 14.0), (6.7, 9.3), (2.0, 8.0), (6.7, 6.7)],
-            );
-            cr.close_path();
-        }
-        "half" => {
-            circle(cr, 8.0, 8.0, 5.8);
-            let _ = cr.stroke();
-            cr.move_to(8.0, 8.0);
-            cr.arc(8.0, 8.0, 5.8, -PI / 2.0, PI / 2.0);
-            let _ = cr.fill();
-        }
-        _ => circle(cr, 8.0, 8.0, 2.0),
+    if let Some((_, path)) = LINES.iter().find(|(line, _)| *line == name) {
+        svg_path(cr, path);
     }
 }
 
@@ -1031,17 +820,6 @@ mod tests {
         assert_eq!(Rgb::hex("#FF8000").map(Rgb::css).as_deref(), Some("#FF8000"));
         assert_eq!(Rgb::gray(0.0).mix(Rgb::gray(1.0), 0.5).css(), "#808080");
         assert_eq!(Rgb::token("no such token").css(), "#8E8E93");
-    }
-
-    #[test]
-    fn stylesheet_defines_every_color_the_rules_use() {
-        let css = stylesheet(None, true, Rgb::token("blue"));
-        for line in include_str!("style.css").lines() {
-            for name in line.split('@').skip(1) {
-                let name: String = name.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                assert!(css.contains(&format!("@define-color {name} ")), "{name} is used but never defined");
-            }
-        }
     }
 
     #[test]
@@ -1070,6 +848,18 @@ mod tests {
         }
         assert_eq!(symbol("star"), symbol("star.fill"));
         assert_eq!(symbol("no.such.symbol"), symbol("folder.fill"));
+    }
+
+    #[test]
+    fn every_line_icon_draws_inside_its_grid() {
+        let surface = cairo::ImageSurface::create(cairo::Format::A8, 16, 16).unwrap();
+        let cr = cairo::Context::new(&surface).unwrap();
+        for (name, path) in LINES {
+            cr.new_path();
+            svg_path(&cr, path);
+            let (x1, y1, x2, y2) = cr.path_extents().unwrap();
+            assert!(x1 >= 0.5 && y1 >= 0.5 && x2 <= 15.5 && y2 <= 15.5, "{name}: {x1} {y1} {x2} {y2}");
+        }
     }
 
     #[test]

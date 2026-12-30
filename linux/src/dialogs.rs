@@ -9,20 +9,19 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use tavlane_core::{ImportMode, NewProject, Project, TaskItem, TaskStatus, ThemeMode};
 
+use crate::theme::Tint;
 use crate::ui::{self, Glyph, Item, Rgb};
-use crate::{A, Layout, View, pickers};
+use crate::{A, View, pickers};
 
 /// The accent colors of Settings, as in the Mac app.
-const ACCENTS: [&str; 10] =
-    ["system", "indigo", "blue", "purple", "pink", "red", "orange", "green", "teal", "graphite"];
+const ACCENTS: [&str; 11] =
+    ["project", "system", "indigo", "blue", "purple", "pink", "red", "orange", "green", "teal", "graphite"];
 
 /// What a row of the Ctrl K bar does.
 type Run = Rc<dyn Fn()>;
-/// A command of the Ctrl K bar: title, shortcut, action.
-type Command = (&'static str, &'static str, fn(&A));
 
 /// A modal window on the page colors; Escape closes it.
-fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
+pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
     let window = gtk::Window::builder()
         .transient_for(&app.win)
         .modal(true)
@@ -125,7 +124,7 @@ pub fn new_task(app: &A, lane: Option<String>) {
         app.error("Create a project first.");
         return;
     }
-    let (window, body) = modal(app, "New work item", 520);
+    let (window, body) = modal(app, "New task", 520);
     let title = gtk::Entry::new();
     title.set_placeholder_text(Some("Title"));
     body.append(&title);
@@ -197,6 +196,14 @@ pub fn new_task(app: &A, lane: Option<String>) {
     window.present();
 }
 
+pub fn new_module(app: &A) {
+    let b = app.clone();
+    prompt(app, "New module", "", move |name| {
+        let pid = b.st.borrow().pid.clone();
+        b.act(b.store.create_module(pid, name, String::new()));
+    });
+}
+
 /// The icon picker for a stored project: every pick saves at once.
 pub fn change_icon(app: &A, anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, project: &Project) {
     let (a, pid) = (app.clone(), project.id.clone());
@@ -212,11 +219,18 @@ pub fn change_icon(app: &A, anchor: &impl IsA<gtk::Widget>, side: gtk::PositionT
 /// The theme editor beside the sidebar: the window shows every change, and closing it saves.
 pub fn edit_theme(app: &A, project: &Project) {
     let (a, b, pid) = (app.clone(), app.clone(), project.id.clone());
-    let anchor = if app.sidebar.is_visible() { &app.sidebar } else { &app.page };
+    let anchor = &app.sidebar;
+    let c = app.clone();
+    let scope: Rc<dyn Fn(Tint)> = Rc::new(move |tint| {
+        c.st.borrow_mut().tint = tint;
+        c.save_settings();
+        c.restyle();
+    });
     pickers::theme_editor(
         anchor,
         gtk::PositionType::Right,
         project.clone(),
+        Some((app.st.borrow().tint, scope)),
         move |draft| {
             a.preview.replace(Some(draft.clone()));
             a.restyle();
@@ -295,6 +309,7 @@ pub fn edit_project(app: &A, project: Option<Project>) {
             button,
             gtk::PositionType::Right,
             current,
+            None,
             move |edited| {
                 {
                     let mut d = d.borrow_mut();
@@ -422,8 +437,11 @@ pub fn settings(app: &A) {
     let accents = ui::hbox(2);
     let dots: Rc<RefCell<Vec<(&str, gtk::Button)>>> = Rc::default();
     for choice in ACCENTS {
-        let color = if choice == "system" { app.system_accent() } else { Rgb::token(choice) };
-        let tip = if choice == "system" { "Use the desktop's accent color" } else { choice };
+        let (color, tip) = match choice {
+            "project" => (app.project().map_or(ui::color("blue"), |p| Rgb::token(&p.color)), "The project's color"),
+            "system" => (app.system_accent(), "The desktop's accent color"),
+            other => (Rgb::token(other), other),
+        };
         let (a, all) = (app.clone(), dots.clone());
         let dot = ui::button(&ui::glyph(Glyph::Dot(color), 22), "bare accent", tip, move || {
             a.st.borrow_mut().accent = choice.into();
@@ -461,6 +479,27 @@ pub fn settings(app: &A) {
         }
     });
     body.append(&field("App icon", &choice));
+
+    let animations = gtk::Switch::new();
+    animations.set_active(app.st.borrow().animations);
+    animations.set_halign(gtk::Align::Start);
+    let a = app.clone();
+    animations.connect_active_notify(move |on| {
+        a.st.borrow_mut().animations = on.is_active();
+        crate::motion::allow(on.is_active());
+        a.save_settings();
+    });
+    body.append(&field("Animations", &animations));
+    let tints: Vec<&str> = Tint::ALL.iter().map(|(_, _, title)| *title).collect();
+    let tint = gtk::DropDown::from_strings(&tints);
+    tint.set_selected(Tint::ALL.iter().position(|(t, _, _)| *t == app.st.borrow().tint).unwrap_or(0) as u32);
+    let a = app.clone();
+    tint.connect_selected_notify(move |tint| {
+        a.st.borrow_mut().tint = Tint::ALL[(tint.selected() as usize).min(2)].0;
+        a.save_settings();
+        a.refresh();
+    });
+    body.append(&field("Theme", &tint));
 
     let updates = ui::hbox(8);
     let daily = gtk::Switch::new();
@@ -579,7 +618,7 @@ pub fn palette(app: &A) {
     body.set_margin_start(10);
     body.set_margin_end(10);
     let entry = gtk::Entry::new();
-    entry.set_placeholder_text(Some("Search work items, projects, and commands"));
+    entry.set_placeholder_text(Some("Search tasks, projects, and commands"));
     let list = gtk::ListBox::new();
     list.set_selection_mode(gtk::SelectionMode::Browse);
     body.append(&entry);
@@ -618,7 +657,7 @@ pub fn palette(app: &A) {
                 for module in found.modules {
                     let b = a.clone();
                     rows.push((
-                        ui::icon("cube").upcast(),
+                        ui::icon("layers").upcast(),
                         module.name.clone(),
                         "Module".into(),
                         Rc::new(move || {
@@ -628,26 +667,12 @@ pub fn palette(app: &A) {
                     ));
                 }
             }
-            let commands: [Command; 13] = [
-                ("New work item", "Ctrl N", |a| new_task(a, None)),
-                ("New project", "Ctrl Shift N", |a| edit_project(a, None)),
-                ("Go to Home", "Ctrl 0", |a| a.go(View::Home)),
-                ("Show as Kanban", "", |a| a.set_layout(Layout::Kanban)),
-                ("Show as List", "", |a| a.set_layout(Layout::List)),
-                ("Show as Gantt", "", |a| a.set_layout(Layout::Gantt)),
-                ("Show modules as Cards", "", |a| a.set_modules_list(false)),
-                ("Show modules as List", "", |a| a.set_modules_list(true)),
-                ("Hide or show the sidebar", "Ctrl S", |a| a.toggle_sidebar()),
-                ("Settings", "Ctrl ,", settings),
-                ("Export everything…", "Ctrl Shift E", |a| export(a, None)),
-                ("Import…", "Ctrl Shift I", import),
-                ("Check for Updates…", "", |a| crate::update::check(a, false)),
-            ];
             let wanted = query.to_lowercase();
-            for (title, shortcut, run) in commands {
-                if title.to_lowercase().contains(&wanted) {
-                    let b = a.clone();
-                    rows.push((ui::icon("chevron").upcast(), title.into(), shortcut.into(), Rc::new(move || run(&b))));
+            for command in crate::menu::COMMANDS.iter().filter(|c| (c.on)(&a.st.borrow()) && c.id != "search") {
+                if command.title.to_lowercase().contains(&wanted) {
+                    let (b, run) = (a.clone(), command.run);
+                    let keys = crate::menu::keys(command);
+                    rows.push((ui::icon("chevron").upcast(), command.title.into(), keys, Rc::new(move || run(&b))));
                 }
             }
             let mut runs = Vec::new();

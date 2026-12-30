@@ -5,7 +5,7 @@ use gtk4 as gtk;
 use tavlane_core::{AgentSession, Lane, Module, TaskItem, TaskLabel};
 
 use crate::A;
-use crate::ui::{self, Glyph, Rgb};
+use crate::ui::{self, Glyph};
 
 /// Everything the panel shows except the two fields people type in.
 #[derive(PartialEq)]
@@ -280,7 +280,7 @@ pub fn build(app: &A) {
         let lane_at = what.lanes.iter().position(|l| l.id == task.lane_id).unwrap_or(0);
         let (a, tid, lanes) = (app.clone(), id.clone(), what.lanes.clone());
         body.append(&prop(
-            "half",
+            "play",
             "Status",
             &dropdown(&lane_names, lane_at, move |index| {
                 let Some(lane) = lanes.get(index) else { return };
@@ -311,7 +311,7 @@ pub fn build(app: &A) {
         let labels = ui::hbox(5);
         let mut shown = Vec::new();
         for label in what.labels.iter().filter(|l| task.label_ids.contains(&l.id)) {
-            shown.push(ui::chip(Some(ui::glyph(Glyph::Dot(Rgb::token(&label.color)), 10)), &label.name, ""));
+            shown.push(ui::chip(Some(ui::glyph(Glyph::Dot(ui::label_color(&label.color)), 10)), &label.name, ""));
         }
         labels.append(&ui::flow(shown, 200));
         let choices = ui::vbox(4);
@@ -358,7 +358,7 @@ pub fn build(app: &A) {
             what.modules.iter().position(|m| Some(&m.id) == task.module_id.as_ref()).map(|i| i + 1).unwrap_or(0);
         let (a, tid, modules) = (app.clone(), id.clone(), what.modules.clone());
         body.append(&prop(
-            "cube",
+            "layers",
             "Module",
             &dropdown(&module_names, module_at, move |i| {
                 let module = i.checked_sub(1).and_then(|i| modules.get(i)).map(|m| m.id.clone());

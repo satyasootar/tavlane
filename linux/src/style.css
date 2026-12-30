@@ -1,131 +1,177 @@
-/* Colors come from named colors that ui::stylesheet writes in front of this file. Classes carry an ob- prefix: desktop themes style .card, .sidebar, .title. */
-window, popover { font-family: "Inter Variable", Inter, sans-serif; }
-window.ob-ob { background: linear-gradient(135deg, @win_a, @win_b, @win_c); color: @page_fg; font-size: 13px; }
-window.ob-dialog-ob { background: @page_bg; color: @page_fg; font-size: 13px; }
-/* A menu takes the page's colors, not the desktop theme's: the theme can be dark while the page is light. */
-popover > contents, popover > arrow { background-color: @card_bg; color: @page_fg; }
+/* Colors are named ones that theme::stylesheet writes in front of this file. Classes carry an ob- prefix: desktop themes style .card, .sidebar, .title. */
+window, popover, tooltip { font-family: "Inter Variable", Inter, sans-serif; }
+window.ob-ob { background: @window; color: @text; font-size: 13px; }
+window.ob-dialog-ob { background: @page; color: @text; font-size: 13px; }
+tooltip.background { background: @raised; color: @text; border: 1px solid @strong; border-radius: 6px; font-size: 12px; box-shadow: none; }
+tooltip label { color: @text; }
 
-.ob-sidebar, .ob-panel { color: @sb_fg; }
-.ob-sidebar { padding: 4px 10px 8px 10px; }
-.ob-brand { font-weight: 700; font-size: 14px; }
-.ob-row { padding: 6px 10px; border-radius: 8px; }
-.ob-row:hover { background: alpha(currentColor, 0.08); }
-.ob-row.ob-sel { background: alpha(currentColor, 0.16); }
-.ob-section { font-size: 11px; font-weight: 600; opacity: 0.6; padding: 12px 10px 4px 10px; }
-.ob-dim { opacity: 0.6; }
-.ob-small { font-size: 11px; }
+/* Text: 26 page title, 20 panel title, 14 section title, 13 everything, 12 ids, dates, and counts. */
+.ob-h1 { font-weight: 600; font-size: 26px; letter-spacing: -0.4px; }
+.ob-h2 { font-weight: 600; font-size: 20px; letter-spacing: -0.2px; }
+.ob-title, .ob-strong { font-weight: 600; font-size: 14px; }
+.ob-medium { font-weight: 500; }
+.ob-dim { color: @text2; }
+.ob-faint { color: @text3; }
+.ob-small { font-size: 12px; }
+.ob-late { color: @late; }
+.ob-mono { font-family: monospace; font-size: 12px; }
+.ob-count { color: @text3; font-size: 12px; }
 
-.ob-page { background: linear-gradient(135deg, @page_a, @page_bg, @page_c); color: @page_fg; border-radius: 12px; margin: 8px 8px 8px 0; }
-.ob-page.ob-full { margin-left: 8px; }
-.ob-page-head { padding: 12px 18px; border-bottom: 1px solid @border; }
-.ob-title { font-weight: 700; font-size: 16px; }
-.ob-h1 { font-weight: 700; font-size: 26px; }
-.ob-strong { font-weight: 600; }
-.ob-count { background: alpha(currentColor, 0.1); border-radius: 9px; padding: 0 7px; font-size: 11px; font-weight: 600; }
-.ob-sep { border-bottom: 1px solid @border; }
+/* The sidebar, over the project's theme: one ink at the opacity that reads on it. */
+.ob-side { color: @sb_text; padding: 0 8px 8px 8px; }
+.ob-side .ob-dim { color: @sb_text2; }
+.ob-side .ob-faint, .ob-side .ob-count, .ob-side .ob-section { color: @sb_text3; }
+.ob-side .ob-late { color: @sb_late; }
+.ob-row { min-height: 30px; padding: 0 8px; border-radius: 6px; color: @sb_text2; }
+.ob-row:hover { background: @sb_hover; }
+.ob-row.ob-sel { background: @sb_selected; color: @sb_text; font-weight: 600; }
+.ob-row .ob-count { font-weight: 400; }
+.ob-section { font-size: 12px; font-weight: 500; color: @text3; padding: 16px 8px 4px 8px; }
+button.ob-switch { min-height: 36px; padding: 0 8px; border-radius: 6px; background: none; border: none; box-shadow: none; color: @sb_text; font-weight: 600; font-size: 14px; }
+button.ob-switch:hover { background: @sb_hover; }
+button.ob-new { min-height: 30px; padding: 0 8px; border-radius: 6px; background: @sb_card; border: 1px solid @sb_edge; box-shadow: none; color: @sb_text; font-weight: 400; }
+button.ob-new:hover { background: mix(@sb_card, @sb_hover, 0.5); }
+.ob-live-card { background: @sb_card; border: 1px solid @sb_line; border-radius: 8px; padding: 8px 10px; }
+.ob-side button.ob-bare { color: @sb_text2; }
+.ob-side button.ob-bare:hover { background: @sb_hover; }
+.ob-side button.ob-bare.ob-on { background: @sb_selected; color: @sb_text; }
+.ob-dot { min-width: 8px; min-height: 8px; border-radius: 9999px; background: @sb_accent; }
 
-.ob-lane { background: @lane_bg; border-radius: 12px; padding: 8px; }
-.ob-lane.ob-drop { background: alpha(@accent, 0.14); }
-.ob-card { background: @card_bg; border-radius: 8px; padding: 10px 12px; border: 1px solid @border; }
-/* Liquid Glass cards (the Mac default): the lane and theme show through; chips stay readable on top. */
-.ob-glass .ob-card { background: alpha(white, 0.03); border-color: transparent; }
-.ob-glass .ob-card .ob-chip { background: alpha(white, 0.8); border-color: alpha(white, 0.9); color: #1D1D1F; }
-.ob-card.ob-sel { border: 2px solid @accent; padding: 9px 11px; }
-.ob-card.ob-done .ob-card-title { opacity: 0.55; }
-.ob-card-title { font-weight: 600; font-size: 14px; }
-.ob-block { background: @card_bg; border-radius: 12px; padding: 16px 18px; }
-.ob-inner { background: @lane_bg; border-radius: 10px; padding: 12px 14px; }
-.ob-lrow { padding: 8px 4px; border-bottom: 1px solid @border; }
-.ob-lrow:hover, .ob-lrow.ob-sel { background: alpha(currentColor, 0.06); }
-/* The Gantt layout's names: rows with no padding above or below, so each is as tall as its bar's row. */
-.ob-gnames { border-right: 1px solid @border; }
+/* The title strip, and the page: solid in every theme, a line on top and at the left, one round corner. */
+.ob-strip { min-height: 44px; color: @sb_text2; }
+.ob-strip .ob-here { color: @sb_text; font-weight: 600; }
+.ob-strip button.ob-bare { color: @sb_text2; }
+.ob-strip button.ob-bare:hover { background: @sb_hover; }
+.ob-strip windowcontrols > button { color: @sb_text; min-width: 24px; min-height: 24px; margin: 0 3px; padding: 0; background: none; box-shadow: none; }
+.ob-strip windowcontrols > button:hover { background: @sb_hover; }
+.ob-page { background: @page; color: @text; border: 1px solid @line; border-right: none; border-bottom: none; border-radius: 10px 0 0 0; }
+.ob-page-head { min-height: 47px; padding: 0 12px; border-bottom: 1px solid @line; }
+.ob-sep { border-bottom: 1px solid @line; }
+
+/* The Board: lanes without a ground, flat cards with an edge and no shadow. */
+.ob-lane { border-radius: 8px; padding: 0 4px; transition: background-color 150ms; }
+.ob-lane.ob-drop { background: @sunk; }
+.ob-card { background: @raised; border-radius: 8px; padding: 10px 12px; border: 1px solid @line; }
+.ob-card:hover { border-color: @strong; }
+.ob-card.ob-sel { border-color: @accent; box-shadow: inset 0 0 0 1px @accent; }
+.ob-card.ob-done .ob-card-title { color: @text3; }
+.ob-card-title { font-weight: 500; font-size: 13px; }
+.ob-dense .ob-card { padding: 6px 9px; }
+.ob-block, .ob-inner { background: @raised; border: 1px solid @line; border-radius: 8px; padding: 14px 16px; }
+.ob-inner:hover { border-color: @strong; }
+.ob-lrow { min-height: 40px; padding: 0 8px; border-bottom: 1px solid @line; }
+.ob-dense .ob-lrow { min-height: 32px; }
+.ob-lrow:hover { background: @hover; }
+.ob-lrow.ob-sel { background: @selected; }
+.ob-band { background: @sunk; border-radius: 6px; min-height: 36px; padding: 0 8px; }
+/* The Timeline's names: rows with no padding above or below, so each is as tall as its bar's row. */
+.ob-gnames { border-right: 1px solid @line; }
 .ob-grow { padding: 0 10px; border-radius: 6px; }
-.ob-grow:hover, .ob-grow.ob-sel { background: alpha(currentColor, 0.06); }
-/* Module cards: the grid's cells add nothing around a card. */
+.ob-grow:hover { background: @hover; }
+.ob-grow.ob-sel { background: @selected; }
 flowbox.ob-cards > flowboxchild { padding: 0; }
 
-.ob-chip { border: 1px solid @border; border-radius: 5px; padding: 1px 6px; font-size: 11px; font-weight: 500; min-height: 18px; }
-.ob-chip.ob-overdue { color: #ff453a; }
-.ob-chip.ob-blocked { color: #ff9f0a; }
+.ob-chip { color: @text2; font-size: 12px; min-height: 18px; }
+.ob-chip.ob-overdue { color: @late; }
+.ob-chip.ob-blocked { color: @doing; }
+.ob-chip.ob-boxed { border: 1px solid @strong; border-radius: 6px; padding: 1px 7px; }
 
-button.ob-bare, menubutton.ob-bare > button {
-  background: none; border: none; box-shadow: none; outline-offset: -2px;
-  padding: 4px 6px; min-height: 0; min-width: 0; border-radius: 6px; color: inherit; font-weight: inherit;
+/* Buttons: quiet has no edge, second has one, primary is ink. 28 px high, 6 px corners. */
+button.ob-bare, menubutton.ob-bare > button, button.ob-pill, .ob-pick > button, menubutton.ob-pill > button {
+  min-height: 26px; min-width: 0; padding: 0 9px; border-radius: 6px; border: 1px solid transparent; box-shadow: none;
+  background: none; color: @text2; font-weight: 400; outline-offset: 1px;
+  transition: background-color 120ms, transform 80ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-button.ob-bare:hover, menubutton.ob-bare > button:hover { background: alpha(currentColor, 0.1); }
-button.ob-pill {
-  background: alpha(currentColor, 0.1); border: none; box-shadow: none;
-  border-radius: 6px; padding: 3px 10px; min-height: 0; font-weight: 500; color: inherit;
-}
-button.ob-pill:hover { background: alpha(currentColor, 0.16); }
-button.ob-pill.ob-on { background: alpha(currentColor, 0.22); }
-button.ob-primary, button.ob-primary:hover { background: @accent; color: white; }
-button.ob-menu-item { padding: 5px 10px; }
-button.ob-menu-item > label { font-weight: 400; }
+button.ob-bare, menubutton.ob-bare > button { padding: 0 6px; }
+button.ob-bare:hover, menubutton.ob-bare > button:hover, menubutton.ob-bare > button:checked { background: @hover; color: @text; }
+button.ob-bare:active, button.ob-pill:active { transform: scale(0.97); }
+button.ob-pill, .ob-pick > button, menubutton.ob-pill > button { background: @raised; border-color: @strong; color: @text; }
+button.ob-pill:hover, .ob-pick > button:hover, menubutton.ob-pill > button:hover { background: @hover; }
+button.ob-pill.ob-on, button.ob-tab.ob-on { background: @selected; color: @text; }
+button.ob-tab { border-color: transparent; background: none; color: @text2; }
+button.ob-tab.ob-on { font-weight: 600; }
+button.ob-primary, button.ob-primary:hover { background: @text; border-color: @text; color: @page; font-weight: 600; }
+button.ob-primary:hover { background: mix(@text, @page, 0.12); }
+button.ob-danger, button.ob-danger:hover { background: @late; border-color: @late; color: @page; font-weight: 600; }
+button.ob-bare:disabled, button.ob-pill:disabled { opacity: 0.4; }
+button.ob-bare.ob-on, menubutton.ob-bare.ob-on > button { color: @accent; }
+button.ob-link { min-height: 0; padding: 0; border: none; box-shadow: none; background: none; color: @accent; font-weight: 400; }
 
-entry.ob-plain, textview.ob-plain, textview.ob-plain > text {
-  background: none; border: none; box-shadow: none; outline: none; color: inherit; min-height: 0; padding: 2px 0;
+/* Popovers and menus: raised, a strong line, 10 px corners, and the only shadows there are. */
+popover.background { background: none; }
+popover > contents { background: @raised; color: @text; border: 1px solid @strong; border-radius: 10px; padding: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); font-size: 13px; }
+popover > arrow { background: none; border: none; }
+popover.menu contents modelbutton { min-height: 28px; padding: 0 8px; border-radius: 6px; color: @text; }
+popover.menu contents modelbutton:hover, popover.menu contents modelbutton:selected { background: @hover; }
+popover.menu contents separator { background: @line; min-height: 1px; margin: 5px 0; }
+popover.menu accelerator { color: @text3; font-size: 12px; margin-left: 24px; }
+button.ob-menu-item { min-height: 28px; padding: 0 8px; color: @text; }
+@keyframes ob-pop { from { opacity: 0; transform: translate(0, -4px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes ob-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ob-rise { from { opacity: 0; transform: translate(0, 6px); } to { opacity: 1; transform: none; } }
+popover.ob-pop > contents { animation: ob-pop 140ms cubic-bezier(0.16, 1, 0.3, 1); }
+popover.ob-menu > contents { animation: ob-fade 100ms; }
+
+/* Fields. */
+entry, textview.ob-notes, .ob-dialog-ob textview, dropdown > button, spinbutton {
+  background: @raised; color: @text; border: 1px solid @strong; border-radius: 6px; box-shadow: none; min-height: 26px; outline: none;
 }
-entry.ob-plain:focus-within { background: alpha(currentColor, 0.07); border-radius: 6px; }
-textview.ob-notes { padding: 6px; border-radius: 8px; background: alpha(currentColor, 0.05); }
-progressbar > trough, progressbar > trough > progress { min-height: 5px; border-radius: 3px; }
+entry { padding: 0 8px; caret-color: @accent; }
+entry:focus-within, textview.ob-notes:focus-within, .ob-dialog-ob textview:focus-within { border-color: @accent; }
+entry > text > placeholder { color: @text3; }
+dropdown > button { padding: 0 8px; font-weight: 400; }
+dropdown > button:hover { background: @hover; }
+textview > text { background: none; color: inherit; }
+textview.ob-notes { padding: 8px 10px; }
+entry.ob-plain, textview.ob-plain, .ob-dialog-ob textview.ob-plain { background: none; border-color: transparent; padding: 0; }
+entry.ob-plain:focus-within, textview.ob-plain:focus-within { border-color: transparent; }
+text selection, textview text selection { background: @wash; color: @text; }
+popover listview, popover listview > row { background: none; color: @text; border-radius: 6px; }
+popover listview > row:hover, popover listview > row:selected { background: @hover; }
+checkbutton > check { background: @raised; border: 1px solid @strong; border-radius: 4px; box-shadow: none; color: @page; min-width: 14px; min-height: 14px; }
+checkbutton > check:checked { background: @accent; border-color: @accent; }
+switch { background: @strong; border: none; border-radius: 9999px; min-width: 36px; min-height: 20px; transition: background-color 120ms; }
+switch:checked { background: @accent; }
+switch > slider { background: white; border: none; box-shadow: none; border-radius: 9999px; min-width: 16px; min-height: 16px; margin: 2px; }
+scale > trough { background: @strong; border-radius: 9999px; min-height: 4px; }
+scale > trough > highlight { background: @accent; border-radius: 9999px; }
+scale > trough > slider { background: white; border: 1px solid @strong; box-shadow: none; min-width: 16px; min-height: 16px; margin: -7px; border-radius: 9999px; }
+progressbar > trough, progressbar > trough > progress { min-height: 4px; border-radius: 9999px; border: none; }
 progressbar > trough > progress { background: @accent; }
-progressbar > trough { background: alpha(currentColor, 0.12); }
+progressbar > trough { background: @selected; }
+scrollbar { background: none; border: none; }
+scrollbar slider { background: @strong; border-radius: 9999px; min-width: 6px; min-height: 6px; border: none; }
 
-/* The window buttons as on the Mac: three small colored dots. */
-windowcontrols.ob-lights { margin: 6px 0 0 6px; }
-windowcontrols.ob-lights > button {
-  min-width: 12px; min-height: 12px; padding: 0; margin: 0 4px; border-radius: 9999px;
-  border: none; box-shadow: none; background: alpha(currentColor, 0.25);
-}
-windowcontrols.ob-lights > button > image { -gtk-icon-size: 8px; opacity: 0; color: black; }
-windowcontrols.ob-lights:hover > button > image { opacity: 0.6; }
-windowcontrols.ob-lights > button.close { background: #ff5f57; }
-windowcontrols.ob-lights > button.minimize { background: #febc2e; }
-windowcontrols.ob-lights > button.maximize { background: #28c840; }
-
-/* Keyboard focus on rows and cards, compact cards, and a menu button whose menu is in effect. */
+/* Keyboard focus: 2 px of the accent, 1 px outside; inside for rows that touch each other. */
+button:focus-visible, menubutton > button:focus-visible, dropdown > button:focus-visible, switch:focus-visible, checkbutton:focus-visible,
 .ob-row:focus-visible, .ob-card:focus-visible, .ob-lrow:focus-visible, .ob-inner:focus-visible, .ob-grow:focus-visible {
-  outline: 2px solid @accent; outline-offset: -2px;
+  outline: 2px solid @accent; outline-offset: 1px;
 }
-.ob-dense .ob-card { padding: 6px 8px; }
-.ob-dense .ob-card.ob-sel { padding: 5px 7px; }
-menubutton.ob-bare.ob-on > button { color: @accent; }
+.ob-lrow:focus-visible, .ob-grow:focus-visible { outline-offset: -2px; }
+.ob-side button:focus-visible, .ob-row:focus-visible, .ob-strip button:focus-visible { outline-color: @sb_accent; }
 
-/* Fields and menus in dialogs, menus, and the panel take their colors from the text around them, so
-   they read the same whatever the desktop theme: it can be dark while the app is set to light. */
-.ob-dialog-ob entry, .ob-panel entry:not(.ob-plain),
-.ob-dialog-ob dropdown > button, .ob-panel dropdown > button, popover dropdown > button,
-.ob-dialog-ob menubutton > button {
-  background: alpha(currentColor, 0.08); color: inherit; border: 1px solid @border; box-shadow: none;
-}
-popover listview, popover listview > row { background: none; color: inherit; }
-popover label { color: inherit; }
-popover listview > row:hover, popover listview > row:selected { background: alpha(currentColor, 0.1); }
-checkbutton > check:not(:checked) { background: alpha(currentColor, 0.1); border: 1px solid @border; box-shadow: none; }
-.ob-dialog-ob textview > text { background: none; color: inherit; }
-.ob-dialog-ob textview { background: alpha(currentColor, 0.08); color: inherit; border: 1px solid @border; }
+/* The task panel beside the page. */
+.ob-panel { background: @raised; color: @text; border-left: 1px solid @strong; border-top: 1px solid @line; }
 
-/* The icon picker and the theme editor, as in the Mac app. */
-.ob-tabs { background: alpha(currentColor, 0.1); border-radius: 9999px; padding: 2px; }
-.ob-tabs > button {
-  background: none; border: none; box-shadow: none; border-radius: 9999px; min-height: 22px; padding: 0 10px;
-  color: inherit; font-weight: 500;
-}
-.ob-tabs > button.ob-on { background: @accent; color: white; }
-button.ob-round { border-radius: 9999px; padding: 5px; background: alpha(currentColor, 0.1); }
+/* The icon picker and the theme panel. */
+.ob-tabs { background: @sunk; border: 1px solid @line; border-radius: 8px; padding: 2px; }
+.ob-tabs > button { background: none; border: none; box-shadow: none; border-radius: 6px; min-height: 24px; padding: 0 10px; color: @text2; font-weight: 400; }
+.ob-tabs > button.ob-on { background: @selected; color: @text; font-weight: 600; }
+button.ob-round { border-radius: 9999px; padding: 5px; background: @hover; border: none; box-shadow: none; }
 gridview.ob-grid { background: none; color: inherit; }
-gridview.ob-grid > child { padding: 0; margin: 1px; min-width: 30px; min-height: 30px; border-radius: 7px; background: none; }
-gridview.ob-grid > child:hover { background: alpha(currentColor, 0.09); }
-gridview.ob-grid > child:selected { background: alpha(currentColor, 0.18); }
+gridview.ob-grid > child { padding: 0; margin: 1px; min-width: 30px; min-height: 30px; border-radius: 6px; background: none; }
+gridview.ob-grid > child:hover { background: @hover; }
+gridview.ob-grid > child:selected { background: @selected; }
 .ob-emoji { font-size: 20px; }
-popover entry.ob-search { background: alpha(currentColor, 0.08); color: inherit; border: none; box-shadow: none; border-radius: 9px; min-height: 28px; }
-.ob-field { background: alpha(currentColor, 0.07); border-radius: 14px; }
-button.ob-mode { min-width: 34px; min-height: 34px; padding: 0; opacity: 0.6; }
-button.ob-mode.ob-on { opacity: 1; box-shadow: inset 0 0 0 2px @accent; }
+.ob-field { background: @sunk; border: 1px solid @line; border-radius: 8px; }
 button.ob-accent { border-radius: 9999px; padding: 3px; }
-button.ob-accent.ob-on { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.8); }
-button.ob-bare:disabled { opacity: 0.3; }
-.ob-page-dot { min-width: 5px; min-height: 5px; border-radius: 9999px; background: alpha(currentColor, 0.25); }
-.ob-page-dot.ob-on { background: alpha(currentColor, 0.6); }
+button.ob-accent.ob-on { box-shadow: inset 0 0 0 2px @text; }
 .ob-logo { border-radius: 5px; }
+
+
+/* Rows in a popover lie on its own ground, not on the theme. */
+.ob-over .ob-row { color: @text; }
+.ob-over .ob-row:hover { background: @hover; }
+.ob-over .ob-row.ob-sel { background: @selected; }
+.ob-over .ob-late { color: @late; }
+separator { background: @line; min-height: 1px; min-width: 1px; }

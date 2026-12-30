@@ -120,15 +120,12 @@ pub fn build(app: &A) {
     let s = app.st.borrow();
     let page = ui::vbox(0);
     page.add_css_class("ob-page");
-    if !s.sidebar_shown() {
-        page.add_css_class("ob-full");
-    }
     page.set_vexpand(true);
     let project = s.projects.iter().find(|p| p.id == s.pid);
     match (s.view, project) {
         (View::Home, _) => page.append(&home(app, &s)),
         (_, None) => page.append(&welcome(app)),
-        (View::Overview, Some(p)) => shell(&page, app, p, "grid", "Overview", None, overview(app, &s, p)),
+        (View::Overview, Some(p)) => shell(&page, None, overview(app, &s, p)),
         (View::Items, Some(p)) => {
             let mut groups = Vec::new();
             let body = match s.layout {
@@ -142,27 +139,21 @@ pub fn build(app: &A) {
                 fill(app, &s, &groups);
                 app.groups.replace(Some(groups));
             }
-            shell(&page, app, p, "layers", "Work items", Some(toolbar), body)
+            shell(&page, Some(toolbar), body)
         }
-        (View::Modules, Some(p)) => {
+        (View::Modules, Some(_)) => {
             let a = app.clone();
-            let add = ui::text_button("New module", "pill primary", move || {
-                let b = a.clone();
-                dialogs::prompt(&a, "New module", "", move |name| {
-                    let pid = b.st.borrow().pid.clone();
-                    b.act(b.store.create_module(pid, name, String::new()));
-                });
-            });
+            let add = ui::text_button("New module", "pill primary", move || dialogs::new_module(&a));
             let mut trailing = Vec::new();
             for (list, icon, title) in [(false, "grid", "Cards"), (true, "list", "List")] {
                 let a = app.clone();
                 trailing.push(choice(icon, title, s.modules_list == list, s.compact, move || a.set_modules_list(list)));
             }
             trailing.push(add.upcast());
-            let (bar, _) = bar("cube", "Modules", s.modules.len(), trailing);
-            shell(&page, app, p, "cube", "Modules", Some(bar), modules(app, &s))
+            let (bar, _) = bar("layers", "Modules", s.modules.len(), trailing);
+            shell(&page, Some(bar), modules(app, &s))
         }
-        (View::Labels, Some(p)) => {
+        (View::Labels, Some(_)) => {
             let a = app.clone();
             let add = ui::text_button("New label", "pill primary", move || {
                 let b = a.clone();
@@ -175,42 +166,19 @@ pub fn build(app: &A) {
                 });
             });
             let (bar, _) = bar("tag", "Labels", s.labels.len(), vec![add.upcast()]);
-            shell(&page, app, p, "tag", "Labels", Some(bar), labels(app, &s))
+            shell(&page, Some(bar), labels(app, &s))
         }
-        (View::Archived, Some(p)) => shell(&page, app, p, "archive", "Archived", None, archived(app, p)),
+        (View::Archived, Some(p)) => {
+            let (bar, _) =
+                bar("archive", "Archive", app.store.archived_tasks(p.id.clone()).map_or(0, |t| t.len()), vec![]);
+            shell(&page, Some(bar), archived(app, p))
+        }
     }
     app.page.append(&page);
 }
 
-/// The page header (project, then the tab), an optional toolbar, and the body.
-fn shell(
-    page: &gtk::Box,
-    app: &A,
-    project: &Project,
-    icon: &'static str,
-    title: &str,
-    toolbar: Option<gtk::Box>,
-    body: gtk::Widget,
-) {
-    let head = ui::hbox(10);
-    head.add_css_class("ob-page-head");
-    // The icon opens the icon picker, as on the Mac.
-    let tile = gtk::Button::new();
-    tile.set_child(Some(&ui::project_tile(project, 24)));
-    tile.add_css_class("ob-bare");
-    tile.set_tooltip_text(Some("Change Icon…"));
-    let (a, p) = (app.clone(), project.clone());
-    tile.connect_clicked(move |tile| dialogs::change_icon(&a, tile, gtk::PositionType::Bottom, &p));
-    head.append(&tile);
-    head.append(&ui::lbl(&project.name, "title"));
-    let chevron = ui::icon("chevron");
-    chevron.add_css_class("ob-dim");
-    head.append(&chevron);
-    head.append(&ui::icon(icon));
-    head.append(&ui::lbl(title, "dim"));
-    head.append(&ui::spacer());
-    head.append(&ui::menu_button(&ui::icon("dots"), "Project", dialogs::project_items(app, project)));
-    page.append(&head);
+/// A page: its one bar, 48 px, when it has one, and the body.
+fn shell(page: &gtk::Box, toolbar: Option<gtk::Box>, body: gtk::Widget) {
     if let Some(toolbar) = toolbar {
         page.append(&toolbar);
     }
@@ -239,7 +207,7 @@ fn choice(icon: &'static str, title: &str, on: bool, compact: bool, f: impl Fn()
     if !compact {
         row.append(&ui::lbl(title, ""));
     }
-    ui::button(&row, if on { "pill on" } else { "pill" }, title, f).upcast()
+    ui::button(&row, if on { "pill tab on" } else { "pill tab" }, title, f).upcast()
 }
 
 fn scrolled(app: &A, name: &str, child: &impl IsA<gtk::Widget>) -> gtk::Widget {
@@ -289,10 +257,10 @@ fn chips(s: &State, task: &TaskItem) -> Vec<(gtk::Box, i32)> {
     }
     if task.project_id == s.pid {
         for label in s.labels.iter().filter(|l| s.show[3] && task.label_ids.contains(&l.id)) {
-            chips.push(ui::chip(Some(ui::glyph(Glyph::Dot(Rgb::token(&label.color)), 10)), &label.name, ""));
+            chips.push(ui::chip(Some(ui::glyph(Glyph::Dot(ui::label_color(&label.color)), 10)), &label.name, ""));
         }
         if let Some(module) = s.modules.iter().find(|m| s.show[4] && Some(&m.id) == task.module_id.as_ref()) {
-            chips.push(ui::chip(Some(ui::glyph(Glyph::Icon("cube"), 12)), &module.name, ""));
+            chips.push(ui::chip(Some(ui::glyph(Glyph::Icon("layers"), 12)), &module.name, ""));
         }
     }
     if let Some(due) = task.due_date.as_ref().filter(|_| s.show[2]) {
@@ -496,7 +464,7 @@ fn column(app: &A, s: &State, lane: &Lane) -> (gtk::Box, Group) {
 
     let head = ui::hbox(8);
     head.set_margin_start(6);
-    head.append(&ui::glyph(Glyph::Status(lane.status), 16));
+    head.append(&ui::lane_glyph(&s.lanes, lane, 16));
     head.append(&ui::lbl(&lane.name, "strong"));
     let count = ui::lbl("", "count");
     head.append(&count);
@@ -643,14 +611,14 @@ fn display_menu(app: &A, s: &State) -> gtk::MenuButton {
     let backlog = check(&list, "Backlog column", s.backlog_column);
     backlog.set_margin_top(8);
     list.append(&ui::lbl("Cards", "section"));
-    let cards = picker(&list, &["Liquid Glass", "Solid"], s.solid as usize);
+    let cards = picker(&list, &["Glass", "Solid"], s.solid as usize);
     list.append(&ui::lbl("Density", "section"));
     let density = picker(&list, &["Comfortable", "Compact"], s.dense as usize);
     list.append(&ui::lbl("Done lanes show", "section"));
     const DAYS: [i64; 3] = [7, 30, 0];
     let done = picker(
         &list,
-        &["Last 7 days", "Last 30 days", "All work items"],
+        &["Last 7 days", "Last 30 days", "All tasks"],
         DAYS.iter().position(|d| *d == s.done_days).unwrap_or(1),
     );
     let a = app.clone();
@@ -687,7 +655,7 @@ fn items_bar(app: &A, s: &State) -> (gtk::Box, gtk::Label) {
         let row = ui::hbox(6);
         row.append(&ui::lbl(&module.name, ""));
         row.append(&ui::glyph(Glyph::Icon("close"), 12));
-        trailing.push(ui::button(&row, "pill on", "Show every work item", move || a.go(View::Items)).upcast());
+        trailing.push(ui::button(&row, "pill on", "Show every task", move || a.go(View::Items)).upcast());
     }
     for (layout, icon, title) in Layout::ALL {
         let a = app.clone();
@@ -696,10 +664,10 @@ fn items_bar(app: &A, s: &State) -> (gtk::Box, gtk::Label) {
     trailing.push(filter_menu(app, s).upcast());
     trailing.push(display_menu(app, s).upcast());
     let a = app.clone();
-    trailing.push(ui::text_button("Add work item", "pill primary", move || dialogs::new_task(&a, None)).upcast());
+    trailing.push(ui::text_button("New task", "pill primary", move || dialogs::new_task(&a, None)).upcast());
     let hidden = |l: &&Lane| s.layout == Layout::Kanban && !s.backlog_column && l.status == TaskStatus::Backlog;
     let count = s.lanes.iter().filter(|l| !hidden(l)).map(|lane| shown(s, lane).len()).sum();
-    bar("layers", "Work items", count, trailing)
+    bar("tasks", "Tasks", count, trailing)
 }
 
 fn board(app: &A, s: &State, groups: &mut Vec<Group>) -> gtk::Widget {
@@ -761,13 +729,13 @@ fn list(app: &A, s: &State, groups: &mut Vec<Group>) -> gtk::Widget {
         let head = ui::hbox(8);
         head.add_css_class("ob-sep");
         head.set_margin_top(14);
-        head.append(&ui::glyph(Glyph::Status(lane.status), 16));
+        head.append(&ui::lane_glyph(&s.lanes, lane, 16));
         head.append(&ui::lbl(&lane.name, "strong"));
         let count = ui::lbl("", "dim small");
         head.append(&count);
         head.append(&ui::spacer());
         let (a, lane_id) = (app.clone(), lane.id.clone());
-        head.append(&ui::button(&ui::icon("plus"), "bare", "New work item here", move || {
+        head.append(&ui::button(&ui::icon("plus"), "bare", "New task here", move || {
             dialogs::new_task(&a, Some(lane_id.clone()))
         }));
         body.append(&head);
@@ -844,7 +812,7 @@ fn timeline(app: &A, s: &State, project: &Project, chart: &gantt::Chart, today: 
         heading.add_css_class("ob-dim");
         heading.set_size_request(-1, GANTT_ROW);
         heading.set_margin_start(10);
-        heading.append(&ui::glyph(Glyph::Icon("cube"), 12));
+        heading.append(&ui::glyph(Glyph::Icon("layers"), 12));
         let module = ui::lbl(group.module.map_or("No module", |m| m.name.as_str()), "strong small");
         module.set_max_width_chars(30);
         heading.append(&module);
@@ -874,9 +842,9 @@ fn timeline(app: &A, s: &State, project: &Project, chart: &gantt::Chart, today: 
             names.append(&name);
 
             let color = if done {
-                Some(Rgb::token("green"))
+                Some(ui::color("done"))
             } else if is_overdue(task, &day_text) {
-                Some(Rgb::token("red"))
+                Some(ui::color("late"))
             } else {
                 (task.status == TaskStatus::Doing).then_some(accent)
             };
@@ -1080,7 +1048,7 @@ fn home(app: &A, s: &State) -> gtk::Widget {
     let all: Vec<(Project, Vec<TaskItem>)> =
         s.projects.iter().map(|p| (p.clone(), app.store.tasks(p.id.clone()).unwrap_or_default())).collect();
     let (overdue, due_week, doing) =
-        (block("alert", "Overdue"), block("calendar", "Due this week"), block("half", "In progress"));
+        (block("alert", "Overdue"), block("calendar", "Due this week"), block("play", "In progress"));
     let mut counts = [0, 0, 0];
     for (project, tasks) in &all {
         for task in tasks {
@@ -1113,7 +1081,7 @@ fn home(app: &A, s: &State) -> gtk::Widget {
     body.append(&top);
     body.append(&doing);
 
-    let projects = block("layers", "Projects");
+    let projects = block("tasks", "Projects");
     // Three tiles a row, each a third of the block however wide the window is.
     let mut row = ui::hbox(14);
     row.set_homogeneous(true);
@@ -1264,7 +1232,7 @@ fn overview(app: &A, s: &State, project: &Project) -> gtk::Widget {
         let count = s.tasks.iter().filter(|t| t.lane_id == lane.id).count();
         let row = ui::hbox(10);
         row.set_margin_top(4);
-        row.append(&ui::glyph(Glyph::Status(lane.status), 16));
+        row.append(&ui::lane_glyph(&s.lanes, lane, 16));
         let name = ui::lbl(&lane.name, "");
         name.set_width_chars(16);
         row.append(&name);
@@ -1352,7 +1320,7 @@ fn module_cards(app: &A, s: &State) -> gtk::FlowBox {
         card.add_css_class("ob-block");
         card.set_size_request(280, -1);
         let head = ui::hbox(10);
-        head.append(&ui::icon("cube"));
+        head.append(&ui::icon("layers"));
         let name = ui::lbl(&module.name, "strong");
         name.set_hexpand(true);
         head.append(&name);
@@ -1434,7 +1402,7 @@ fn labels(app: &A, s: &State) -> gtk::Widget {
         let count = s.tasks.iter().filter(|t| t.label_ids.contains(&label.id)).count();
         let row = ui::hbox(10);
         row.add_css_class("ob-block");
-        row.append(&ui::glyph(Glyph::Dot(Rgb::token(&label.color)), 14));
+        row.append(&ui::glyph(Glyph::Dot(ui::label_color(&label.color)), 14));
         row.append(&ui::lbl(&label.name, "strong"));
         row.append(&ui::spacer());
         row.append(&ui::lbl(&format!("{count} work items"), "dim small"));

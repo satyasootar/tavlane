@@ -30,7 +30,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 102 | 14 | 62 | 178 |
 | Windows | 137 | 26 | 15 | 178 |
-| Linux | 32 | 51 | 95 | 178 |
+| Linux | 34 | 52 | 92 | 178 |
 
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
@@ -228,11 +228,11 @@ Headline gaps:
 |---|---|---|---|
 | Settings window with panes + search jump-to-setting | ✅ 880×700 default (resizable, Esc clears search then closes), 7 panes, ⌘F search, ⌘K handoff, scroll + highlight | ✅ a page of the main window in six groups (General, Appearance, Tasks, Agents, Data, About; no Connectors), Esc clears the search then closes it, Ctrl+F search, Ctrl+K handoff | ◐ single 440px modal, subset of controls, no search, no panes |
 | Appearance system/light/dark + accent choice | ✅ follows system accent option | ✅ accent from the open project's color by default, or Windows' accent, or one of nine; never a button's fill | ✅ follows GNOME scheme/accent when available (other desktops: light unless set); accent defaults to blue, system accent is opt-in |
-| Animations on or off in Settings | ❌ follows the system only | ✅ Settings › Appearance › Animations; Windows' Animation effects setting and high contrast turn them off too | ❌ |
+| Animations on or off in Settings | ❌ follows the system only | ✅ Settings › Appearance › Animations; Windows' Animation effects setting and high contrast turn them off too | ✅ Settings; the desktop's setting turns them off too |
 | Global interface style (glass vs solid everywhere) | ✅ Liquid Glass / Solid setting | ◐ experimental "tinted search and menus" toggle only | ◐ translucent CSS on board cards only |
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Glass" is a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
-| Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ a panel beside the sidebar: named palettes, Strength and Grain sliders, Show in, Reset; Strength 0 draws no colour | ✅ same editor incl. live preview |
-| Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ❌ no setting; theme always tints window, sidebar, and page |
+| Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ a panel beside the sidebar: named palettes, Strength and Grain sliders, Show in, Reset; Strength 0 draws no colour | ✅ the Windows panel: palettes by name, Strength and Grain sliders, Show in, Reset |
+| Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ✅ in the theme panel and Settings |
 | App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ❌ on purpose: always the Tavlane logo | ◐ only the Tavlane logo in its two looks; name-only dropdown, no thumbnails; writes hicolor PNG |
 | Open at launch (Home or last project) | ✅ | ✅ | ◐ last project restored; no setting |
 | Settings storage | ✅ UserDefaults | ✅ `settings.json` beside the store | ✅ key=value file in XDG config |
@@ -263,7 +263,7 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Menu bar with the full command set | ✅ App/Edit/File/Project/View/Task menus | ✅ no bar: one app menu (its button, or Alt alone) with File/Edit/View/Go/Project/Task as submenus and the app's own commands under them, each with its icon; a command that can do nothing now is not shown (no Swimlanes item: Display menu only) | ❌ no menu bar; popovers, context menus, tooltips only |
+| Menu bar with the full command set | ✅ App/Edit/File/Project/View/Task menus | ✅ no bar: one app menu (its button, or Alt alone) with File/Edit/View/Go/Project/Task as submenus and the app's own commands under them, each with its icon; a command that can do nothing now is not shown (no Swimlanes item: Display menu only) | ◐ one app menu (its button, or F10) with File/View/Go/Project/Task as submenus; the commands of screens Linux doesn't have yet are missing |
 | Keyboard Shortcuts help | ❌ | ✅ Ctrl+/ dialog renders the command table | ❌ |
 | Shortcut on every menu/context action | ◐ 4 menu items have none (Archived Work Items, Delete Project, Archive Task, Delete Task); context-menu actions have none | ◐ 8 menu commands have none (Exit, Archive, Delete Project, Archive Task, Delete Task, Agents guide, Check for Updates, About); context-menu actions have none | ◐ limited global set (Ctrl+0, Ctrl+,, Ctrl+Shift+I/E, Esc, …; no tab, lane-create, or module shortcuts) |
 | Live reload when CLI/agent writes externally | ✅ 1s `data_version` poll; skips during a drag, inline rename, or New Project form; panel merges edits | ✅ same poll, same skips; panel protects unsaved text | ◐ 1s poll, never pauses; each reload rebuilds page and sidebar, dropping half-typed inline entries, open popovers, and a drag in flight |
