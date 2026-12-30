@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4 as gtk;
-use tavlane_core::{Attachment, Lane, Module, Priority, TaskItem, TaskKind, TaskLabel, TaskStatus};
+use tavlane_core::{Attachment, Lane, Module, Priority, Prototype, TaskItem, TaskKind, TaskLabel, TaskStatus};
 
 use crate::markdown::{self, Notes};
 use crate::picks::{self, Pick, Row, Source};
@@ -31,6 +31,8 @@ pub struct Draft {
     module: Option<String>,
     /// Pictures its texts show; the ones still in a text become the task's once it is made.
     files: Vec<Attachment>,
+    /// The prototype it is written about, whose task it becomes.
+    prototype: Option<String>,
     by_hand: ByHand,
     /// Keep as text: the title is the title, whatever words are in it.
     keeps_title: bool,
@@ -53,6 +55,7 @@ impl Draft {
             start: None,
             module: None,
             files: Vec::new(),
+            prototype: None,
             by_hand: ByHand::default(),
             keeps_title: false,
             kept_at: None,
@@ -186,6 +189,13 @@ pub fn begin(app: &A, draft: Draft) {
 pub fn on_day(app: &A, lane: String, title: String, day: String) -> Draft {
     let project = app.st.borrow().pid.clone();
     Draft { title, due: Some(day), ..Draft::new(project, lane) }
+}
+
+/// A draft written about a prototype of the open project.
+pub fn of_prototype(app: &A, lane: String, prototype: &Prototype, notes: String) -> Draft {
+    let project = app.st.borrow().pid.clone();
+    let (title, id) = (prototype.name.clone(), Some(prototype.id.clone()));
+    Draft { title, notes, prototype: id, keeps_title: true, ..Draft::new(project, lane) }
 }
 
 fn field(app: &A, name: &str) -> Notes {
@@ -752,6 +762,12 @@ impl NewTask {
             return None;
         }
         let task = app.act(app.store.create_task(draft.lane.clone(), draft.title.clone(), false))?;
+        // A prototype that has a task keeps it.
+        if let Some(id) = &draft.prototype
+            && app.store.prototype(id.clone()).is_ok_and(|one| one.task_id.is_none())
+        {
+            app.act(app.store.set_prototype_task(id.clone(), Some(task.id.clone())));
+        }
         let (mut notes, mut how) = (draft.notes.clone(), draft.how.clone());
         for file in &draft.files {
             if !notes.contains(&file.name) && !how.contains(&file.name) {
@@ -818,7 +834,16 @@ impl NewTask {
     /// After adding: with Add another on, the texts clear and the facts stay; else the window closes.
     fn next(self: &Rc<Self>, app: &A, facts: Draft, says: &str) {
         let (title, notes, how) = Default::default();
-        self.draft.replace(Draft { title, notes, how, files: Vec::new(), kept_at: None, keeps_title: false, ..facts });
+        self.draft.replace(Draft {
+            title,
+            notes,
+            how,
+            files: Vec::new(),
+            prototype: None,
+            kept_at: None,
+            keeps_title: false,
+            ..facts
+        });
         self.fill(app);
         if !self.another.is_active() {
             layer::close(app);

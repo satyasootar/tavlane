@@ -318,6 +318,21 @@ textview.ob-comment { min-height: 60px; font-size: 13px; }
 button.ob-add-row { padding: 7px 8px; }
 .ob-add-window { padding: 14px 16px 16px 16px; }
 
+/* The viewer of a prototype (prototype.rs). */
+.ob-proto-tools { min-height: 44px; padding: 0 16px; }
+.ob-proto-stage { background: @sunk; }
+.ob-proto-notice { min-height: 28px; padding: 6px 16px; background: @wash; }
+.ob-proto-ground { background: @raised; border-radius: 8px; box-shadow: 0 0 0 1px @line; }
+.ob-proto-front { border-radius: 8px; }
+.ob-proto-code { background: @raised; border: 1px solid @line; border-radius: 8px; margin: 4px 16px 16px 16px; }
+textview.ob-code { background: none; font-family: monospace; font-size: 12px; color: @text; }
+.ob-proto-errors { padding: 8px 10px; }
+.ob-state-dot { min-width: 8px; min-height: 8px; border-radius: 9999px; background: currentColor; }
+button.ob-state-review, button.ob-state-review:hover { color: @doing; }
+button.ob-state-approved, button.ob-state-approved:hover { color: @done; }
+.ob-pin, .ob-pin-done { min-width: 24px; min-height: 24px; border-radius: 12px 12px 12px 3px; background: @accent; color: @page; font-size: 12px; font-weight: 700; }
+.ob-pin-done { background: @selected; color: @text2; }
+
 /* Hand off (handoff.rs). */
 popover.ob-flush > contents { padding: 0; }
 .ob-hand-head { padding: 12px 12px 2px 16px; }

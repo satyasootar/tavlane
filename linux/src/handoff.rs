@@ -13,9 +13,10 @@ use gtk4 as gtk;
 use serde_json::{Value, json};
 
 use crate::ui::{self, Glyph};
-use crate::{A, View, board, history, links};
+use crate::{A, View, board, history, links, prototype};
 
-fn read(app: &A, id: &str, except: &BTreeSet<String>, full: bool, group: Option<&str>) -> Value {
+/// The core's answer for whatever people call by this id: its text, its parts, and how long it is.
+pub fn read(app: &A, id: &str, except: &BTreeSet<String>, full: bool, group: Option<&str>) -> Value {
     let mut args = json!({ "id": id });
     if !except.is_empty() {
         args["except"] = json!(except);
@@ -44,12 +45,16 @@ fn command(id: &str, except: &BTreeSet<String>, full: bool, group: Option<&str>)
     text
 }
 
-/// What Ctrl+Shift+H hands off: the open task or the one with the keyboard, else the open design page, else
-/// the project.
+/// What Ctrl+Shift+H hands off: the open task or the one with the keyboard, else the open prototype or design page,
+/// else the project.
 pub fn selection(app: &A) -> Option<String> {
     let task = app.st.borrow().current().map(|task| task.id.clone());
     let page = || app.designs.borrow().editor.page.clone().filter(|_| app.st.borrow().view == View::Design);
-    task.map(|id| board::name(app, &id)).or_else(page).or_else(|| app.project().map(|project| project.key))
+    let prototype = || prototype::open_id(app).filter(|_| app.st.borrow().view == View::Design);
+    task.map(|id| board::name(app, &id))
+        .or_else(prototype)
+        .or_else(page)
+        .or_else(|| app.project().map(|project| project.key))
 }
 
 /// Opens the popover for a task, by its id in the store.

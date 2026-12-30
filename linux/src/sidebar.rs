@@ -75,7 +75,7 @@ fn key(app: &A) -> String {
     let next = next_up(&s).map(|(t, live)| (&t.id, &t.title, &t.agent, t.agent_session, live));
     let looks = (app.dark(), app.accent().css(), s.sidebar_shown(), s.planning, s.up_next, s.tint);
     let shows = (looks, s.view, &s.pid, &s.filter, counts(&s), next);
-    let designs = (&s.pages, &s.pinned_designs, app.designs.borrow().editor.page.clone());
+    let designs = (&s.pages, &s.pinned_designs, app.designs.borrow().editor.page.clone(), &s.prototype);
     format!(
         "{shows:?}{designs:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}",
         s.projects, s.lanes, s.modules, s.labels, s.pins
@@ -315,7 +315,8 @@ fn pinned(app: &A, s: &State, list: &gtk::Box) {
         });
         list.append(&pin_row);
     }
-    let open = app.designs.borrow().editor.page.clone().filter(|_| s.view == View::Design);
+    let page = || app.designs.borrow().editor.page.clone();
+    let open = crate::prototype::open_id(app).or_else(page).filter(|_| s.view == View::Design);
     for (id, name, icon) in designs {
         let (a, own) = (app.clone(), id.clone());
         let pin_row = row(&ui::icon(icon), &name, open.as_ref() == Some(&id), move || a.open_design(&own));

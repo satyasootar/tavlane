@@ -68,10 +68,33 @@ printf '<!doctype html><title>Export</title><style>body{font:16px sans-serif;mar
 "$app" canvas-comment OB-C1 "Should the file name have the date in it?" --on note >/dev/null
 "$app" canvas-comment OB-C1 "The arrows cross here" --x 60 --y 60 >/dev/null
 "$app" canvas-add OB "Later" >/dev/null
+# A prototype with three versions, two options, and three knobs. Its page runs only where WebKitGTK is.
+mkdir -p "$work/about/css"
+cat >"$work/about/index.html" <<'PAGE'
+<!doctype html>
+<title>About</title>
+<link rel="stylesheet" href="css/site.css">
+<main class="about">
+  <p class="name">Ada Quill</p>
+  <h1>I build small tools and write about them.</h1>
+  <p>Ten years of making software that starts fast and stays out of the way – every day.</p>
+  <a class="button" href="#contact">Say hello</a>
+</main>
+PAGE
+printf ':root { --size: 44px; --accent: #2b5bd7; }\nbody { font: 18px/1.5 sans-serif; margin: 0; background: #fbf7f0; color: #222; }\n.about { max-width: 760px; margin: 0 auto; padding: 72px 32px; }\nh1 { font-size: var(--size); line-height: 1.15; }\n.button { display: inline-block; padding: 10px 20px; border-radius: 8px; background: var(--accent); color: #fff; }\n' >"$work/about/css/site.css"
+printf '[{"name":"Heading size","kind":"number","var":"--size","min":28,"max":72,"step":2,"unit":"px","value":44},{"name":"Accent","kind":"color","var":"--accent","options":["#2b5bd7","#b4490f","#2b7a4b"],"value":"#2b5bd7"},{"name":"Shadow","kind":"switch","var":"--shadow","value":true},{"name":"Look","kind":"choice","var":"--look","options":["calm","loud"],"value":"calm"}]' >"$work/about/tweaks.json"
+"$app" prototype-add OB "About page" --folder "$work/about" >/dev/null
+echo "p { max-width: 560px; }" >>"$work/about/css/site.css"
+"$app" prototype-save OB-P2 --folder "$work/about" --note "Larger heading" >/dev/null
+echo ".name { font-family: serif; font-weight: 700; }" >>"$work/about/css/site.css"
+"$app" prototype-save OB-P2 --folder "$work/about" --note "Option A" >/dev/null
+echo ".about { text-align: center; }" >>"$work/about/css/site.css"
+"$app" prototype-save OB-P2 --folder "$work/about" --variant B >/dev/null
+"$app" prototype-edit OB-P2 --state review --task OB-7 >/dev/null
 unset TAVLANE_ACTOR
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: months:gantt drag:gantt undated:gantt"
+pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout

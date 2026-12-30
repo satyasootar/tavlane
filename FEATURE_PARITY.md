@@ -30,7 +30,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 102 | 14 | 62 | 178 |
 | Windows | 137 | 26 | 15 | 178 |
-| Linux | 75 | 47 | 56 | 178 |
+| Linux | 85 | 47 | 46 | 178 |
 
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
@@ -293,18 +293,18 @@ built. The core keeps them (`core/src/prototype.rs`), so the command and MCP hav
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| A project's prototypes with state, version, and open comments | ❌ GUI · ✅ CLI and MCP | ✅ frames on Design's pages with a picture of the page as it was last opened (a cache); the Add prototype window (Ctrl+6) lists them all, the ones on no page first, and makes one from a folder or pasted HTML | ◐ frames on Design's pages and the Add prototype window (Ctrl+6), which makes one from a folder or pasted HTML; no picture of the page yet |
-| A prototype runs inside the app, shut in: its own address and stored data, no network, no new windows, downloads, or permissions | ❌ | ✅ WebView2, made on the first open, one reused for all, suspended off the page and closed a minute after it is left | ❌ |
-| Prototype toolbar: Reload, Desktop / Tablet / Phone width, Preview and Code (the version's files, read-only, in the syntax colors) | ❌ | ✅ a page wider than the stage is drawn smaller and says so ("1280 px at 66%"); also says when a newer version is here, with Show and Compare, and what the page was refused; Copy on a file | ❌ |
+| A project's prototypes with state, version, and open comments | ❌ GUI · ✅ CLI and MCP | ✅ frames on Design's pages with a picture of the page as it was last opened (a cache); the Add prototype window (Ctrl+6) lists them all, the ones on no page first, and makes one from a folder or pasted HTML | ✅ frames on Design's pages with a picture of the page as it was last opened (a cache), and the Add prototype window (Ctrl+6), which makes one from a folder or pasted HTML |
+| A prototype runs inside the app, shut in: its own address and stored data, no network, no new windows, downloads, or permissions | ❌ | ✅ WebView2, made on the first open, one reused for all, suspended off the page and closed a minute after it is left | ✅ WebKitGTK, loaded only when a prototype opens and never linked to; closed a minute after it is left. Without it on the computer: the saved picture, Code, comments, and versions, and a line that names the package |
+| Prototype toolbar: Reload, Desktop / Tablet / Phone width, Preview and Code (the version's files, read-only, in the syntax colors) | ❌ | ✅ a page wider than the stage is drawn smaller and says so ("1280 px at 66%"); also says when a newer version is here, with Show and Compare, and what the page was refused; Copy on a file | ✅ the same; Copy on a file |
 | ⌘K / Ctrl+K finds prototypes of every project by name or id | ❌ | ✅ | ❌ |
-| Prototype comments: comment mode marks an element of the page for a comment, a list beside the page with resolve and reopen and the agent's reply | ❌ GUI · ✅ CLI and MCP (read, resolve with a reply) | ✅ numbered pins in the page (Comment or C, also with the keyboard alone), and Ask for these changes copies the hand-off and sets Draft | ❌ GUI · ✅ CLI and MCP (read, resolve with a reply) |
-| Prototype state (Draft, In review, Approved; only the app approves) and versions (the last 20, any of them shown again) | ❌ GUI · ✅ CLI and MCP (Draft and In review) | ✅ Approve and Reopen in the bar, and the state's menu; an older version says so, with Back and Use this one (it becomes the newest, with Undo) | ❌ GUI · ✅ CLI and MCP (Draft and In review) |
-| JavaScript errors of a prototype's last run: a marker on its page, and agents read them | ❌ | ✅ also files that did not load | ❌ |
-| Prototype tweaks: the knobs of its `tweaks.json` (number, color, switch, choice) move the running page; where they are left is saved and agents read it | ❌ GUI · ✅ CLI and MCP (read the values) | ✅ Adjust, in the side column | ❌ GUI · ✅ CLI and MCP (read the values) |
-| Prototype variants: up to three takes (A, B, C) on a version, switched on the page, one picked to go on with | ❌ GUI · ✅ CLI and MCP (save a variant, read the pick) | ✅ Option A, B, C; approving one, or asking for changes to it, picks it | ❌ GUI · ✅ CLI and MCP (save a variant, read the pick) |
-| Prototype hand-off: the approved version's files, picked variant, tweak values, comments, and work item in one call for the agent that builds it | ❌ GUI · ✅ CLI and MCP | ✅ Hand off in the bar: the text for an AI, which names the command that gives the approved version whole | ❌ GUI · ✅ CLI and MCP |
-| Prototype extras: Save as zip, Show folder, Open in browser, New work item from this, Clear the page's stored data, and Settings › Clear prototype data | ❌ | ✅ | ❌ |
-| Prototype linked to a work item | ❌ GUI · ✅ CLI and MCP | ✅ set on the prototype's page; the work item's Links show it and open it | ❌ GUI · ✅ CLI and MCP |
+| Prototype comments: comment mode marks an element of the page for a comment, a list beside the page with resolve and reopen and the agent's reply | ❌ GUI · ✅ CLI and MCP (read, resolve with a reply) | ✅ numbered pins in the page (Comment or C, also with the keyboard alone), and Ask for these changes copies the hand-off and sets Draft | ✅ numbered pins in the page (Comment or C, also with the keyboard alone), and Ask for these changes copies the hand-off and sets Draft |
+| Prototype state (Draft, In review, Approved; only the app approves) and versions (the last 20, any of them shown again) | ❌ GUI · ✅ CLI and MCP (Draft and In review) | ✅ Approve and Reopen in the bar, and the state's menu; an older version says so, with Back and Use this one (it becomes the newest, with Undo) | ✅ Approve and Reopen in the bar, and the state's menu; an older version says so, with Back and Use this one (with Undo) |
+| JavaScript errors of a prototype's last run: a marker on its page, and agents read them | ❌ | ✅ also files that did not load | ✅ also files that did not load |
+| Prototype tweaks: the knobs of its `tweaks.json` (number, color, switch, choice) move the running page; where they are left is saved and agents read it | ❌ GUI · ✅ CLI and MCP (read the values) | ✅ Adjust, in the side column | ✅ Adjust, in the side column |
+| Prototype variants: up to three takes (A, B, C) on a version, switched on the page, one picked to go on with | ❌ GUI · ✅ CLI and MCP (save a variant, read the pick) | ✅ Option A, B, C; approving one, or asking for changes to it, picks it | ✅ Option A, B, C; approving one, or asking for changes to it, picks it |
+| Prototype hand-off: the approved version's files, picked variant, tweak values, comments, and work item in one call for the agent that builds it | ❌ GUI · ✅ CLI and MCP | ✅ Hand off in the bar: the text for an AI, which names the command that gives the approved version whole | ✅ Hand off in the bar: the text for an AI, which names the command that gives the approved version whole |
+| Prototype extras: Save as zip, Show folder, Open in browser, New work item from this, Clear the page's stored data, and Settings › Clear prototype data | ❌ | ✅ | ◐ Save a copy (a folder, not a zip), Show folder, New task from this; what a page stores is never written to disk, so there is nothing to clear. Not Open in browser: nothing holds the page in there |
+| Prototype linked to a work item | ❌ GUI · ✅ CLI and MCP | ✅ set on the prototype's page; the work item's Links show it and open it | ✅ under More in the viewer; the task's Links show it and open it |
 
 ## Appendix A — Core capabilities with no (or CLI-only) GUI surface
 

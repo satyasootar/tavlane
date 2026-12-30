@@ -33,6 +33,7 @@ mod pickers;
 mod picks;
 mod pictures;
 mod progress;
+mod prototype;
 mod sidebar;
 mod spreadsheet;
 mod syntax;
@@ -43,8 +44,10 @@ mod theme;
 mod timeline;
 mod title_facts;
 mod toasts;
+mod tweaks;
 mod ui;
 mod update;
+mod webview;
 mod wrap;
 
 use std::cell::{Cell, RefCell};
@@ -170,6 +173,8 @@ pub struct State {
     /// Design pages and prototypes pinned to the sidebar, by the id people see: their files stay on this
     /// device, so their pins do too.
     pub pinned_designs: Vec<String>,
+    /// The prototype whose viewer shows over the design page, by its id in the store.
+    pub prototype: Option<String>,
     /// Tasks that wait for another open one.
     pub blocked: Vec<String>,
     pub selected: Option<String>,
@@ -279,6 +284,8 @@ pub struct App {
     /// The Design page while it shows, and what is kept of it when it doesn't.
     pub design: RefCell<Option<Rc<design::Design>>>,
     pub designs: RefCell<design::Designs>,
+    /// The viewer of prototypes, from the first one that opened.
+    pub prototype: RefCell<Option<Rc<prototype::Viewer>>>,
     /// The Tasks page's bar, made again without the page under it.
     pub bar: RefCell<Option<pages::Bar>>,
     /// The card or row in the air.
@@ -416,6 +423,7 @@ impl App {
         s.modules = self.store.modules(pid.clone()).unwrap_or_default();
         s.pins = self.store.pins(pid.clone()).unwrap_or_default();
         s.pages = canvas_edit::pages(&self.store, &pid);
+        prototype::still_there(self, &mut s);
         s.blocked = self.store.blocked_task_ids(Some(pid)).unwrap_or_default();
         s.version = self.store.data_version().unwrap_or(0);
         if let Some(id) = &s.selected
@@ -458,6 +466,7 @@ impl App {
     pub fn save_texts(self: &Rc<Self>) {
         panel::save(self);
         task_page::save(self);
+        prototype::save(self);
     }
 
     /// Shows a task as a page of its own, over the page that is open.
@@ -504,20 +513,25 @@ impl App {
 
     /// Opens a diagram page or a prototype by the id people see.
     pub fn open_design(self: &Rc<Self>, id: &str) {
-        if let Some((key, _)) = id.rsplit_once("-C") {
-            {
-                let mut s = self.st.borrow_mut();
-                let pid = s.projects.iter().find(|project| project.key == key).map(|project| project.id.clone());
-                if let Some(pid) = pid.filter(|pid| *pid != s.pid) {
-                    s.pid = pid;
-                    s.filter = Filter::default();
-                }
-                s.selected = None;
-                s.full = false;
+        let Some((key, number)) = id.rsplit_once('-') else { return };
+        let pid = {
+            let mut s = self.st.borrow_mut();
+            let pid = s.projects.iter().find(|project| project.key == key).map(|project| project.id.clone());
+            if let Some(pid) = pid.filter(|pid| *pid != s.pid) {
+                s.pid = pid;
+                s.filter = Filter::default();
             }
-            return design::open_page(self, id, None);
+            s.selected = None;
+            s.full = false;
+            s.prototype = None;
+            s.pid.clone()
+        };
+        let Some(number) = number.strip_prefix('P') else { return design::open_page(self, id, None) };
+        let all = self.store.prototypes(pid, false).unwrap_or_default();
+        match all.iter().find(|one| one.number.to_string() == number) {
+            Some(one) => prototype::open(self, &one.id),
+            None => toasts::show(self, &format!("{id} is not there any more"), None),
         }
-        toasts::show(self, &format!("This version doesn't show prototypes yet: {id}"), None);
     }
 
     /// The title strip's path: `Personal Website › Tasks`.
@@ -529,6 +543,9 @@ impl App {
             let key = s.projects.iter().find(|p| p.id == s.pid).map_or("", |p| p.key.as_str());
             let task = task.map(|number| format!("{key}-{number}"));
             let project = s.projects.iter().find(|p| p.id == s.pid && s.view != View::Home).map(|p| p.name.clone());
+            let open = s.prototype.as_ref().filter(|_| s.view == View::Design);
+            let name = open.and_then(|id| self.store.prototype(id.clone()).ok()).map(|one| one.name);
+            let task = task.or(name);
             let page = match s.view {
                 View::Home => "Home",
                 _ if project.is_none() => "Tavlane",
@@ -601,6 +618,7 @@ impl App {
         {
             let mut s = self.st.borrow_mut();
             s.view = view;
+            s.prototype = None;
             s.filter = Filter::default();
             s.chosen.clear();
             if std::mem::take(&mut s.full) {
@@ -940,7 +958,9 @@ fn test_page(app: &A) -> Option<String> {
         "modules" => View::Modules,
         "labels" => View::Labels,
         "archived" => View::Archived,
-        page if page.starts_with("design") || page.starts_with("diagram") => View::Design,
+        page if page.starts_with("design") || page.starts_with("diagram") || page.starts_with("prototype") => {
+            View::Design
+        }
         _ => View::Items,
     };
     match page.as_str() {
@@ -1097,6 +1117,7 @@ fn build(application: &gtk::Application) {
         timeline: RefCell::default(),
         design: RefCell::default(),
         designs: RefCell::default(),
+        prototype: RefCell::default(),
         bar: RefCell::default(),
         drag: RefCell::default(),
         limits: RefCell::default(),
@@ -1213,6 +1234,8 @@ fn build(application: &gtk::Application) {
         let full = a.st.borrow().full;
         if full {
             a.close_page();
+        } else if a.st.borrow().prototype.is_some() {
+            prototype::close(&a);
         }
     });
     win.add_controller(back);
@@ -1255,6 +1278,7 @@ fn build(application: &gtk::Application) {
             let (a, state) = (app.clone(), state.to_string());
             glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || design::test_state(&a, &state));
         }
+        Some(state) if state.starts_with("prototype") => prototype::test_state(&app, state),
         // These hang on the window, so they open once it is there.
         Some(
             over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date" | "cell" | "columns"

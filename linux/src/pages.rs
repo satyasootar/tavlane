@@ -11,7 +11,7 @@ use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskI
 use crate::ui::{self, Glyph, Item};
 use crate::{
     A, Filter, Layout, SHOW, State, Swim, View, board, calendar, design, dialogs, handoff, list, picks, progress,
-    table, task_view, timeline,
+    prototype, table, task_view, timeline,
 };
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
@@ -37,6 +37,10 @@ fn key(app: &A) -> String {
         return key;
     }
     if s.view == View::Design {
+        // The viewer of a prototype is kept, and brings itself up to date.
+        if s.prototype.is_some() {
+            return format!("prototype {}", s.pid);
+        }
         return key;
     }
     key += &format!("{:?}{:?}{:?}{:?}{:?}", s.modules_list, s.filter, s.show, s.done_days, s.pins);
@@ -79,6 +83,9 @@ fn fill(app: &A, s: &State) {
     }
     if let Some(page) = app.design.borrow().as_ref() {
         design::fill(app, s, page);
+    }
+    if s.view == View::Design && s.prototype.is_some() {
+        prototype::fill(app);
     }
     let mut bar = app.bar.borrow_mut();
     let Some(bar) = bar.as_mut() else { return };
@@ -124,6 +131,7 @@ pub fn build(app: &A) {
     // What is being typed on a design page is saved before its page goes.
     design::sheet(app).inspect(|sheet| sheet.end_text(true));
     app.design.replace(None);
+    prototype::leave(app);
     app.bar.replace(None);
     app.overview.replace(None);
     app.let_go(&app.page);
@@ -177,6 +185,7 @@ pub fn build(app: &A) {
             }));
             shell(&page, Some(holder), stack.upcast());
         }
+        (View::Design, Some(_)) if s.prototype.is_some() => prototype::build(app, &page),
         (View::Design, Some(_)) => {
             let (body, design) = design::build(app);
             app.design.replace(Some(design));

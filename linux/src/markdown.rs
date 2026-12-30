@@ -543,6 +543,23 @@ pub fn open_address(app: &A, address: &str) -> bool {
 }
 
 /// A Markdown field: empty, without an edge, and as tall as its text.
+/// The colors of code, by the names `syntax.rs` gives: the Windows app's (`CodeColors` in `Markdown.cs`).
+pub fn code_tags(app: &A, buffer: &gtk::TextBuffer) {
+    let dark = app.dark();
+    for (name, light, night) in [
+        ("c-number", "7B5BA8", "C0AEDA"),
+        ("c-word", "CE007F", "F498D0"),
+        ("c-type", "00767E", "37C7D0"),
+        ("c-tag", "006CC0", "80BCEA"),
+        ("c-name", "B54909", "FAA06A"),
+        ("c-string", "D51020", "F69DA4"),
+        ("dim", "", ""),
+    ] {
+        let color = ui::Rgb::hex(if dark { night } else { light }).unwrap_or(ui::color("text3"));
+        buffer.tag_table().add(&gtk::TextTag::builder().name(name).foreground_rgba(&color.rgba()).build());
+    }
+}
+
 pub fn field(app: &A) -> Notes {
     let view: Notes = glib::Object::new();
     view.set_wrap_mode(gtk::WrapMode::WordChar);
@@ -553,13 +570,7 @@ pub fn field(app: &A) -> Notes {
     let px = |size: f64| (size * f64::from(pango::SCALE)) as i32;
     let ink = |name: &str| ui::color(name).rgba();
     let heading = |name: &str, size: f64| tag(name).size(px(size * 0.75)).weight(600).pixels_above_lines(6);
-    // The code colors are the Windows app's (`CodeColors` in `Markdown.cs`).
-    let dark = app.dark();
-    let code = |name: &str, light: &str, night: &str| {
-        let color = ui::Rgb::hex(if dark { night } else { light }).unwrap_or(ui::color("text"));
-        tag(name).foreground_rgba(&color.rgba())
-    };
-    let shade = ui::Rgb::hex(if dark { "2B2B29" } else { "EEEEEE" }).unwrap_or(ui::color("sunk"));
+    let shade = ui::Rgb::hex(if app.dark() { "2B2B29" } else { "EEEEEE" }).unwrap_or(ui::color("sunk"));
     let tags = [
         heading("h1", 20.0),
         heading("h2", 17.0),
@@ -573,13 +584,6 @@ pub fn field(app: &A) -> Notes {
         tag("code").family("monospace").size(px(9.0)).background_rgba(&shade.rgba()),
         tag("quote").style(pango::Style::Italic).left_margin(14).foreground_rgba(&ink("text2")),
         tag("link").underline(pango::Underline::Single).foreground_rgba(&app.accent().rgba()),
-        tag("dim").foreground_rgba(&ink("text3")),
-        code("c-number", "7B5BA8", "C0AEDA"),
-        code("c-word", "CE007F", "F498D0"),
-        code("c-type", "00767E", "37C7D0"),
-        code("c-tag", "006CC0", "80BCEA"),
-        code("c-name", "B54909", "FAA06A"),
-        code("c-string", "D51020", "F69DA4"),
         tag("small").size(px(1.0)),
         // Not quite 0, which Pango takes for no color at all.
         tag("clear").foreground_rgba(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.0001)),
@@ -588,6 +592,7 @@ pub fn field(app: &A) -> Notes {
     for tag in tags {
         buffer.tag_table().add(&tag.build());
     }
+    code_tags(app, &buffer);
 
     let target = view.downgrade();
     let again = move || {

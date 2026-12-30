@@ -46,7 +46,10 @@ fn project(s: &State) -> bool {
     !s.pid.is_empty()
 }
 fn design(s: &State) -> bool {
-    s.view == View::Design && s.pages.len() > 1
+    s.view == View::Design && s.pages.len() > 1 && s.prototype.is_none()
+}
+fn prototype(s: &State) -> bool {
+    s.view == View::Design && s.prototype.is_some()
 }
 fn task(s: &State) -> bool {
     s.focused.is_some() || s.selected.is_some()
@@ -108,6 +111,15 @@ pub const COMMANDS: &[Command] = &[
         with_project(a, |a, p| dialogs::change_icon(a, &a.sidebar, gtk::PositionType::Right, &p))
     }),
     command(Menu::Project, "add-prototype", "Add prototype", &["<Ctrl>6"], project, crate::design::go_add_prototype),
+    command(Menu::View, "reload-prototype", "Reload prototype", &["F5"], prototype, crate::prototype::reload),
+    command(
+        Menu::View,
+        "prototype-comments",
+        "Comments and Adjust",
+        &["<Ctrl><Shift>c"],
+        prototype,
+        crate::prototype::toggle_side,
+    ),
     command(Menu::Project, "new-module", "New module", &["<Ctrl><Alt>m"], project, dialogs::new_module),
     command(Menu::Project, "export-project", "Export project", &["<Ctrl><Alt>e"], project, |a| {
         with_project(a, |a, p| dialogs::export(a, Some(p)))

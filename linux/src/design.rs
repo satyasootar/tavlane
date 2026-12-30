@@ -91,20 +91,28 @@ type Press = Rc<dyn Fn(&A, &gtk::Button)>;
 type Addable = (&'static str, &'static str, &'static str, fn(&A));
 
 /// A line of a menu; none is a line between two groups.
-struct Do {
+pub struct Do {
     icon: Option<&'static str>,
     text: String,
+    /// Said in a fainter ink at its end.
+    note: String,
     on: bool,
     run: Box<dyn Fn()>,
 }
 
-fn act(icon: &'static str, text: &str, run: impl Fn() + 'static) -> Option<Do> {
-    Some(Do { icon: Some(icon), text: text.into(), on: false, run: Box::new(run) })
+impl Do {
+    pub fn noted(self, note: &str) -> Do {
+        Do { note: note.into(), ..self }
+    }
+}
+
+pub fn act(icon: &'static str, text: &str, run: impl Fn() + 'static) -> Option<Do> {
+    Some(Do { icon: Some(icon), text: text.into(), note: String::new(), on: false, run: Box::new(run) })
 }
 
 /// One of a choice: ticked when it is the one there is.
-fn pick(icon: Option<&'static str>, text: &str, on: bool, run: impl Fn() + 'static) -> Option<Do> {
-    Some(Do { icon, text: text.into(), on, run: Box::new(run) })
+pub fn pick(icon: Option<&'static str>, text: &str, on: bool, run: impl Fn() + 'static) -> Option<Do> {
+    Some(Do { icon, text: text.into(), note: String::new(), on, run: Box::new(run) })
 }
 
 fn show_menu(app: &A, at: &impl IsA<gtk::Widget>, x: i32, y: i32, side: gtk::PositionType, lines: Vec<Option<Do>>) {
@@ -124,6 +132,9 @@ fn show_menu(app: &A, at: &impl IsA<gtk::Widget>, x: i32, y: i32, side: gtk::Pos
         let name = ui::lbl(&line.text, "");
         name.set_hexpand(true);
         row.append(&name);
+        if !line.note.is_empty() {
+            row.append(&ui::lbl(&line.note, "faint small"));
+        }
         if line.on {
             row.append(&ui::icon("check"));
         }
@@ -137,7 +148,7 @@ fn show_menu(app: &A, at: &impl IsA<gtk::Widget>, x: i32, y: i32, side: gtk::Pos
     ui::show_at(app, &pop, at, x, y, side);
 }
 
-fn under(app: &A, button: &gtk::Button, lines: Vec<Option<Do>>) {
+pub fn under(app: &A, button: &gtk::Button, lines: Vec<Option<Do>>) {
     show_menu(app, button, 0, button.height() + 4, gtk::PositionType::Bottom, lines);
 }
 
@@ -837,7 +848,7 @@ pub fn pin(app: &A, id: &str) {
 }
 
 /// The project's open tasks, the finished ones last, as lines to choose from.
-fn task_rows(app: &A, on: impl Fn(&str) -> bool, run: impl Fn(&str) + 'static) -> Vec<picks::Row> {
+pub fn task_rows(app: &A, on: impl Fn(&str) -> bool, run: impl Fn(&str) + 'static) -> Vec<picks::Row> {
     let s = app.st.borrow();
     let mut tasks: Vec<_> = s.tasks.iter().collect();
     tasks.sort_by_key(|task| task.status == TaskStatus::Done);
