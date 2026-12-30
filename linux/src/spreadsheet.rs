@@ -249,7 +249,7 @@ pub fn commit_time(task: &TaskItem) -> Option<glib::DateTime> {
     glib::DateTime::from_iso8601(task.commit_date.as_deref()?, None).ok()
 }
 
-const MONTHS: [&str; 12] = [
+pub const MONTHS: [&str; 12] = [
     "january",
     "february",
     "march",

@@ -1087,7 +1087,7 @@ fn swimlanes(app: &A, s: &State, board: &mut Board) -> gtk::Box {
             board.heads.push(Head { lane: lane.id.clone(), count, ring, tasks: Cell::new(0) });
         } else {
             let (a, id) = (app.clone(), lane.id.clone());
-            let (row, head) = head(app, s, lane, move || dialogs::new_task(&a, Some(id.clone())));
+            let (row, head) = head(app, s, lane, move || crate::new_task::open(&a, Some(id.clone())));
             row.set_size_request(LANE, -1);
             heads.append(&row);
             board.heads.push(head);

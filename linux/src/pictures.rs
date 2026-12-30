@@ -42,42 +42,35 @@ pub fn load(files: Vec<Attachment>, then: impl FnOnce(HashMap<String, gdk::Textu
 }
 
 /// Attaches a file to a task: its name there, or a message that says why not.
-fn attach(app: &A, id: &str, path: &str) -> Option<String> {
+pub fn attach(app: &A, id: &str, path: &str) -> Option<String> {
     app.act(app.store.add_attachment(id.to_string(), path.to_string())).map(|picture| picture.name)
 }
 
-/// Asks for pictures to attach.
-pub fn choose(app: &A, id: &str, then: impl Fn(&str) + 'static) {
+/// Asks for pictures; `then` gets each one's path.
+pub fn choose(app: &A, then: impl Fn(&str) + 'static) {
     let filter = gtk::FileFilter::new();
     filter.set_name(Some("Pictures"));
     for kind in ["image/png", "image/jpeg", "image/webp", "image/gif"] {
         filter.add_mime_type(kind);
     }
     let dialog = gtk::FileDialog::builder().title("Attach a picture").default_filter(&filter).build();
-    let (a, id) = (app.clone(), id.to_string());
     dialog.open_multiple(Some(&app.win), gio::Cancellable::NONE, move |files| {
         let Ok(files) = files else { return };
         for path in files.iter::<gio::File>().flatten().filter_map(|file| file.path()) {
-            if let Some(name) = attach(&a, &id, &path.to_string_lossy()) {
-                then(&name);
-            }
+            then(&path.to_string_lossy());
         }
     });
 }
 
-/// Takes pictures dropped or pasted anywhere on `on`. `id` is the task they are for, `then` gets the name
-/// of each one.
-pub fn take(app: &A, on: &impl IsA<gtk::Widget>, id: impl Fn() -> String + 'static, then: impl Fn(&str) + 'static) {
-    let (id, then) = (std::rc::Rc::new(id), std::rc::Rc::new(then));
+/// Takes pictures dropped or pasted anywhere on `on`: `then` gets the path of each one. A pasted one is a
+/// file only while `then` runs.
+pub fn take(app: &A, on: &impl IsA<gtk::Widget>, then: impl Fn(&str) + 'static) {
+    let then = std::rc::Rc::new(then);
     let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
-    let (a, of, add) = (app.clone(), id.clone(), then.clone());
+    let add = then.clone();
     drop.connect_drop(move |_, value, _, _| {
         let Ok(files) = value.get::<gdk::FileList>() else { return false };
-        for path in files.files().iter().filter_map(|file| file.path()) {
-            if let Some(name) = attach(&a, &of(), &path.to_string_lossy()) {
-                add(&name);
-            }
-        }
+        files.files().iter().filter_map(|file| file.path()).for_each(|path| add(&path.to_string_lossy()));
         true
     });
     on.add_controller(drop);
@@ -92,22 +85,48 @@ pub fn take(app: &A, on: &impl IsA<gtk::Widget>, id: impl Fn() -> String + 'stat
         if key.to_lower() != gdk::Key::v || !mods.contains(gdk::ModifierType::CONTROL_MASK) || !picture {
             return glib::Propagation::Proceed;
         }
-        let (a, id, then) = (a.clone(), id(), then.clone());
+        let then = then.clone();
         glib::spawn_future_local(async move {
             let Ok(Some(texture)) = clipboard.read_texture_future().await else { return };
-            let path = std::env::temp_dir().join(format!("tavlane-{}-{}.png", std::process::id(), glib::real_time()));
-            let to: PathBuf = path.clone();
-            if gio::spawn_blocking(move || texture.save_to_png(to)).await.is_ok_and(|saved| saved.is_ok())
-                && let Some(name) = attach(&a, &id, &path.to_string_lossy())
-            {
-                then(&name);
+            let path = folder().join(format!("{}.png", new_name()));
+            let to = path.clone();
+            if gio::spawn_blocking(move || texture.save_to_png(to)).await.is_ok_and(|saved| saved.is_ok()) {
+                then(&path.to_string_lossy());
             }
-            // The core has its own copy.
             let _ = std::fs::remove_file(path);
         });
         glib::Propagation::Stop
     });
     on.add_controller(keys);
+}
+
+/// Where pictures wait for a task that isn't made yet, for this run of the app.
+fn folder() -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("tavlane-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&folder);
+    folder
+}
+
+fn new_name() -> String {
+    glib::uuid_string_random().replace('-', "")
+}
+
+/// Keeps a copy of a picture for a task that isn't made yet, named as the core names them, or says why not.
+pub fn keep(app: &A, path: &str) -> Option<Attachment> {
+    let answer = tavlane_core::ffi::call(&app.store, "check_attachment", &serde_json::json!({ "path": path }));
+    let Some(end) = answer["ok"].as_str() else {
+        app.error(answer["error"]["message"].as_str().unwrap_or("This picture can't be added."));
+        return None;
+    };
+    let name = format!("{}.{end}", new_name());
+    let to = folder().join(&name);
+    let size = std::fs::copy(path, &to).ok()?;
+    Some(Attachment { name, path: to.to_string_lossy().into_owned(), size, media_type: format!("image/{end}") })
+}
+
+/// Takes the folder of `keep` away as the app closes.
+pub fn forget() {
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("tavlane-{}", std::process::id())));
 }
 
 /// A picture in a window of its own, with Delete.

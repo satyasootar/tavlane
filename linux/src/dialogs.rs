@@ -7,7 +7,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
-use tavlane_core::{ImportMode, NewProject, Project, TaskItem, TaskStatus, ThemeMode};
+use tavlane_core::{ImportMode, NewProject, Project, ThemeMode};
 
 use crate::theme::Tint;
 use crate::ui::{self, Glyph, Item, Rgb};
@@ -111,86 +111,6 @@ pub fn prompt(app: &A, title: &str, initial: &str, f: impl Fn(String) + 'static)
     let on_enter = submit.clone();
     entry.connect_activate(move |_| on_enter());
     body.append(&buttons(&window, "OK", move || submit()));
-    window.present();
-}
-
-/// The New work item form. `lane` picks the lane; without one it is the first To Do lane.
-pub fn new_task(app: &A, lane: Option<String>) {
-    let (lanes, modules) = {
-        let s = app.st.borrow();
-        (s.lanes.clone(), s.modules.clone())
-    };
-    if lanes.is_empty() {
-        app.error("Create a project first.");
-        return;
-    }
-    let (window, body) = modal(app, "New task", 520);
-    let title = gtk::Entry::new();
-    title.set_placeholder_text(Some("Title"));
-    body.append(&title);
-    let notes = crate::markdown::field(app);
-    notes.remove_css_class("ob-plain");
-    notes.set_size_request(-1, 110);
-    body.append(&notes);
-
-    let lane_at = lane
-        .and_then(|id| lanes.iter().position(|l| l.id == id))
-        .or_else(|| lanes.iter().position(|l| l.status == TaskStatus::Todo))
-        .unwrap_or(0);
-    let lane_names: Vec<&str> = lanes.iter().map(|l| l.name.as_str()).collect();
-    let lane_menu = gtk::DropDown::from_strings(&lane_names);
-    lane_menu.set_selected(lane_at as u32);
-    body.append(&field("Status", &lane_menu));
-    let kinds: Vec<&str> = ui::KINDS.iter().map(|k| ui::kind_title(*k)).collect();
-    let kind_menu = gtk::DropDown::from_strings(&kinds);
-    body.append(&field("Type", &kind_menu));
-    let prios: Vec<&str> = ui::PRIOS.iter().map(|p| ui::prio_title(*p)).collect();
-    let prio_menu = gtk::DropDown::from_strings(&prios);
-    prio_menu.set_selected(ui::PRIOS.len() as u32 - 1);
-    body.append(&field("Priority", &prio_menu));
-    let mut module_names = vec!["None"];
-    module_names.extend(modules.iter().map(|m| m.name.as_str()));
-    let module_menu = gtk::DropDown::from_strings(&module_names);
-    body.append(&field("Module", &module_menu));
-    let start = gtk::Entry::new();
-    start.set_placeholder_text(Some("YYYY-MM-DD"));
-    body.append(&field("Start date", &start));
-    let due = gtk::Entry::new();
-    due.set_placeholder_text(Some("YYYY-MM-DD"));
-    body.append(&field("Due date", &due));
-
-    let (a, weak, title_field) = (app.clone(), window.downgrade(), title.clone());
-    let create = Rc::new(move || {
-        let lane = &lanes[(lane_menu.selected() as usize).min(lanes.len() - 1)];
-        let Some(created) = a.act(a.store.create_task(lane.id.clone(), title_field.text().to_string(), false)) else {
-            return;
-        };
-        let buffer = notes.buffer();
-        let (start, due) = (start.text().trim().to_string(), due.text().trim().to_string());
-        let edited = TaskItem {
-            notes: buffer.text(&buffer.start_iter(), &buffer.end_iter(), true).to_string(),
-            kind: ui::KINDS[(kind_menu.selected() as usize).min(3)],
-            priority: ui::PRIOS[(prio_menu.selected() as usize).min(4)],
-            module_id: (module_menu.selected() as usize)
-                .checked_sub(1)
-                .and_then(|i| modules.get(i))
-                .map(|m| m.id.clone()),
-            due_date: (!due.is_empty()).then_some(due),
-            start_date: (!start.is_empty()).then_some(start),
-            ..created.clone()
-        };
-        // The item exists either way; a refused detail (a bad date) is shown and can be fixed in the panel.
-        if edited != created {
-            a.act(a.store.update_task(edited));
-        }
-        a.open_task(&created);
-        if let Some(window) = weak.upgrade() {
-            window.close();
-        }
-    });
-    let on_enter = create.clone();
-    title.connect_activate(move |_| on_enter());
-    body.append(&buttons(&window, "Create", move || create()));
     window.present();
 }
 

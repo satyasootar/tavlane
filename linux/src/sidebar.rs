@@ -147,7 +147,7 @@ fn whole(app: &A) {
     new.append(&label);
     new.append(&ui::lbl("Ctrl N", "count"));
     let a = app.clone();
-    let new = ui::button(&new, "new", "", move || dialogs::new_task(&a, None));
+    let new = ui::button(&new, "new", "", move || crate::new_task::open(&a, None));
     new.set_widget_name("sidebar-new-item");
     new.set_margin_bottom(8);
     new.set_sensitive(project.is_some());
@@ -358,8 +358,13 @@ fn strip(app: &A) {
     bar.append(&handle);
     let has_project = !s.pid.is_empty();
     if has_project {
-        let new =
-            button("plus", "New task (Ctrl N)", "sidebar-new-item", false, Box::new(|a| dialogs::new_task(a, None)));
+        let new = button(
+            "plus",
+            "New task (Ctrl N)",
+            "sidebar-new-item",
+            false,
+            Box::new(|a| crate::new_task::open(a, None)),
+        );
         new.set_margin_bottom(10);
         bar.append(&new);
     }

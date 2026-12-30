@@ -25,15 +25,39 @@ pub enum Pick {
 }
 
 pub struct Row {
-    glyph: Option<Glyph>,
-    text: String,
+    pub glyph: Option<Glyph>,
+    pub text: String,
     /// What stands at the end of the line, like a task's id. It is searched too.
-    note: String,
-    on: bool,
-    run: Box<dyn Fn()>,
+    pub note: String,
+    pub on: bool,
+    pub run: Box<dyn Fn()>,
 }
 
-fn row(glyph: Option<Glyph>, text: &str, on: bool, run: impl Fn() + 'static) -> Row {
+/// Where the values of a list come from, and what sets one that is typed: tasks of the store (`of_tasks`),
+/// or a draft that isn't one yet.
+pub struct Source {
+    pub rows: Vec<Row>,
+    /// The date there is now.
+    pub day: Option<String>,
+    /// Sets a day that was typed or picked from the month, or a typed commit. An empty one clears it.
+    pub set: Rc<dyn Fn(&str)>,
+    /// Puts on a label that was just made.
+    pub label: Rc<dyn Fn(&str)>,
+}
+
+/// The lines of a list of dates.
+pub fn day_rows(day: Option<&str>, set: &Rc<dyn Fn(&str)>) -> Vec<Row> {
+    [("Today", Some(0)), ("Tomorrow", Some(1)), ("Next week", Some(7)), ("No date", None)]
+        .into_iter()
+        .map(|(name, days)| {
+            let (own, set) = (days.map(ui::day_from_today), set.clone());
+            let icon = Glyph::Icon(if days.is_some() { "calendar" } else { "close" });
+            row(Some(icon), name, day == own.as_deref(), move || set(own.as_deref().unwrap_or("")))
+        })
+        .collect()
+}
+
+pub fn row(glyph: Option<Glyph>, text: &str, on: bool, run: impl Fn() + 'static) -> Row {
     Row { glyph, text: text.to_string(), note: String::new(), on, run: Box::new(run) }
 }
 
@@ -140,8 +164,8 @@ pub fn list(
     find.grab_focus();
 }
 
-/// A new label of the project, made and put on the tasks at once.
-pub fn new_label(app: &A, ids: Rc<Vec<String>>, at: &impl IsA<gtk::Widget>) {
+/// A new label of the project, made and put on at once.
+fn new_label(app: &A, put: Rc<dyn Fn(&str)>, at: &impl IsA<gtk::Widget>) {
     let pop = ui::popover("ob-pop");
     let body = ui::vbox(8);
     body.set_size_request(200, -1);
@@ -191,12 +215,8 @@ pub fn new_label(app: &A, ids: Rc<Vec<String>>, at: &impl IsA<gtk::Widget>) {
                 if let Some(pop) = weak.upgrade() {
                     ui::shut(&pop);
                 }
-                for id in ids.iter() {
-                    let Some(mut labels) = a.task(id).map(|task| task.label_ids) else { continue };
-                    labels.push(label.id.clone());
-                    a.act(a.store.set_task_labels(id.clone(), labels));
-                }
                 a.refresh();
+                put(&label.id);
             }
             Err(error) => {
                 field.add_css_class("ob-wrong");
@@ -412,20 +432,40 @@ fn rows(app: &A, what: Pick, ids: &Rc<Vec<String>>) -> Vec<Row> {
                 })
                 .collect()
         }
-        Pick::Due | Pick::Start => {
-            [("Today", Some(0)), ("Tomorrow", Some(1)), ("Next week", Some(7)), ("No date", None)]
-                .into_iter()
-                .map(|(name, days)| {
-                    let (a, ids) = own();
-                    let day = days.map(ui::day_from_today);
-                    let icon = Glyph::Icon(if days.is_some() { "calendar" } else { "close" });
-                    row(Some(icon), name, all(&|t| *day_of(what, t) == day), move || {
-                        set_day(&a, what, &ids, day.as_deref().unwrap_or(""))
-                    })
-                })
-                .collect()
-        }
+        Pick::Due | Pick::Start => Vec::new(),
     }
+}
+
+/// The values of `what` for tasks of the store.
+fn of_tasks(app: &A, what: Pick, ids: Vec<String>) -> Source {
+    let ids = Rc::new(ids);
+    let days: Vec<Option<String>> =
+        ids.iter().filter_map(|id| app.task(id)).map(|task| day_of(what, &task).clone()).collect();
+    let same = days.first().filter(|first| days.iter().all(|day| day == *first)).cloned();
+    let (a, own) = (app.clone(), ids.clone());
+    let set: Rc<dyn Fn(&str)> = Rc::new(move |typed| {
+        if what == Pick::Commit {
+            let new = json!({ "commit_id": typed });
+            return change(&a, &own, &new, |t| json!({ "commit_id": t.commit_id.clone().unwrap_or_default() }));
+        }
+        set_day(&a, what, &own, typed);
+    });
+    let (a, own) = (app.clone(), ids.clone());
+    let label = Rc::new(move |label: &str| {
+        for id in own.iter() {
+            let Some(mut labels) = a.task(id).map(|task| task.label_ids) else { continue };
+            labels.push(label.to_string());
+            a.act(a.store.set_task_labels(id.clone(), labels));
+        }
+    });
+    let dates = matches!(what, Pick::Due | Pick::Start);
+    let rows = match dates {
+        // Tasks with different dates have none ticked, not even No date.
+        true if same.is_none() => day_rows(Some("-"), &set),
+        true => day_rows(same.clone().flatten().as_deref(), &set),
+        false => rows(app, what, &ids),
+    };
+    Source { rows, day: days.into_iter().next().flatten(), set, label }
 }
 
 /// Whether a calendar went to another month, which it reports as if a day had been chosen.
@@ -436,14 +476,13 @@ fn turned(old: (i32, i32, i32), new: (i32, i32, i32), last: i32) -> bool {
 /// What follows a value that was chosen.
 type Then = Rc<dyn Fn()>;
 
-fn calendar(app: &A, what: Pick, ids: &Rc<Vec<String>>, pop: &gtk::Popover, then: &Then) -> gtk::Calendar {
+fn calendar(source: &Source, pop: &gtk::Popover, then: &Then) -> gtk::Calendar {
     let calendar = gtk::Calendar::new();
-    let due = ids.first().and_then(|id| app.task(id)).and_then(|t| day_of(what, &t).clone());
-    if let Some(day) = due.as_deref().and_then(ui::parse_day) {
+    if let Some(day) = source.day.as_deref().and_then(ui::parse_day) {
         calendar.select_day(&day);
     }
     let shown = std::cell::Cell::new(calendar.date().ymd());
-    let (a, ids, weak, then) = (app.clone(), ids.clone(), pop.downgrade(), then.clone());
+    let (set, weak, then) = (source.set.clone(), pop.downgrade(), then.clone());
     calendar.connect_day_selected(move |calendar| {
         let day = calendar.date();
         let last = glib::DateTime::from_local(day.year(), day.month(), 1, 0, 0, 0.0)
@@ -458,7 +497,7 @@ fn calendar(app: &A, what: Pick, ids: &Rc<Vec<String>>, pop: &gtk::Popover, then
             ui::shut(&pop);
         }
         let (y, m, d) = day.ymd();
-        set_day(&a, what, &ids, &format!("{y:04}-{m:02}-{d:02}"));
+        set(&format!("{y:04}-{m:02}-{d:02}"));
         then();
     });
     calendar
@@ -472,12 +511,16 @@ pub fn show(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>) {
 /// The same, with the first letter typed already, and with what follows a choice. A letter filters the
 /// list, or begins a date in words; a line's own digit chooses it.
 pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, typed: Option<char>, then: Then) {
-    let ids = Rc::new(ids);
+    present(app, what, of_tasks(app, what, ids), at, typed, then);
+}
+
+/// Shows the list of a source.
+pub fn present(app: &A, what: Pick, mut source: Source, at: &impl IsA<gtk::Widget>, typed: Option<char>, then: Then) {
     let pop = ui::popover("ob-pop");
     let body = ui::vbox(2);
     body.set_size_request(168, -1);
     let list = ui::vbox(0);
-    let rows = rows(app, what, &ids);
+    let rows = std::mem::take(&mut source.rows);
     let commit = what == Pick::Commit;
     let (many, dates, count) = (rows.len() > 8 || commit, matches!(what, Pick::Due | Pick::Start), rows.len());
     let mut chosen = None;
@@ -525,7 +568,8 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         lines.push((format!("{} {}", one.text, one.note).to_lowercase(), digit, button));
     }
     if what == Pick::Label {
-        let (a, ids, weak, at) = (app.clone(), ids.clone(), pop.downgrade(), at.clone().upcast::<gtk::Widget>());
+        let (a, put, weak, at) =
+            (app.clone(), source.label.clone(), pop.downgrade(), at.clone().upcast::<gtk::Widget>());
         let line = ui::hbox(8);
         line.append(&ui::glyph(Glyph::Icon("plus"), 14));
         line.append(&ui::lbl("New label…", ""));
@@ -535,7 +579,7 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
             }
             // What it was opened from may have been drawn again.
             let at = if at.is_mapped() { at.clone() } else { a.page.clone().upcast() };
-            new_label(&a, ids.clone(), &at);
+            new_label(&a, put.clone(), &at);
         });
         list.append(&new);
     } else if lines.is_empty() && commit {
@@ -558,7 +602,7 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         let words = find.text().to_lowercase();
         all.iter().for_each(|(name, _, button)| button.set_visible(dates || name.contains(&words)));
     });
-    let (a, own, all, weak, after) = (app.clone(), ids.clone(), lines.clone(), pop.downgrade(), then.clone());
+    let (set, all, weak, after) = (source.set.clone(), lines.clone(), pop.downgrade(), then.clone());
     find.connect_activate(move |find| {
         if !dates {
             if let Some((_, _, first)) = all.iter().find(|(_, _, button)| button.is_visible()) {
@@ -567,8 +611,7 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
                 if let Some(pop) = weak.upgrade() {
                     ui::shut(&pop);
                 }
-                let new = json!({ "commit_id": find.text().trim() });
-                change(&a, &own, &new, |t| json!({ "commit_id": t.commit_id.clone().unwrap_or_default() }));
+                set(find.text().trim());
                 after();
             }
             return;
@@ -578,7 +621,7 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         if let Some(pop) = weak.upgrade() {
             ui::shut(&pop);
         }
-        set_day(&a, what, &own, &day);
+        set(&day);
         after();
     });
     let scroller = gtk::ScrolledWindow::builder()
@@ -590,7 +633,7 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         .build();
     body.append(&scroller);
     if dates {
-        body.append(&calendar(app, what, &ids, &pop, &then));
+        body.append(&calendar(&source, &pop, &then));
     }
     let field = find.clone();
     let write = move |letter: char| {

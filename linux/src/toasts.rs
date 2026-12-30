@@ -35,16 +35,25 @@ pub fn hide(app: &A) {
 }
 
 pub fn show(app: &A, text: &str, undo: Option<Box<dyn Fn()>>) {
+    offer(app, text, undo.map(|undo| ("Undo", undo)));
+}
+
+/// What a message's button says and does.
+type Action<'a> = (&'a str, Box<dyn Fn()>);
+
+/// A message with something else to do than Undo.
+pub fn offer(app: &A, text: &str, action: Option<Action>) {
     hide(app);
     // The role makes a screen reader say it.
     let card = gtk::Box::builder().spacing(12).accessible_role(gtk::AccessibleRole::Status).build();
     card.add_css_class("ob-toast");
     card.append(&ui::lbl(text, ""));
-    if let Some(undo) = undo {
+    if let Some((name, undo)) = action {
         let a = app.clone();
-        card.append(&ui::text_button("Undo", "pill", move || {
-            undo();
+        card.append(&ui::text_button(name, "pill", move || {
+            // Hidden first: what it does may have a message of its own.
             hide(&a);
+            undo();
         }));
     }
     // The clock stands still while the pointer or the keyboard is on the message.

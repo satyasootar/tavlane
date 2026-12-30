@@ -14,7 +14,7 @@ use tavlane_core::{TaskItem, TaskStatus};
 use crate::gantt::{day_number, iso, span, weekday};
 use crate::pen::{self, Line, NORMAL, Pen, Rect, STRONG, Voices};
 use crate::ui::{self, Glyph};
-use crate::{A, State, month, motion, pages, picks};
+use crate::{A, State, month, motion, new_task, pages, picks};
 
 /// Where a day's tasks begin, under its number.
 const TOP: f64 = 34.0;
@@ -152,14 +152,15 @@ pub fn set_dates(app: &A, task: &TaskItem, start: Option<i64>, due: Option<i64>)
     picks::save(app, vec![edit], Some(says))
 }
 
+fn first_lane(app: &A) -> Option<String> {
+    let s = app.st.borrow();
+    let lane = s.lanes.iter().find(|lane| lane.status == TaskStatus::Todo).or(s.lanes.first());
+    lane.map(|lane| lane.id.clone())
+}
+
 /// A new task in the first To Do lane, due on a day.
 fn add(app: &A, title: &str, day: i64) -> bool {
-    let lane = {
-        let s = app.st.borrow();
-        let lane = s.lanes.iter().find(|lane| lane.status == TaskStatus::Todo).or(s.lanes.first());
-        lane.map(|lane| lane.id.clone())
-    };
-    let made = lane.and_then(|lane| app.act(app.store.create_task(lane, title.into(), false)));
+    let made = first_lane(app).and_then(|lane| app.act(app.store.create_task(lane, title.into(), false)));
     made.and_then(|task| app.act(app.store.update_task(TaskItem { due_date: Some(iso(day)), ..task }))).is_some()
 }
 
@@ -881,11 +882,20 @@ pub fn build(app: &A) -> (gtk::Widget, Rc<Calendar>) {
     });
     let keys = gtk::EventControllerKey::new();
     let (a, own) = (app.clone(), Rc::downgrade(&calendar));
-    keys.connect_key_pressed(move |_, key, _, _| {
-        if key != gdk::Key::Escape {
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        // Shift+Return goes on in the New task window.
+        let more = matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) && mods.contains(gdk::ModifierType::SHIFT_MASK);
+        let Some(own) = own.upgrade().filter(|_| more || key == gdk::Key::Escape) else {
             return glib::Propagation::Proceed;
+        };
+        let begun = own.adding.get().filter(|_| more).zip(first_lane(&a));
+        let title = own.field.text().trim().to_string();
+        own.close(&a);
+        if let Some((day, lane)) = begun {
+            let draft = new_task::on_day(&a, lane, title, iso(day));
+            new_task::begin(&a, draft);
         }
-        own.upgrade().inspect(|own| own.close(&a));
         glib::Propagation::Stop
     });
     field.add_controller(keys);

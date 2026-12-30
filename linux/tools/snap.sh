@@ -39,7 +39,7 @@ let lane = Some(\"Review\"); // the name
 unset TAVLANE_ACTOR
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar months:gantt drag:gantt undated:gantt"
+pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout

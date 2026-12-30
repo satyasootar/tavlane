@@ -292,22 +292,18 @@ impl TaskView {
         });
         self.title.add_controller(keys);
         // A picture pasted or dropped anywhere on the task goes where the caret is, or to the end.
-        let (id, me, a) = (Rc::downgrade(self), Rc::downgrade(self), app.clone());
-        pictures::take(
-            app,
-            &self.root,
-            move || id.upgrade().map(|me| me.id.borrow().clone()).unwrap_or_default(),
-            move |name| {
-                if let Some(me) = me.upgrade() {
-                    me.add_picture(&a, name);
-                }
-            },
-        );
+        let (me, a) = (Rc::downgrade(self), app.clone());
+        pictures::take(app, &self.root, move |path| {
+            if let Some(me) = me.upgrade() {
+                me.add_picture(&a, path);
+            }
+        });
     }
 
-    fn add_picture(self: &Rc<Self>, app: &A, name: &str) {
+    fn add_picture(self: &Rc<Self>, app: &A, path: &str) {
+        let Some(name) = pictures::attach(app, &self.id.borrow(), path) else { return };
         let to = if self.how.has_focus() { &self.how } else { &self.notes };
-        to.add_picture(name);
+        to.add_picture(&name);
         self.save(app);
         self.draw_again(app);
     }
@@ -745,10 +741,10 @@ impl TaskView {
     }
 
     fn attach(self: &Rc<Self>, app: &A) {
-        let (a, me, id) = (app.clone(), Rc::downgrade(self), self.id.borrow().clone());
-        pictures::choose(app, &id, move |name| {
+        let (a, me) = (app.clone(), Rc::downgrade(self));
+        pictures::choose(app, move |path| {
             if let Some(me) = me.upgrade() {
-                me.add_picture(&a, name);
+                me.add_picture(&a, path);
             }
         });
     }

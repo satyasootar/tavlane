@@ -5,7 +5,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
-use crate::{A, Layout, State, View, dialogs, ui};
+use crate::{A, Layout, State, View, dialogs, new_task, ui};
 
 pub struct Command {
     pub id: &'static str,
@@ -61,7 +61,7 @@ fn with_project(app: &A, f: impl Fn(&A, tavlane_core::Project)) {
 }
 
 pub const COMMANDS: &[Command] = &[
-    command(Menu::File, "new-task", "New task", &["<Ctrl>n"], project, |a| dialogs::new_task(a, None)),
+    command(Menu::File, "new-task", "New task", &["<Ctrl>n"], project, |a| new_task::open(a, None)),
     command(Menu::File, "new-project", "New project", &["<Ctrl><Shift>n"], always, |a| dialogs::edit_project(a, None)),
     command(Menu::File, "import", "Import", &["<Ctrl><Shift>i"], always, dialogs::import),
     command(Menu::File, "export", "Export", &["<Ctrl><Shift>e"], always, |a| dialogs::export(a, None)),
@@ -132,9 +132,9 @@ pub const COMMANDS: &[Command] = &[
             if full { crate::task_page::add_link(a) } else { crate::panel::add_link(a) }
         },
     ),
-    command(Menu::Task, "hand-off", "Hand off", &["<Ctrl><Shift>h"], task, |a| {
-        let id = a.st.borrow().current().map(|task| task.id.clone());
-        id.inspect(|id| crate::handoff::show(a, id));
+    command(Menu::Project, "hand-off", "Hand off", &["<Ctrl><Shift>h"], project, |a| {
+        let id = crate::handoff::selection(a);
+        id.inspect(|id| crate::handoff::show_for(a, id, None, None));
     }),
     command(Menu::Task, "back", "Go back", &["<Alt>Left"], |s| s.full, |a| a.close_page()),
     command(Menu::Task, "close-task", "Close the task", &[], |s| s.selected.is_some(), |a| a.select(None)),
@@ -160,7 +160,7 @@ pub fn install(app: &A, application: &gtk::Application) {
     go.connect_activate(move |_, at| {
         let at = at.and_then(|v| v.get::<i32>()).unwrap_or(0) as usize;
         let pid = a.st.borrow().projects.get(at).map(|p| p.id.clone());
-        if let Some(pid) = pid {
+        if let Some(pid) = pid.filter(|_| !crate::layer::is_open(&a)) {
             a.open_project(&pid);
         }
     });
@@ -179,7 +179,7 @@ pub fn install(app: &A, application: &gtk::Application) {
 /// digit's key types something else, another thing on each keyboard: so this asks which key it is.
 pub fn digit(app: &A, code: u32, mods: gdk::ModifierType) -> bool {
     let both = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK;
-    if !mods.contains(both) || mods.contains(gdk::ModifierType::ALT_MASK) {
+    if crate::layer::is_open(app) || !mods.contains(both) || mods.contains(gdk::ModifierType::ALT_MASK) {
         return false;
     }
     let typed = gtk::prelude::WidgetExt::display(&app.win).map_keycode(code).unwrap_or_default();
@@ -191,10 +191,12 @@ pub fn digit(app: &A, code: u32, mods: gdk::ModifierType) -> bool {
 
 /// What can run now: the others are not in the menu, and their keys do nothing.
 pub fn update(app: &A) {
+    // Under New task or Search nothing else runs.
+    let over = crate::layer::is_open(app);
     let s = app.st.borrow();
     for command in COMMANDS {
         if let Some(action) = app.win.lookup_action(command.id).and_downcast::<gio::SimpleAction>() {
-            action.set_enabled((command.on)(&s));
+            action.set_enabled((command.on)(&s) && (!over || matches!(command.id, "new-task" | "search")));
         }
     }
 }

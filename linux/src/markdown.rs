@@ -691,7 +691,7 @@ pub fn field(app: &A) -> Notes {
 
 /// The field in a holder that says what goes in it while it is empty.
 pub fn with_hint(view: &Notes, says: &str) -> gtk::Overlay {
-    let hint = ui::lbl(says, "faint");
+    let hint = ui::lbl(says, if view.has_css_class("ob-h2") { "faint hint2" } else { "faint" });
     hint.set_halign(gtk::Align::Start);
     hint.set_valign(gtk::Align::Start);
     hint.set_can_target(false);

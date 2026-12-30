@@ -266,6 +266,14 @@ pub fn focus_named(at: &gtk::Widget, name: &str) -> bool {
     false
 }
 
+/// The widget of that name under `at`.
+pub fn find_named(at: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    if at.widget_name() == name {
+        return Some(at.clone());
+    }
+    std::iter::successors(at.first_child(), |child| child.next_sibling()).find_map(|child| find_named(&child, name))
+}
+
 /// Escape while `at` shows, before anything else hears it: `f` says whether it had something to end.
 pub fn on_escape(win: &gtk::ApplicationWindow, at: &impl IsA<gtk::Widget>, f: impl Fn() -> bool + 'static) {
     let keys = gtk::EventControllerKey::new();

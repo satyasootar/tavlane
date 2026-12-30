@@ -13,6 +13,7 @@ mod gantt;
 mod handoff;
 mod history;
 mod icons;
+mod layer;
 mod lines;
 mod links;
 mod list;
@@ -20,6 +21,7 @@ mod markdown;
 mod menu;
 mod month;
 mod motion;
+mod new_task;
 mod pages;
 mod panel;
 mod pen;
@@ -35,6 +37,7 @@ mod task_page;
 mod task_view;
 mod theme;
 mod timeline;
+mod title_facts;
 mod toasts;
 mod ui;
 mod update;
@@ -169,6 +172,8 @@ pub struct State {
     pub swim: Swim,
     /// What the Table shows and how it is sorted, by project.
     pub sheets: HashMap<String, spreadsheet::Choices>,
+    /// The parts Hand off leaves out, by what is handed off: `task`, `project`, `diagram`.
+    pub hand_off_off: HashMap<String, String>,
     /// The Calendar shows one week, and the day that says which; its first weekday (0 as the system, 1
     /// Monday, 2 Sunday, 3 Saturday), and whether the tasks without a date are folded away.
     pub calendar_week: bool,
@@ -268,6 +273,10 @@ pub struct App {
     /// How many cards a lane has made so far: more come as it is scrolled.
     pub limits: RefCell<HashMap<String, usize>>,
     pub toasts: toasts::Toasts,
+    /// What lies over the whole window, New task among it, and the draft it was closed with.
+    pub layer: layer::Layer,
+    pub new_task: RefCell<Option<Rc<new_task::NewTask>>>,
+    pub draft: RefCell<Option<new_task::Draft>>,
     /// The Overview's description field and its project, while that page shows: the page isn't
     /// rebuilt while the field has focus, so typing survives.
     pub overview: RefCell<Option<(String, gtk::TextView)>>,
@@ -427,6 +436,10 @@ impl App {
         Some(self.win.width()).filter(|width| *width > 0).unwrap_or(self.win.default_width())
     }
 
+    pub fn height(&self) -> i32 {
+        Some(self.win.height()).filter(|height| *height > 0).unwrap_or(self.win.default_height())
+    }
+
     /// Writes what is still being typed, before something else reads it or the window closes.
     pub fn save_texts(self: &Rc<Self>) {
         panel::save(self);
@@ -544,6 +557,9 @@ impl App {
         );
         for (project, sheet) in &s.sheets {
             text += &format!("table.{project}={}\n", sheet.format());
+        }
+        for (kind, off) in &s.hand_off_off {
+            text += &format!("handOffOff.{kind}={off}\n");
         }
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -701,7 +717,10 @@ impl App {
     }
 
     /// Gives the keyboard back to the card or row it was last on.
-    pub fn refocus(&self) {
+    pub fn refocus(self: &Rc<Self>) {
+        if layer::is_open(self) {
+            return;
+        }
         let Some(id) = self.st.borrow().focused.clone() else { return };
         if gtk::prelude::RootExt::focus(&self.win).is_some_and(|w| w.is_ancestor(&self.page) && w.is_mapped()) {
             return;
@@ -864,6 +883,9 @@ fn load_settings(state: &mut State) {
             "noDateFolded" => state.no_date_folded = value == "true",
             "panel" => state.panel_width = value.parse().unwrap_or(panel::WIDTH).clamp(340, 640),
             "scale" => state.timeline_scale = value.parse().unwrap_or(1),
+            _ if key.starts_with("handOffOff.") => {
+                state.hand_off_off.insert(key[11..].to_string(), value.into());
+            }
             _ if key.starts_with("table.") => {
                 state.sheets.insert(key[6..].to_string(), spreadsheet::Choices::parse(value));
             }
@@ -890,11 +912,11 @@ fn test_page(app: &A) -> Option<String> {
         "task" => {
             s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
         }
-        "page" | "review" => {
+        "page" | "review" | "handoff" => {
             let lanes: Vec<String> =
                 s.lanes.iter().filter(|l| l.status == TaskStatus::Doing).map(|l| l.id.clone()).collect();
             let wanted = |t: &&TaskItem| {
-                if page == "page" { !t.notes.is_empty() } else { Some(&t.lane_id) == lanes.last() }
+                if page != "review" { !t.notes.is_empty() } else { Some(&t.lane_id) == lanes.last() }
             };
             s.selected = s.tasks.iter().find(wanted).map(|t| t.id.clone());
             s.full = true;
@@ -1000,7 +1022,8 @@ fn build(application: &gtk::Application) {
     main.append(&content);
     root.append(&sidebar);
     root.append(&main);
-    win.set_child(Some(&root));
+    let layer = layer::Layer::new(root);
+    win.set_child(Some(&layer.over));
 
     let css = gtk::CssProvider::new();
     if let Some(display) = gdk::Display::default() {
@@ -1041,6 +1064,9 @@ fn build(application: &gtk::Application) {
         drag: RefCell::default(),
         limits: RefCell::default(),
         toasts,
+        layer,
+        new_task: RefCell::default(),
+        draft: RefCell::default(),
         overview: RefCell::default(),
         preview: RefCell::default(),
         css,
@@ -1142,6 +1168,7 @@ fn build(application: &gtk::Application) {
     let beside = gtk::GestureClick::new();
     beside.connect_pressed(move |_, _, _, _| a.select(None));
     app.scrim.add_controller(beside);
+    layer::listen(&app);
     // The mouse's back button.
     let back = gtk::GestureClick::builder().button(8).build();
     let a = app.clone();
@@ -1155,6 +1182,7 @@ fn build(application: &gtk::Application) {
     let a = app.clone();
     win.connect_close_request(move |_| {
         a.save_texts();
+        pictures::forget();
         glib::Propagation::Proceed
     });
 
@@ -1178,15 +1206,26 @@ fn build(application: &gtk::Application) {
     match page.as_deref() {
         Some("search") => dialogs::palette(&app),
         Some("settings") => dialogs::settings(&app),
-        Some("new-task") => dialogs::new_task(&app, None),
+        Some(state) if state.starts_with("new-task") => {
+            new_task::open(&app, None);
+            let (a, state) = (app.clone(), state.to_string());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+                let window = a.new_task.borrow().clone();
+                window.inspect(|window| window.test_state(&a, &state));
+            });
+        }
         // These hang on the window, so they open once it is there.
         Some(
             over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date" | "cell" | "columns"
-            | "drag" | "undated" | "add"),
+            | "drag" | "undated" | "add" | "handoff"),
         ) => {
             let (a, over) = (app.clone(), over.to_string());
             glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || match over.as_str() {
                 "projects" => sidebar::show_projects(&a),
+                "handoff" => {
+                    let id = a.st.borrow().selected.clone();
+                    id.inspect(|id| handoff::show(&a, id));
+                }
                 "menu" => a.menu.popup(),
                 "filter" => pages::show_filter(&a, &a.page),
                 "display" => pages::show_display(&a, &a.page),
