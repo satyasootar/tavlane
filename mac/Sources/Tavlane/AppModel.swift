@@ -343,10 +343,10 @@ final class AppModel {
         spaceID.flatMap(project(withID:))
     }
 
-    /// The task panel shows beside the page while a work item is selected on the Board tab.
+    /// The task panel shows over the page while a task is selected on Tasks or the Overview.
     var showsInspector: Bool {
         guard case .project = destination else { return false }
-        return projectTab == .workItems && selectedTask != nil && !showsTaskPage
+        return [.workItems, .overview].contains(projectTab) && selectedTask != nil && !showsTaskPage
     }
 
     func history(of task: TaskItem) -> [TaskChange] {
@@ -599,11 +599,12 @@ final class AppModel {
         selectedTaskID = taskPageList[index + offset]
     }
 
-    /// Shows the work items of one module or label.
-    func showWorkItems(module: Module? = nil, label: TaskLabel? = nil) {
+    /// Shows the tasks of one module, label, or lane; all of them without one.
+    func showWorkItems(module: Module? = nil, label: TaskLabel? = nil, lane: Lane? = nil) {
         clearFilters()
         moduleFilter = module?.id
         if let label { labelFilter = [label.id] }
+        if let lane { laneFilter = [lane.id] }
         projectTab = .workItems
     }
 

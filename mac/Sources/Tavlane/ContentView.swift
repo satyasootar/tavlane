@@ -99,6 +99,8 @@ struct ContentView: View {
             if let project = model.selectedProject { AddPrototypeSheet(model: model, project: project) }
         }
         .animation(Motion.popIn, value: model.taskDraft?.id)
+        // Midnight: what is late, due, and new is another list.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in model.reloadTasks() }
         .onChange(of: accentSource, initial: true) { Accent.shared.project = accentSource.first.map { NSColor($0) } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
             isFullScreen = true

@@ -51,8 +51,10 @@ private struct TabActions: View {
     var body: some View {
         switch model.projectTab {
         case .overview:
-            Button("Edit Project…") { model.projectBeingEdited = project }
-                .glassButton()
+            HStack(spacing: 6) {
+                Button("Project settings", systemImage: "slider.horizontal.3") { model.projectBeingEdited = project }.control(.quiet)
+                HandOffButton(model: model, request: HandOffRequest(id: project.key))
+            }
         case .workItems, .design:
             EmptyView()
         case .modules:

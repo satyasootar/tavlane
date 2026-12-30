@@ -154,7 +154,7 @@ struct ListLayoutView: View {
                     model.selectedTaskID = task.id
                 }
             },
-            finish: { finish(task) })
+            finish: { model.finishWithTick(task) })
             .background(RowView(id: task.id, rows: rows))
             .contextMenu { TaskMenu(model: model, task: task) }
             .draggable(TaskDrag(id: task.id)) {
@@ -173,17 +173,6 @@ struct ListLayoutView: View {
             chosen.remove(id)
         }
         anchor = id
-    }
-
-    /// The ring is a tick for a moment, then the task is in Done.
-    private func finish(_ task: TaskItem) {
-        guard task.status != .done, model.finishingTaskID == nil else { return }
-        model.finishingTaskID = task.id
-        Task {
-            try? await Task.sleep(for: .milliseconds(Motion.moves ? 400 : 0))
-            model.finishingTaskID = nil
-            if let now = model.findTask(byID: task.id) { model.finish(now) }
-        }
     }
 
     /// The place is counted in the lane's own order, so rows a filter hides keep theirs.

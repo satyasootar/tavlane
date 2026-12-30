@@ -22,6 +22,7 @@ nonisolated struct CanvasInfo: Decodable, Identifiable, Equatable {
     var archived = false
     /// Only in a search's answer.
     var projectId = ""
+    var updatedAt: Int64 = 0
 
     /// "3 items": a diagram is one, however many shapes are in it.
     var counts: String {
@@ -29,7 +30,7 @@ nonisolated struct CanvasInfo: Decodable, Identifiable, Equatable {
         return count == 1 ? "1 item" : "\(count) items"
     }
 
-    private enum Key: String, CodingKey { case id, name, nodes, items, openComments, archived, projectId }
+    private enum Key: String, CodingKey { case id, name, nodes, items, openComments, archived, projectId, updatedAt }
 
     init(from decoder: any Decoder) throws {
         let from = try decoder.container(keyedBy: Key.self)
@@ -40,6 +41,7 @@ nonisolated struct CanvasInfo: Decodable, Identifiable, Equatable {
         openComments = Int(try from.number(.openComments))
         archived = try from.flag(.archived)
         projectId = try from.text(.projectId)
+        updatedAt = Int64(try from.number(.updatedAt))
     }
 }
 

@@ -13,6 +13,7 @@ nonisolated struct Prototype: Decodable, Identifiable, Equatable {
     /// The option the user picked of the newest version; empty when none was picked.
     let variant: String
     let taskId: String?
+    let updatedAt: Int64
     let errors: JSONValue
     /// The newest version, its options, and the comments still open.
     let version: Int
