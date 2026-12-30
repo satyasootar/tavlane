@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package of the Windows app. pack.ps1 fills in {Name}, {Publisher},
+     {PublisherDisplayName} (Partner Center, Product identity), {Version}, and {Arch}. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="{Name}" Publisher="{Publisher}" Version="{Version}" ProcessorArchitecture="{Arch}" />
+  <Properties>
+    <DisplayName>Tavlane</DisplayName>
+    <PublisherDisplayName>{PublisherDisplayName}</PublisherDisplayName>
+    <Logo>StoreLogos\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Tavlane" Executable="Tavlane.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Tavlane" Description="Plan projects, tasks and designs on your own computer, with your AI tools."
+                          BackgroundColor="transparent" Square150x150Logo="StoreLogos\Square150x150Logo.png" Square44x44Logo="StoreLogos\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="StoreLogos\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- `tavlane` in any terminal, for people and their AI tools. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="bin\tavlane.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="tavlane.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
