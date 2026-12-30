@@ -778,7 +778,7 @@ fn root(store_path: &str) -> Result<PathBuf, CoreError> {
     if store_path == crate::store::IN_MEMORY {
         return Err(CoreError::invalid("This store has no folder for prototypes."));
     }
-    Ok(folder.join(if file.eq_ignore_ascii_case(crate::cli::STORE_FILE) {
+    Ok(folder.join(if file.eq_ignore_ascii_case(crate::location::STORE_FILE) {
         "Prototypes".to_string()
     } else {
         format!("{file}.prototypes")

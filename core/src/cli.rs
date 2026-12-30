@@ -3,7 +3,6 @@
 //! name; `src/bin/tavlane.rs` is the same command for `cargo run` and tests.
 
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
 
 use serde_json::Value;
 
@@ -14,7 +13,13 @@ use crate::agent::{self, Command};
 pub fn run(mut args: Vec<String>) -> i32 {
     let chosen =
         take_store_option(&mut args).or_else(|| std::env::var("TAVLANE_STORE").ok().filter(|path| !path.is_empty()));
-    let store_path = chosen.unwrap_or_else(default_store);
+    let store_path = match chosen {
+        Some(path) => path,
+        None => match crate::location::ready_default_store() {
+            Ok((path, _)) => path.to_string_lossy().into_owned(),
+            Err(message) => return fail(&message),
+        },
+    };
 
     let command = match agent::parse_command(&args) {
         Ok(command) => command,
@@ -255,50 +260,7 @@ fn take_store_option(args: &mut Vec<String>) -> Option<String> {
     (index < args.len()).then(|| args.remove(index))
 }
 
-/// The store the app and the command share when no other path is given.
-pub fn default_store() -> String {
-    default_store_path().to_string_lossy().into_owned()
-}
-
-/// The default store's file name.
-pub(crate) const STORE_FILE: &str = "Tavlane.sqlite";
-
-/// Where the app keeps its data on this platform, and so where the command looks by default:
-/// `~/Library/Application Support/Tavlane` on macOS, `%APPDATA%\Tavlane` on Windows, and the XDG
-/// data folder elsewhere.
-pub fn default_store_path() -> PathBuf {
-    data_folder().join("Tavlane").join(STORE_FILE)
-}
-
-fn data_folder() -> PathBuf {
-    let variable = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
-    if cfg!(target_os = "macos") {
-        variable("HOME").unwrap_or_default().join("Library/Application Support")
-    } else if cfg!(windows) {
-        variable("APPDATA")
-            .or_else(|| variable("USERPROFILE").map(|home| home.join("AppData").join("Roaming")))
-            .unwrap_or_default()
-    } else {
-        variable("XDG_DATA_HOME")
-            .filter(|path| path.is_absolute())
-            .or_else(|| variable("HOME").map(|home| home.join(".local").join("share")))
-            .unwrap_or_default()
-    }
-}
-
 fn fail(message: &str) -> i32 {
     eprintln!("tavlane: {message}");
     1
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_default_store_is_in_the_platform_data_folder() {
-        let path = super::default_store_path();
-        assert!(path.ends_with("Tavlane/Tavlane.sqlite"), "{}", path.display());
-        if cfg!(windows) {
-            assert!(path.to_string_lossy().contains("AppData") || std::env::var_os("APPDATA").is_some());
-        }
-    }
 }

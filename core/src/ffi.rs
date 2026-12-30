@@ -127,7 +127,25 @@ pub unsafe extern "C" fn ob_string_free(value: *mut c_char) {
 /// The store the app and the `tavlane` command use when no other is given, for this platform.
 #[unsafe(no_mangle)]
 pub extern "C" fn ob_default_store_path() -> *mut c_char {
-    owned(crate::cli::default_store_path().to_string_lossy().into_owned())
+    owned(crate::location::default_store_path().to_string_lossy().into_owned())
+}
+
+/// Makes the default store ready to open: `{"copied":…}`, true when the Microsoft Store version
+/// just copied the data of `%APPDATA%\Tavlane`, or `{"error":…}` with what went wrong. Any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_ready_default_store() -> *mut c_char {
+    let answer = catch_unwind(crate::location::ready_default_store)
+        .unwrap_or_else(|_| Err("The data folder could not be read.".into()));
+    owned(match answer {
+        Ok((_, copied)) => json!({ "copied": copied }).to_string(),
+        Err(message) => json!({ "error": message }).to_string(),
+    })
+}
+
+/// 1 when this process runs from an MSIX package, the Microsoft Store version; else 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn ob_is_packaged() -> i32 {
+    crate::location::is_packaged().into()
 }
 
 /// The agent guide (`tavlane help`), for the app's Help menu.

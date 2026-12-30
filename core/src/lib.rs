@@ -18,6 +18,7 @@ pub mod ffi;
 mod git;
 mod handoff;
 mod home;
+pub mod location;
 mod model;
 mod new_project;
 mod project_settings;
