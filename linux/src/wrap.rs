@@ -80,6 +80,68 @@ mod imp {
         }
     }
 
+    #[derive(Default)]
+    pub struct Columns(pub Cell<bool>);
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Columns {
+        const NAME: &'static str = "ObColumns";
+        type Type = super::Columns;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for Columns {}
+
+    impl Columns {
+        const GAP: i32 = 16;
+
+        fn places(&self, widget: &gtk::Widget, width: i32) -> (Vec<(gtk::Widget, [i32; 4])>, i32) {
+            // The page is 48 px wider than its cards.
+            let count = if width < 812 { 1 } else { 2 + i32::from(width > 1452) };
+            let wide = (width - Self::GAP * (count - 1)) / count;
+            let mut tall = vec![0; count as usize];
+            let (mut places, mut pushed) = (Vec::new(), 0);
+            let children = std::iter::successors(widget.first_child(), |child| child.next_sibling());
+            for (at, child) in children.filter(|child| child.should_layout()).enumerate() {
+                let own = wide.max(child.measure(gtk::Orientation::Horizontal, -1).0);
+                let high = child.measure(gtk::Orientation::Vertical, own).1;
+                if at == 0 && self.0.get() {
+                    places.push((child, [0, 0, own, high]));
+                    pushed = high + Self::GAP;
+                    continue;
+                }
+                let least = (0..tall.len()).min_by_key(|column| tall[*column]).unwrap_or(0);
+                let y = tall[least] + if least == 0 { pushed } else { 0 };
+                places.push((child, [least as i32 * (wide + Self::GAP), y, own, high]));
+                tall[least] += high + Self::GAP;
+            }
+            tall[0] += pushed;
+            (places, tall.into_iter().max().unwrap_or(0).max(Self::GAP) - Self::GAP)
+        }
+    }
+
+    impl LayoutManagerImpl for Columns {
+        fn request_mode(&self, _: &gtk::Widget) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(&self, widget: &gtk::Widget, way: gtk::Orientation, size: i32) -> (i32, i32, i32, i32) {
+            if way == gtk::Orientation::Vertical {
+                let tall = self.places(widget, if size < 0 { 900 } else { size }).1;
+                return (tall, tall, -1, -1);
+            }
+            let children = std::iter::successors(widget.first_child(), |child| child.next_sibling());
+            let least = children.map(|child| child.measure(way, -1).0).max().unwrap_or(0);
+            (least, least.max(900), -1, -1)
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, _: i32, _: i32) {
+            for (child, [x, y, w, h]) in self.places(widget, width).0 {
+                child.size_allocate(&gtk::Allocation::new(x, y, w, h), -1);
+            }
+        }
+    }
+
     type Told = Rc<dyn Fn(bool)>;
 
     /// The most it is wide, whether it stays at the left, and what `fold` set.
@@ -148,6 +210,27 @@ mod imp {
 
 glib::wrapper! {
     pub struct Column(ObjectSubclass<imp::Column>) @extends gtk::LayoutManager;
+}
+
+glib::wrapper! {
+    pub struct Columns(ObjectSubclass<imp::Columns>) @extends gtk::LayoutManager;
+}
+
+/// Cards of their own heights in one to three columns, 16 px apart: each goes under the shortest column so
+/// far. They keep their order, so Tab and a screen reader go by it.
+pub fn columns() -> gtk::Box {
+    let layout: Columns = glib::Object::new();
+    let holder = crate::ui::vbox(0);
+    holder.set_layout_manager(Some(layout));
+    holder
+}
+
+/// Whether the first card stands on top of the first column and moves only what is under it.
+pub fn first_apart(holder: &gtk::Box, on: bool) {
+    if let Some(layout) = holder.layout_manager().and_downcast::<Columns>() {
+        layout.imp().0.set(on);
+        layout.layout_changed();
+    }
 }
 
 /// A child in the middle, at most `most` wide.

@@ -185,6 +185,16 @@ pub fn begin(app: &A, draft: Draft) {
     window.title.grab_focus();
 }
 
+/// A draft of a task of a module, in the open project.
+pub fn in_module(app: &A, module: &str) -> Option<Draft> {
+    let s = app.st.borrow();
+    let lane = s.lanes.iter().find(|lane| lane.status == TaskStatus::Todo).or(s.lanes.first())?;
+    let mut draft = Draft::new(s.pid.clone(), lane.id.clone());
+    draft.module = Some(module.to_string());
+    draft.by_hand.module = true;
+    Some(draft)
+}
+
 /// A draft of a task due on a day, in the open project.
 pub fn on_day(app: &A, lane: String, title: String, day: String) -> Draft {
     let project = app.st.borrow().pid.clone();

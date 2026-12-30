@@ -18,12 +18,14 @@ mod handoff;
 mod history;
 mod home;
 mod icons;
+mod insights;
 mod layer;
 mod lines;
 mod links;
 mod list;
 mod markdown;
 mod menu;
+mod modules;
 mod month;
 mod motion;
 mod new_task;
@@ -75,6 +77,8 @@ pub enum View {
     Modules,
     Labels,
     Archived,
+    /// In place of Tasks, which it is opened from and goes back to.
+    Insights,
 }
 
 /// How the Work items page lays its items out.
@@ -127,7 +131,8 @@ impl Filter {
         (self.kinds.is_empty() || self.kinds.contains(&task.kind))
             && (self.priorities.is_empty() || self.priorities.contains(&task.priority))
             && (self.labels.is_empty() || self.labels.iter().any(|id| task.label_ids.contains(id)))
-            && (self.modules.is_empty() || task.module_id.as_ref().is_some_and(|id| self.modules.contains(id)))
+            // An empty id stands for the tasks without a module.
+            && (self.modules.is_empty() || self.modules.iter().any(|id| id == task.module_id.as_deref().unwrap_or("")))
             && (self.lanes.is_empty() || self.lanes.contains(&task.lane_id))
             && (!self.late || pages::is_overdue(task, &ui::today()))
     }
@@ -164,6 +169,12 @@ pub struct State {
     pub layout: Layout,
     /// The Modules page shows one module a row instead of cards.
     pub modules_list: bool,
+    /// The module that is being written on that page, by its id; a new one has none.
+    pub module_form: Option<String>,
+    /// Insights counts months instead of weeks, archived tasks too, and shows the open tasks by property.
+    pub insights_months: bool,
+    pub insights_archived: bool,
+    pub insights_more: bool,
     /// Home lists all of Today, however many, and the projects whose brief is shown whole.
     pub all_today: bool,
     pub briefs_open: Vec<String>,
@@ -304,6 +315,7 @@ pub struct App {
     pub draft: RefCell<Option<new_task::Draft>>,
     /// The Overview while it shows.
     pub overview: RefCell<Option<Rc<overview::Overview>>>,
+    pub modules: RefCell<Option<Rc<modules::Modules>>>,
     /// A project as the theme editor has it now, shown in place of the stored one until it closes.
     /// A project that isn't created yet has no id.
     pub preview: RefCell<Option<Project>>,
@@ -560,6 +572,7 @@ impl App {
                 View::Modules => "Modules",
                 View::Labels => "Labels",
                 View::Archived => "Archive",
+                View::Insights => "Insights",
             };
             (project, page, task)
         };
@@ -611,6 +624,11 @@ impl App {
         for (kind, off) in &s.hand_off_off {
             text += &format!("handOffOff.{kind}={off}\n");
         }
+        text += &format!(
+            "analyticsSpan={}\nanalyticsArchived={}\n",
+            if s.insights_months { "month" } else { "week" },
+            s.insights_archived
+        );
         text += &format!("pinnedDesigns={}\n", s.pinned_designs.join(","));
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -645,7 +663,7 @@ impl App {
             if std::mem::take(&mut s.full) {
                 s.selected = None;
             }
-            if matches!(s.view, View::Archived | View::Home) {
+            if matches!(s.view, View::Archived | View::Home | View::Insights) {
                 s.view = View::Items;
             }
         }
@@ -883,6 +901,7 @@ fn load_settings(state: &mut State) {
     state.sidebar = true;
     state.accent = "project".into();
     state.animations = true;
+    state.insights_archived = true;
     state.planning = true;
     state.up_next = true;
     state.show = [true, true, true, true, true, false, false, false];
@@ -903,6 +922,8 @@ fn load_settings(state: &mut State) {
                     Layout::ALL.iter().find(|(_, name, _)| *name == value).map(|(l, _, _)| *l).unwrap_or_default()
             }
             "modulesView" => state.modules_list = value == "list",
+            "analyticsSpan" => state.insights_months = value == "month",
+            "analyticsArchived" => state.insights_archived = value != "false",
             "appearance" => state.appearance = value.parse().unwrap_or(0),
             "accent" => state.accent = value.into(),
             "sidebar" => state.sidebar = value != "false",
@@ -960,7 +981,8 @@ fn test_page(app: &A) -> Option<String> {
     s.view = match page.as_str() {
         "home" => View::Home,
         page if page.starts_with("overview") => View::Overview,
-        "modules" => View::Modules,
+        page if page.starts_with("modules") => View::Modules,
+        page if page.starts_with("insights") => View::Insights,
         "labels" => View::Labels,
         "archived" => View::Archived,
         page if page.starts_with("design") || page.starts_with("diagram") || page.starts_with("prototype") => {
@@ -981,6 +1003,9 @@ fn test_page(app: &A) -> Option<String> {
             s.selected = s.tasks.iter().find(wanted).map(|t| t.id.clone());
             s.full = true;
         }
+        "modules-new" => s.module_form = Some(String::new()),
+        "modules-list" => s.modules_list = true,
+        "insights-more" => (s.insights_more, s.insights_months) = (true, true),
         "swimlanes" => s.swim = Swim::Module,
         "week" => s.calendar_week = true,
         "months" => s.timeline_scale = 2,
@@ -1131,6 +1156,7 @@ fn build(application: &gtk::Application) {
         new_task: RefCell::default(),
         draft: RefCell::default(),
         overview: RefCell::default(),
+        modules: RefCell::default(),
         preview: RefCell::default(),
         css,
         last_css: RefCell::default(),
@@ -1217,6 +1243,10 @@ fn build(application: &gtk::Application) {
             return glib::Propagation::Stop;
         }
         if a.st.borrow().selected.is_none() {
+            if a.st.borrow().view == View::Insights {
+                insights::close(&a);
+                return glib::Propagation::Stop;
+            }
             return glib::Propagation::Proceed;
         }
         if a.st.borrow().full {
@@ -1241,6 +1271,8 @@ fn build(application: &gtk::Application) {
             a.close_page();
         } else if a.st.borrow().prototype.is_some() {
             prototype::close(&a);
+        } else if a.st.borrow().view == View::Insights {
+            insights::close(&a);
         }
     });
     win.add_controller(back);

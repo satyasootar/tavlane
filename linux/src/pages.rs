@@ -1,17 +1,17 @@
 //! The page beside the sidebar: Home, and a project's Overview, Tasks (its views have files of
-//! their own), Modules, Labels, and archived items.
+//! their own), Labels, and archived items.
 
 use std::rc::Rc;
 
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{glib, pango};
 use gtk4 as gtk;
-use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskItem, TaskStatus};
+use tavlane_core::{AgentSession, Lane, PinKind, Priority, Project, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph, Item};
 use crate::{
-    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, design, dialogs, handoff, home, list, overview, picks,
-    progress, prototype, table, task_view, timeline,
+    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, design, dialogs, handoff, home, insights, list,
+    modules, overview, picks, prototype, table, task_view, timeline,
 };
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
@@ -46,6 +46,13 @@ fn key(app: &A) -> String {
     if s.view == View::Overview {
         // Kept too: a text is written on it.
         return format!("overview {looks:?}{}", s.pid);
+    }
+    if s.view == View::Modules {
+        // Kept too: a module is written on it.
+        return format!("modules {looks:?}{}{}", s.pid, s.modules_list);
+    }
+    if s.view == View::Insights {
+        return format!("insights {looks:?}{}{}", s.pid, insights::key(app, &s));
     }
     if s.view == View::Home {
         return format!("home {looks:?}{}", home::key(app, &s));
@@ -92,6 +99,9 @@ fn fill(app: &A, s: &State) {
     if let Some(page) = app.overview.borrow().as_ref() {
         overview::fill(app, s, page);
     }
+    if let Some(page) = app.modules.borrow().as_ref() {
+        modules::fill(app, s, page);
+    }
     let mut bar = app.bar.borrow_mut();
     let Some(bar) = bar.as_mut() else { return };
     let key = format!("{:?}{:?}{:?}{:?}{:?}{}", s.layout, s.filter, s.lanes, s.labels, s.modules, s.compact);
@@ -113,7 +123,7 @@ pub fn build(app: &A) {
     if *app.page_key.borrow() == key || app.drag.borrow().is_some() {
         return fill(app, &app.st.borrow());
     }
-    app.page_key.replace(key);
+    let before = app.page_key.replace(key);
     // The keyboard goes on from the button or card it was on, like the strip a lane was folded to.
     let focused = gtk::prelude::RootExt::focus(&app.win)
         .filter(|widget| widget.is_ancestor(&app.page))
@@ -130,6 +140,9 @@ pub fn build(app: &A) {
     app.bar.replace(None);
     overview::save(app);
     app.overview.replace(None);
+    if app.modules.take().is_some() && before.starts_with("modules") {
+        app.st.borrow_mut().module_form = None;
+    }
     app.let_go(&app.page);
     ui::clear(&app.page);
     let s = app.st.borrow();
@@ -195,16 +208,13 @@ pub fn build(app: &A) {
             shell(&page, None, body);
         }
         (View::Modules, Some(_)) => {
-            let a = app.clone();
-            let add = ui::text_button("New module", "pill primary", move || dialogs::new_module(&a));
-            let mut trailing = Vec::new();
-            for (list, icon, title) in [(false, "grid", "Cards"), (true, "list", "List")] {
-                let a = app.clone();
-                trailing.push(choice(icon, title, s.modules_list == list, s.compact, move || a.set_modules_list(list)));
-            }
-            trailing.push(add.upcast());
-            let (bar, _) = bar("layers", "Modules", s.modules.len(), trailing);
-            shell(&page, Some(bar), modules(app, &s))
+            let (body, page_of) = modules::build();
+            app.modules.replace(Some(page_of));
+            shell(&page, Some(modules::bar(app, &s)), scrolled(app, "modules", &body));
+        }
+        (View::Insights, Some(_)) => {
+            let body = insights::build(app, &s, !before.starts_with("insights"));
+            shell(&page, Some(insights::bar(app, &s)), scrolled(app, "insights", &body));
         }
         (View::Labels, Some(_)) => {
             let a = app.clone();
@@ -259,7 +269,7 @@ fn bar(icon: &'static str, title: &str, count: usize, trailing: Vec<gtk::Widget>
 }
 
 /// One of a toolbar's choices, like Kanban or List: its icon, and its title where there is room.
-fn choice(icon: &'static str, title: &str, on: bool, compact: bool, f: impl Fn() + 'static) -> gtk::Widget {
+pub fn choice(icon: &'static str, title: &str, on: bool, compact: bool, f: impl Fn() + 'static) -> gtk::Widget {
     let row = ui::hbox(6);
     row.append(&ui::icon(icon));
     if !compact {
@@ -282,10 +292,6 @@ pub fn progress(done: usize, total: usize) -> gtk::ProgressBar {
     bar.set_fraction(if total == 0 { 0.0 } else { done as f64 / total as f64 });
     bar.set_valign(gtk::Align::Center);
     bar
-}
-
-fn percent(done: usize, total: usize) -> String {
-    format!("{}%", done * 100 / total.max(1))
 }
 
 /// The lane's work items that pass the filters; a Done lane also leaves out items finished before
@@ -431,11 +437,14 @@ fn filters(s: &State) -> Vec<(&'static str, Vec<Choice>)> {
         let run = Rc::new(move |f: &mut Filter| toggle(&mut f.labels, id.clone()));
         (Some(Glyph::Dot(ui::label_color(&l.color))), l.name.clone(), on, l.id.clone(), run)
     });
-    let modules = s.modules.iter().map(|m| -> Choice {
-        let id = m.id.clone();
+    // The tasks without a module, whose id is empty.
+    let loose = s.filter.modules.iter().any(String::is_empty).then_some(("", "No module"));
+    let modules = s.modules.iter().map(|m| (m.id.as_str(), m.name.as_str())).chain(loose).map(|(id, name)| -> Choice {
+        let id = id.to_string();
+        let own = id.clone();
         let on = |f: &Filter, id: &str| f.modules.iter().any(|one| one == id);
         let run = Rc::new(move |f: &mut Filter| toggle(&mut f.modules, id.clone()));
-        (Some(Glyph::Icon("layers")), m.name.clone(), on, m.id.clone(), run)
+        (Some(Glyph::Icon("layers")), name.to_string(), on, own, run)
     });
     let late: Choice =
         (Some(Glyph::Icon("clock")), "Late".into(), |f, _| f.late, String::new(), Rc::new(|f| f.late = !f.late));
@@ -581,7 +590,13 @@ pub fn check(app: &A, list: &gtk::Box, text: &str, on: bool, set: impl Fn(&mut S
 }
 
 /// One of a few, as a row of buttons.
-fn segments(app: &A, list: &gtk::Box, options: &[&'static str], at: usize, set: impl Fn(&mut State, usize) + 'static) {
+pub fn segments(
+    app: &A,
+    list: &gtk::Box,
+    options: &[&'static str],
+    at: usize,
+    set: impl Fn(&mut State, usize) + 'static,
+) {
     let row = ui::hbox(2);
     row.add_css_class("ob-tabs");
     row.set_homogeneous(true);
@@ -667,9 +682,13 @@ fn items_bar(app: &A, s: &State) -> gtk::Box {
         bar.append(&tab);
     }
     bar.append(&ui::spacer());
-    for (icon, title, show) in
-        [("filter", "Filter", show_filter as fn(&A, &gtk::Button)), ("sliders", "Display", show_display)]
-    {
+    type Show = fn(&A, &gtk::Button);
+    let tools: [(_, _, Show); 3] = [
+        ("filter", "Filter", show_filter),
+        ("sliders", "Display", show_display),
+        ("insights", "Insights", |app, _| insights::open(app)),
+    ];
+    for (icon, title, show) in tools {
         let on = icon == "filter" && s.filter.active();
         let inside = ui::hbox(6);
         inside.append(&ui::icon(icon));
@@ -709,149 +728,6 @@ fn padded() -> gtk::Box {
 }
 
 /// A module's menu, for its card and its row.
-fn module_items(app: &A, s: &State, module: &Module) -> Vec<Item> {
-    let pinned = s.pins.iter().any(|p| p.kind == PinKind::Module && p.item_id == module.id);
-    let mut items = Vec::new();
-    let (a, id) = (app.clone(), module.id.clone());
-    items.push(ui::item("Show work items", move || a.show_items(Filter::module(&id))));
-    let (a, id) = (app.clone(), module.id.clone());
-    items.push(ui::item(if pinned { "Unpin" } else { "Pin to sidebar" }, move || {
-        a.toggle_pin(PinKind::Module, &id, pinned)
-    }));
-    for (title, describe) in [("Rename…", false), ("Description…", true)] {
-        let (a, m) = (app.clone(), module.clone());
-        items.push(ui::item(title, move || {
-            let (b, m) = (a.clone(), m.clone());
-            let current = if describe { m.description.clone() } else { m.name.clone() };
-            dialogs::prompt(&a, title.trim_end_matches('…'), &current, move |text| {
-                let mut edited = m.clone();
-                if describe {
-                    edited.description = text
-                } else {
-                    edited.name = text
-                }
-                b.act(b.store.update_module(edited));
-            });
-        }));
-    }
-    let (a, id, name) = (app.clone(), module.id.clone(), module.name.clone());
-    items.push(ui::item("Delete…", move || {
-        let (b, id) = (a.clone(), id.clone());
-        dialogs::confirm(
-            &a,
-            &format!("Delete the module “{name}”?"),
-            "Its work items stay.",
-            "Delete",
-            move || {
-                b.act(b.store.delete_module(id.clone()));
-            },
-        );
-    }));
-    items
-}
-
-/// What both module views end with: "2 of 5 done", the percent, and View on Board.
-fn module_numbers(app: &A, module: &Module, tasks: &[&TaskItem]) -> (gtk::Label, gtk::Label, gtk::Button) {
-    let done = tasks.iter().filter(|t| t.status == TaskStatus::Done).count();
-    let (a, id) = (app.clone(), module.id.clone());
-    (
-        ui::lbl(&format!("{done} of {} done", tasks.len()), "dim small"),
-        ui::lbl(&percent(done, tasks.len()), "strong small"),
-        ui::text_button("View on Board", "pill", move || a.show_items(Filter::module(&id))),
-    )
-}
-
-/// The modules as cards in equal columns that fill the page.
-fn module_cards(app: &A, s: &State) -> gtk::FlowBox {
-    let grid = gtk::FlowBox::new();
-    grid.add_css_class("ob-cards");
-    grid.set_homogeneous(true);
-    grid.set_selection_mode(gtk::SelectionMode::None);
-    grid.set_column_spacing(14);
-    grid.set_row_spacing(14);
-    grid.set_valign(gtk::Align::Start);
-    // Never more columns than cards, so a few modules still take the whole width.
-    grid.set_max_children_per_line(s.modules.len().clamp(1, 4) as u32);
-    for module in &s.modules {
-        let tasks = s.module_tasks(&module.id);
-        let done = tasks.iter().filter(|t| t.status == TaskStatus::Done).count();
-        let card = ui::vbox(10);
-        card.add_css_class("ob-block");
-        card.set_size_request(280, -1);
-        let head = ui::hbox(10);
-        head.append(&ui::icon("layers"));
-        let name = ui::lbl(&module.name, "strong");
-        name.set_hexpand(true);
-        head.append(&name);
-        head.append(&ui::menu_button(&ui::icon("dots"), "Module", module_items(app, s, module)));
-        card.append(&head);
-        // A card is as tall as what it holds: no line kept free for a description that isn't there.
-        if !module.description.is_empty() {
-            let about = ui::wrapped(&module.description, "dim", 36);
-            about.set_lines(3);
-            about.set_ellipsize(pango::EllipsizeMode::End);
-            card.append(&about);
-        }
-        card.append(&progress(done, tasks.len()));
-        let (count, share, view) = module_numbers(app, module, &tasks);
-        let numbers = ui::hbox(0);
-        numbers.append(&count);
-        numbers.append(&ui::spacer());
-        numbers.append(&share);
-        card.append(&numbers);
-        card.append(&view);
-        grid.insert(&card, -1);
-        // The cell the grid wraps a card in is no Tab stop: the card's buttons are.
-        if let Some(cell) = card.parent() {
-            cell.set_focusable(false);
-        }
-    }
-    grid
-}
-
-/// The modules one to a row: the progress ring the sidebar shows, name, description, counts.
-fn module_list(app: &A, s: &State) -> gtk::Box {
-    let rows = ui::vbox(0);
-    rows.add_css_class("ob-block");
-    let accent = app.accent();
-    for module in &s.modules {
-        let tasks = s.module_tasks(&module.id);
-        let (parts, total) = progress::parts(&tasks, &s.lanes);
-        let row = ui::hbox(12);
-        row.add_css_class("ob-lrow");
-        row.set_tooltip_text(Some(&progress::summary(&parts, total)));
-        row.append(&ui::ring(&parts, total, accent));
-        let name = ui::lbl(&module.name, "strong");
-        name.set_width_chars(22);
-        name.set_max_width_chars(22);
-        row.append(&name);
-        let about = ui::lbl(&module.description.replace('\n', " "), "dim");
-        about.set_hexpand(true);
-        row.append(&about);
-        let (count, share, view) = module_numbers(app, module, &tasks);
-        row.append(&count);
-        share.set_width_chars(5);
-        share.set_xalign(1.0);
-        row.append(&share);
-        row.append(&view);
-        row.append(&ui::menu_button(&ui::icon("dots"), "Module", module_items(app, s, module)));
-        rows.append(&row);
-    }
-    rows
-}
-
-fn modules(app: &A, s: &State) -> gtk::Widget {
-    let body = padded();
-    if s.modules.is_empty() {
-        body.append(&ui::lbl("A module groups work items into a larger piece of work.", "dim"));
-    } else if s.modules_list {
-        body.append(&module_list(app, s));
-    } else {
-        body.append(&module_cards(app, s));
-    }
-    scrolled(app, "modules", &body)
-}
-
 fn labels(app: &A, s: &State) -> gtk::Widget {
     let body = padded();
     if s.labels.is_empty() {

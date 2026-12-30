@@ -227,6 +227,18 @@ fn add(text: &str, name: &str, f: impl Fn() + 'static) -> gtk::Button {
     button
 }
 
+/// The colour of a lane's part in a line or a chart.
+pub fn ink(lanes: &[Lane], lane: &Lane) -> ui::Rgb {
+    let doing = lanes.iter().filter(|lane| lane.status == TaskStatus::Doing).min_by_key(|lane| lane.sort_order);
+    match lane.status {
+        TaskStatus::Done => ui::color("done"),
+        TaskStatus::Doing if doing.is_some_and(|first| first.id == lane.id) => ui::color("doing"),
+        TaskStatus::Doing => ui::color("review"),
+        TaskStatus::Todo => ui::color("text3"),
+        _ => ui::color("strong"),
+    }
+}
+
 /// A row of the side column.
 fn side_row(tall: i32, name: &str, says: &str, open: impl Fn() + 'static) -> gtk::Box {
     let row = ui::tab_stop(gtk::Orientation::Horizontal, 9);
@@ -683,14 +695,7 @@ impl Overview {
         head.append(&ui::lbl(&says, "dim"));
         self.progress.append(&head);
 
-        let working = s.lanes.iter().filter(|lane| lane.status == TaskStatus::Doing).min_by_key(|lane| lane.sort_order);
-        let ink = |lane: &Lane| match lane.status {
-            TaskStatus::Done => ui::color("done"),
-            TaskStatus::Doing if working.is_some_and(|first| first.id == lane.id) => ui::color("doing"),
-            TaskStatus::Doing => ui::color("review"),
-            TaskStatus::Todo => ui::color("text3"),
-            _ => ui::color("strong"),
-        };
+        let ink = |lane: &Lane| ink(&s.lanes, lane);
         let line = gtk::DrawingArea::builder().content_height(8).build();
         let shares: Vec<(ui::Rgb, f64, String)> =
             parts.iter().map(|(lane, count)| (ink(lane), *count as f64, lane.id.clone())).collect();
@@ -794,8 +799,7 @@ impl Overview {
         if rows.is_empty() {
             let a = app.clone();
             self.modules.append(&add("New module", "overview-new-module", move || {
-                a.go(View::Modules);
-                dialogs::new_module(&a);
+                crate::modules::new(&a);
             }));
         }
         ui::focus_named(self.modules.upcast_ref(), &had);

@@ -82,6 +82,7 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::Go, "tab-overview", "Overview", &["<Ctrl>1"], project, |a| a.go(View::Overview)),
     command(Menu::Go, "tab-tasks", "Tasks", &["<Ctrl>2"], project, |a| a.go(View::Items)),
     command(Menu::Go, "tab-modules", "Modules", &["<Ctrl>3"], project, |a| a.go(View::Modules)),
+    command(Menu::View, "insights", "Insights", &[], project, crate::insights::open),
     command(Menu::Go, "tab-labels", "Labels", &["<Ctrl>4"], project, |a| a.go(View::Labels)),
     command(Menu::Go, "tab-design", "Design", &["<Ctrl>5"], project, |a| a.go(View::Design)),
     command(Menu::Go, "previous-page", "Previous page", &["<Ctrl>Page_Up"], design, |a| {
@@ -120,7 +121,7 @@ pub const COMMANDS: &[Command] = &[
         prototype,
         crate::prototype::toggle_side,
     ),
-    command(Menu::Project, "new-module", "New module", &["<Ctrl><Alt>m"], project, dialogs::new_module),
+    command(Menu::Project, "new-module", "New module", &["<Ctrl><Alt>m"], project, crate::modules::new),
     command(Menu::Project, "export-project", "Export project", &["<Ctrl><Alt>e"], project, |a| {
         with_project(a, |a, p| dialogs::export(a, Some(p)))
     }),
@@ -157,7 +158,16 @@ pub const COMMANDS: &[Command] = &[
         let id = crate::handoff::selection(a);
         id.inspect(|id| crate::handoff::show_for(a, id, None, None));
     }),
-    command(Menu::Task, "back", "Go back", &["<Alt>Left"], |s| s.full, |a| a.close_page()),
+    command(
+        Menu::Task,
+        "back",
+        "Go back",
+        &["<Alt>Left"],
+        |s| s.full || s.view == View::Insights,
+        |a| {
+            if a.st.borrow().full { a.close_page() } else { crate::insights::close(a) }
+        },
+    ),
     command(Menu::Task, "close-task", "Close the task", &[], |s| s.selected.is_some(), |a| a.select(None)),
     command(Menu::App, "search", "Search and commands", &["<Ctrl>k"], always, dialogs::palette),
     command(Menu::App, "settings", "Settings", &["<Ctrl>comma"], always, dialogs::settings),

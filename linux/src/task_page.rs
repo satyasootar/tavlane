@@ -30,6 +30,7 @@ pub fn page_name(s: &State) -> &'static str {
         View::Modules => "Modules",
         View::Labels => "Labels",
         View::Archived => "Archive",
+        View::Insights => "Insights",
     }
 }
 

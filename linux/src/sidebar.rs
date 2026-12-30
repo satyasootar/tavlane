@@ -114,7 +114,7 @@ fn left_controls() -> gtk::WindowControls {
 
 /// Selected only when no module or label narrows the page: then that row is the selected one.
 fn here(s: &State, view: View) -> bool {
-    s.view == view && (view != View::Items || !s.filter.active())
+    (s.view == view || (s.view, view) == (View::Insights, View::Items)) && (view != View::Items || !s.filter.active())
 }
 
 fn whole(app: &A) {
@@ -353,13 +353,7 @@ fn planning(app: &A, s: &State, list: &gtk::Box) {
         let module_row = module_row(app, s, &module.id, &module.name);
         module_row.set_widget_name(&format!("sidebar-module-{}", module.id));
         let (a, id, target) = (app.clone(), module.id.clone(), module_row.clone());
-        let pinned = s.pins.iter().any(|p| p.kind == PinKind::Module && p.item_id == module.id);
-        ui::on_right_click(&module_row, move |x, y| {
-            let (a, id) = (a.clone(), id.clone());
-            let pin =
-                ui::item(if pinned { "Unpin" } else { "Pin" }, move || a.toggle_pin(PinKind::Module, &id, pinned));
-            ui::context_menu(&target, x, y, vec![pin]);
-        });
+        ui::on_right_click(&module_row, move |x, y| ui::context_menu(&target, x, y, crate::modules::items(&a, &id)));
         list.append(&module_row);
     }
     if !s.labels.is_empty() {

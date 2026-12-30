@@ -357,3 +357,24 @@ progressbar.ob-quiet > trough > progress { background: @text2; }
 /* The frame of the brief while it is written lies outside the text, which doesn't move. */
 .ob-editing > textview.ob-notes.ob-plain { background: @raised; border-radius: 1px; box-shadow: 0 0 0 9px @raised; outline: 1px solid @strong; outline-offset: 9px; min-height: 120px; }
 .ob-fade-out { min-height: 64px; background: linear-gradient(to bottom, alpha(@page, 0), @page); }
+
+/* Modules (modules.rs). */
+.ob-modules { padding: 24px; }
+.ob-block.ob-module { padding: 14px 20px 12px 20px; }
+.ob-module-name { font-weight: 600; font-size: 15px; color: @text; }
+.ob-module-line .ob-module-name { font-size: 13px; }
+.ob-task-row.ob-low { min-height: 32px; }
+.ob-task-row.ob-module-line { min-height: 44px; padding: 0 6px 0 12px; }
+.ob-module.ob-writing { border-color: @strong; }
+.ob-module.ob-taking, .ob-module-line.ob-taking { background: @selected; }
+button.ob-bare.ob-quiet-row { min-height: 30px; color: @text3; }
+button.ob-bare.ob-quiet-row:hover { color: @text; }
+
+/* Insights (insights.rs). */
+.ob-numbers { margin: -8px -12px; }
+.ob-numbers > button.ob-bare { padding: 8px 12px; }
+.ob-numbers .ob-h1:not(.ob-late) { color: @text; }
+.ob-chart { border-bottom: 1px solid @strong; }
+.ob-bar { color: @text2; }
+.ob-bar:hover, .ob-bar:focus { color: @accent; }
+.ob-bar:focus-visible { outline: 2px solid @accent; outline-offset: -2px; border-radius: 6px; }

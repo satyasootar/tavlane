@@ -114,14 +114,6 @@ pub fn prompt(app: &A, title: &str, initial: &str, f: impl Fn(String) + 'static)
     window.present();
 }
 
-pub fn new_module(app: &A) {
-    let b = app.clone();
-    prompt(app, "New module", "", move |name| {
-        let pid = b.st.borrow().pid.clone();
-        b.act(b.store.create_module(pid, name, String::new()));
-    });
-}
-
 /// The icon picker for a stored project: every pick saves at once.
 pub fn change_icon(app: &A, anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, project: &Project) {
     let (a, pid) = (app.clone(), project.id.clone());
