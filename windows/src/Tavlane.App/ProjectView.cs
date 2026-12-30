@@ -551,8 +551,7 @@ public sealed partial class ProjectView
     /// `+` on a band and New work item under a group: the quick-add field in that lane, or the full form with Shift held.
     private void StartListAdd(Lane lane)
     {
-        if (lane.Status != TaskStatus.Done) Model.SetLaneFolded(lane, false);
-        else if (Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Collapsed) != DoneDisplay.Expanded) Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Expanded);
+        Model.SetLaneFolded(lane, false);
         Model.BeginTaskFromLane(lane, MainWindow.ShiftIsDown());
     }
 

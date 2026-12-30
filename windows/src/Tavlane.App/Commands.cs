@@ -172,9 +172,9 @@ public static class Commands
         view.AddRange(new[]
         {
             null,
-            C("toggle-done", doneDisplay == DoneDisplay.Expanded ? "Fold the Done column" : "Open the Done column",
-                doneDisplay == DoneDisplay.Expanded ? LineIcon.Collapse : LineIcon.Expand, VirtualKey.D, CtrlShift, HasProject,
-                () => shell.Settings.Set(SettingKey.DoneDisplay, doneDisplay == DoneDisplay.Expanded ? DoneDisplay.Collapsed : DoneDisplay.Expanded)),
+            C("toggle-done", model.IsDoneOpen ? "Fold the Done column" : "Open the Done column",
+                model.IsDoneOpen ? LineIcon.Collapse : LineIcon.Expand, VirtualKey.D, CtrlShift, HasProject,
+                () => model.SetDoneFolded(model.IsDoneOpen)),
             C("hide-done", doneDisplay == DoneDisplay.Hidden ? "Show the Done column" : "Hide the Done column",
                 LineIcon.Columns, VirtualKey.None, None, HasProject,
                 () => shell.Settings.Set(SettingKey.DoneDisplay, doneDisplay == DoneDisplay.Hidden ? DoneDisplay.Expanded : DoneDisplay.Hidden)),

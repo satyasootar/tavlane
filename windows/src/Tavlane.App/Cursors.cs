@@ -28,6 +28,15 @@ internal static class Cursors
         return element;
     }
 
+    /// The open hand on what can be dragged, the closed one on what holds it, and nothing of its own again.
+    public static void Grab(this UIElement element, bool closed = false)
+    {
+        if (HandCursors.Get(closed, element.XamlRoot?.RasterizationScale ?? 1) is { } cursor) Property?.SetValue(element, cursor);
+        else element.Hand();
+    }
+
+    public static void Clear(this UIElement element) => Property?.SetValue(element, null);
+
     /// <summary>
     /// Gives the hand to each button, menu button, checkbox, switch, and picker under `root` as the
     /// pointer first moves onto it. A flyout or dialog is its own root: its content isn't under the window's.

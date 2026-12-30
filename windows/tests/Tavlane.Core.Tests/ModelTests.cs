@@ -333,12 +333,52 @@ public class ModelTests
         Assert.False(model.IsLaneFolded(doing));
 
         model.Destination = Destination.Project(second.Id);
-        Assert.All(model.Lanes, lane => Assert.False(model.IsLaneFolded(lane)));
+        // Only the Done lane, which the Done lanes setting folds.
+        Assert.All(model.Lanes, lane => Assert.Equal(lane.Status == TaskStatus.Done, model.IsLaneFolded(lane)));
 
         // Still folded after a restart, and only in its own project.
         var again = temp.Model(AppSettings.Load(settingsPath));
         again.Destination = Destination.Project(first.Id);
-        Assert.Equal(new[] { todo.Id }, again.Lanes.Where(again.IsLaneFolded).Select(lane => lane.Id));
+        Assert.Equal(new[] { todo.Id }, again.Lanes.Where(lane => lane.Status != TaskStatus.Done && again.IsLaneFolded(lane)).Select(lane => lane.Id));
+    }
+
+    [Fact]
+    public void EachDoneLaneFoldsOnItsOwn()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model(AppSettings.InMemory());
+        model.Destination = Destination.Project(model.Projects[0].Id);
+        model.CreateLane("Cancelled", TaskStatus.Done);
+        var done = model.BoardLanes.Where(lane => lane.Status == TaskStatus.Done).ToList();
+        Assert.Equal(2, done.Count);
+        bool[] Folded() => done.Select(model.IsLaneFolded).ToArray();
+        Assert.Equal(new[] { true, true }, Folded());
+
+        model.SetLaneFolded(done[0], false);
+        Assert.Equal(new[] { false, true }, Folded());
+        model.SetLaneFolded(done[1], false);
+        model.SetLaneFolded(done[0], true);
+        Assert.Equal(new[] { true, false }, Folded());
+
+        // The command folds both while one is open, then opens both.
+        Assert.True(model.IsDoneOpen);
+        model.SetDoneFolded(true);
+        Assert.Equal(new[] { true, true }, Folded());
+        Assert.False(model.IsDoneOpen);
+        model.SetDoneFolded(false);
+        Assert.Equal(new[] { false, false }, Folded());
+
+        // Choosing the setting again counts for both.
+        model.SetLaneFolded(done[0], true);
+        model.Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Collapsed);
+        Assert.Equal(new[] { true, true }, Folded());
+
+        // Opened while hidden: they show again, open.
+        model.Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Hidden);
+        Assert.False(model.IsDoneOpen);
+        model.SetLaneFolded(done[0], false);
+        Assert.Equal(DoneDisplay.Expanded, model.Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Collapsed));
+        Assert.Equal(new[] { false, false }, Folded());
     }
 
     [Fact]

@@ -112,9 +112,7 @@ public sealed partial class ProjectView
         _ => 3,
     };
 
-    private bool ListFolded(Lane lane) => lane.Status == TaskStatus.Done
-        ? Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Collapsed) == DoneDisplay.Collapsed
-        : Model.IsLaneFolded(lane);
+    private bool ListFolded(Lane lane) => Model.IsLaneFolded(lane);
 
     // ── The page ────────────────────────────────────────────────────────────────────────────────
 
@@ -439,8 +437,7 @@ public sealed partial class ProjectView
         if (folded && band >= 0 && listStack.Top(band) + ListTop < listScroll.VerticalOffset)
             listScroll.ChangeView(null, Math.Max(0, listStack.Top(band)), null, true);
         listGlideLaneId = lane.Id;
-        if (lane.Status == TaskStatus.Done) Settings.Set(SettingKey.DoneDisplay, folded ? DoneDisplay.Collapsed : DoneDisplay.Expanded);
-        else Model.SetLaneFolded(lane, folded);
+        Model.SetLaneFolded(lane, folded);
     }
 
     // ── Selecting several, and the bar ──────────────────────────────────────────────────────────

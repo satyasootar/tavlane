@@ -88,6 +88,8 @@ public sealed class BoardView
     private bool addingLane;
     /// The plus of each lane by its id: the keyboard goes there as the lane's New task field closes.
     private readonly Dictionary<string, Button> laneAdds = new();
+    /// Each lane's number on screen, and how many cards it says: while a card is in the air it counts where it would land.
+    private readonly Dictionary<string, (TextBlock Text, int Count)> laneCounts = new(StringComparer.Ordinal);
     private (Lane Lane, TextBox Box)? inlineDraft;
     private Drag? drag;
     private bool rendering;
@@ -142,17 +144,14 @@ public sealed class BoardView
 
     private DoneDisplay DoneMode => Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Collapsed);
 
-    /// A folded lane is a narrow strip. A Done lane folds by the Done lanes setting (View, Ctrl+Shift+D);
-    /// every other lane by the project's folded lanes, which the List view shares.
-    private bool IsLaneCollapsed(Lane lane) =>
-        lane.Status == TaskStatus.Done ? DoneMode == DoneDisplay.Collapsed : Model.IsLaneFolded(lane);
+    /// A folded lane is a narrow strip. The List view shares which lanes are folded.
+    private bool IsLaneCollapsed(Lane lane) => Model.IsLaneFolded(lane);
 
     private void SetLaneCollapsed(Lane lane, bool collapsed)
     {
         // The keyboard goes with it: from the Collapse button to the strip, and back.
         if (root.XamlRoot is { } xaml && FocusManager.GetFocusedElement(xaml) is Control { FocusState: FocusState.Keyboard }) focusLaneId = lane.Id;
-        if (lane.Status == TaskStatus.Done) Settings.Set(SettingKey.DoneDisplay, collapsed ? DoneDisplay.Collapsed : DoneDisplay.Expanded);
-        else Model.SetLaneFolded(lane, collapsed);
+        Model.SetLaneFolded(lane, collapsed);
     }
 
     private List<Lane> Columns
@@ -207,6 +206,7 @@ public sealed class BoardView
             laneViews.Clear();
             cardViews.Clear();
             laneRings.Clear();
+            laneCounts.Clear();
             swimlaneCells.Clear();
             swimlaneHeaderColumns.Clear();
             swimlaneVerticalScroll = null;
@@ -416,7 +416,8 @@ public sealed class BoardView
         laneRealizedCounts[lane.Id] = shown;
         view.Shown = shown;
         view.Total = tasks.Count;
-        view.Count.Text = tasks.Count.ToString(CultureInfo.InvariantCulture);
+        laneCounts[lane.Id] = (view.Count, tasks.Count);
+        ShowCount(lane.Id);
         if (view.Column.Child is Grid { Children.Count: > 0 } layout && layout.Children[0] is Grid header && header.Tag is FrameworkElement ring) laneRings[lane.Id] = ring;
 
         var wanted = new List<UIElement>(shown + 3);
@@ -498,7 +499,10 @@ public sealed class BoardView
         labelHost.Children.Add(label);
         var body = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
         body.Children.Add(ring.Center());
-        body.Children.Add(Ui.Small(count.ToString(CultureInfo.InvariantCulture)).Center());
+        var number = Ui.Small("").Center();
+        laneCounts[lane.Id] = (number, count);
+        ShowCount(lane.Id);
+        body.Children.Add(number);
         body.Children.Add(labelHost);
 
         // A button: a click anywhere on it, Enter, or Space opens the lane again.
@@ -630,6 +634,7 @@ public sealed class BoardView
                             Width = width,
                             MinHeight = 44,
                             CornerRadius = new CornerRadius(8),
+                            Background = Ui.Transparent,
                             Child = items,
                         };
                     }
@@ -726,10 +731,12 @@ public sealed class BoardView
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         name.IsDoubleTapEnabled = true;
         name.DoubleTapped += (_, _) => Model.LaneBeingRenamed = lane;
-        countText = Ui.Small(count.ToString(CultureInfo.InvariantCulture));
+        countText = Ui.Small("");
+        laneCounts[lane.Id] = (countText, count);
+        ShowCount(lane.Id);
         var more = Ui.IconButton(LineIcon.More, "Lane options", () => { }).Id($"lane-menu-{lane.Name}", $"{lane.Name} options");
         more.Flyout = LaneMenu(lane);
-        collapse = Ui.IconButton(LineIcon.Collapse, $"Collapse {lane.Name}", () => SetLaneCollapsed(lane, true), lane.Status == TaskStatus.Done ? "Ctrl Shift D" : null)
+        collapse = Ui.IconButton(LineIcon.Collapse, $"Collapse {lane.Name}", () => SetLaneCollapsed(lane, true), lane.Status == TaskStatus.Done && Model.Lanes.Count(item => item.Status == TaskStatus.Done) == 1 ? "Ctrl Shift D" : null)
             .Id($"lane-collapse-{lane.Name}", $"Collapse {lane.Name}");
         var add = Ui.IconButton(LineIcon.Plus, "New task", () => ActivateLaneAdd(lane)).Id($"lane-add-{lane.Name}", $"New task in {lane.Name}").Tip(NewTaskTooltip);
         add.AllowFocusOnInteraction = false;
@@ -741,6 +748,21 @@ public sealed class BoardView
         header.Tag = ring;
         header.ContextFlyout = LaneMenu(lane);
         return header;
+    }
+
+    private void ShowCount(string laneId)
+    {
+        if (!laneCounts.TryGetValue(laneId, out var shown)) return;
+        var count = shown.Count;
+        // Once it is let go the task is saved, and a lane that is drawn again counts it itself.
+        if (drag is { Lifted: true, Landing: false, TargetLane: { } to } current && to != current.Task.LaneId)
+            count += laneId == to ? 1 : laneId == current.Task.LaneId ? -1 : 0;
+        shown.Text.Text = Math.Max(0, count).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void ShowCounts()
+    {
+        foreach (var laneId in laneCounts.Keys) ShowCount(laneId);
     }
 
     public void UpdateSelection(string? taskId)
@@ -1036,10 +1058,11 @@ public sealed class BoardView
         };
         card.PointerEntered += (_, _) =>
         {
-            if (drag is null) face.BorderBrush = Ui.StrongLine;
+            if (drag is not null) return;
+            face.BorderBrush = Ui.StrongLine;
+            card.Grab();
         };
         card.PointerExited += (_, _) => face.BorderBrush = Ui.Line;
-        card.Hand();
         card.Tapped += (_, _) => card.Activate?.Invoke();
         card.DoubleTapped += (_, _) => Model.OpenTaskPage(Now());
         card.ContextFlyout = Parts.TaskMenu(shell, Now);
@@ -1230,7 +1253,14 @@ public sealed class BoardView
         public required Pointer Pointer;
         public required UIElement CaptureOwner;
         public FrameworkElement? Ghost;
+        /// The room in a lane for the card; what is seen of it is `Slot`, over the board, which glides.
         public Border? Placeholder;
+        public required Border Outline;
+        public Point? OutlineAt;
+        public Point Last;
+        public long LastAt;
+        public double Speed;
+        public DispatcherTimer? Level;
         public Border? HighlightedTarget;
         public Brush? HighlightRest;
         public string? TargetLane;
@@ -1254,6 +1284,9 @@ public sealed class BoardView
             Pointer = e.Pointer,
             CaptureOwner = card,
             SourceSwimlane = swimlane,
+            Outline = new Border { IsHitTestVisible = false, CornerRadius = new CornerRadius(8), BorderBrush = Ui.StrongLine, BorderThickness = new Thickness(1) },
+            Last = e.GetCurrentPoint(shell.Overlay).Position,
+            LastAt = Environment.TickCount64,
         };
         if (!card.CapturePointer(e.Pointer)) drag = null;
     }
@@ -1278,8 +1311,66 @@ public sealed class BoardView
         // The lifted card follows the pointer on the compositor: one Translation a pointer event, no layout.
         if (current.Ghost is { } ghost)
             ghost.Translation = new System.Numerics.Vector3((float)(position.X - current.Grab.X), (float)(position.Y - current.Grab.Y), 24);
+        Swing(current, position);
         AutoScroll(position);
         UpdateTarget(position);
+        PlaceOutline(current);
+    }
+
+    /// The card hangs from the pointer: it leans by how fast it is moved sideways, 5 degrees at most,
+    /// and comes back to level once it is held still.
+    private static void Swing(Drag current, Point position)
+    {
+        if (current.Ghost is not { } ghost || !Motion.Moves) return;
+        var now = Environment.TickCount64;
+        if (now - current.LastAt < 12) return;
+        // Pixels a millisecond, smoothed: one uneven step of the mouse doesn't shake the card.
+        var speed = (position.X - current.Last.X) / (now - current.LastAt);
+        current.Speed = current.Speed * 0.6 + speed * 0.4;
+        (current.Last, current.LastAt) = (position, now);
+        Motion.Tilt(ghost, (float)Math.Clamp(current.Speed * 4, -5, 5), 120);
+        if (current.Level is null)
+        {
+            current.Level = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+            current.Level.Tick += (_, _) =>
+            {
+                current.Level.Stop();
+                current.Speed = 0;
+                if (!current.Landing) Motion.Tilt(ghost, 0, 200);
+            };
+        }
+        current.Level.Stop();
+        current.Level.Start();
+    }
+
+    /// The outline goes to where the gap is now: it glides to another place, and follows a scroll at once.
+    private void PlaceOutline(Drag current)
+    {
+        if (current.Placeholder is not { Parent: not null } gap)
+        {
+            if (current.OutlineAt is not null) Motion.FadeTo(current.Outline, 0, 100);
+            current.OutlineAt = null;
+            return;
+        }
+        root.UpdateLayout();
+        var at = gap.TransformToVisual(shell.Overlay).TransformPoint(new Point(0, 0));
+        if (current.OutlineAt is { } was && Math.Abs(was.X - at.X) < 0.5 && Math.Abs(was.Y - at.Y) < 0.5) return;
+        if (current.OutlineAt is null)
+        {
+            Motion.Slide(current.Outline, (float)at.X, 1, y: (float)at.Y);
+            Motion.FadeTo(current.Outline, 1, 100);
+        }
+        else Motion.Slide(current.Outline, (float)at.X, 180, y: (float)at.Y);
+        current.OutlineAt = at;
+    }
+
+    /// A faint hatch: lines at 45 degrees, 7 px apart, cut to the card's size.
+    private static Microsoft.UI.Xaml.Shapes.Path Hatch(double width, double height)
+    {
+        var lines = new GeometryGroup();
+        for (var x = -height; x < width; x += 7)
+            lines.Children.Add(new LineGeometry { StartPoint = new Point(x, height), EndPoint = new Point(x + height, 0) });
+        return new Microsoft.UI.Xaml.Shapes.Path { Data = lines, Stroke = Ui.Line, StrokeThickness = 1, Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) } };
     }
 
     private IEnumerable<WorkItemCard> AllCards => cardViews.Values.SelectMany(cards => cards);
@@ -1327,17 +1418,21 @@ public sealed class BoardView
         ghost.Id("drag-ghost");
         ghost.CenterPoint = new System.Numerics.Vector3((float)(drag.Card.ActualWidth / 2), (float)(drag.Card.ActualHeight / 2), 0);
         var from = drag.Card.TransformToVisual(shell.Overlay).TransformPoint(new Point(0, 0));
+        drag.Outline.Width = drag.Card.ActualWidth;
+        drag.Outline.Height = Math.Max(drag.Card.ActualHeight, 44);
+        drag.Outline.Child = Hatch(drag.Outline.Width, drag.Outline.Height);
+        drag.Outline.Opacity = 0;
+        shell.Overlay.Children.Add(drag.Outline);
+        root.Grab(closed: true);
         ghost.Translation = new System.Numerics.Vector3((float)from.X, (float)from.Y, 24);
         shell.Overlay.Children.Add(ghost);
         Motion.Lift(ghost, true);
         drag.Ghost = ghost;
         drag.Card.Opacity = 0;
-        // The gap: as high as the card, in the Selected color.
+        // The gap: as high as the card. The outline lies over it.
         drag.Placeholder = new Border
         {
             Height = Math.Max(drag.Card.ActualHeight, 44),
-            CornerRadius = new CornerRadius(8),
-            Background = Ui.Selected,
             Tag = "placeholder",
         }.Id("drop-placeholder");
     }
@@ -1345,6 +1440,14 @@ public sealed class BoardView
     private void UpdateTarget(Point position)
     {
         if (drag?.Placeholder is not { } placeholder) return;
+        var before = drag.TargetLane;
+        FindTarget(position, placeholder);
+        if (drag.TargetLane != before) ShowCounts();
+    }
+
+    private void FindTarget(Point position, Border placeholder)
+    {
+        if (drag is null) return;
         var viewport = scroll.TransformToVisual(shell.Overlay).TransformBounds(new Rect(0, 0, scroll.ActualWidth, scroll.ActualHeight));
         if (!viewport.Contains(position))
         {
@@ -1507,6 +1610,8 @@ public sealed class BoardView
     private static void HighlightDropTarget(Drag current, Border? target, Brush? fill = null)
     {
         if (ReferenceEquals(current.HighlightedTarget, target)) return;
+        // The ground fades in and out as the card goes from lane to lane.
+        if (target is not null) target.BackgroundTransition = Motion.Enabled ? new BrushTransition { Duration = TimeSpan.FromMilliseconds(150) } : null;
         if (current.HighlightedTarget is { } previous) previous.Background = current.HighlightRest;
         current.HighlightedTarget = target;
         if (target is null) return;
@@ -1523,7 +1628,7 @@ public sealed class BoardView
         current.Card.Visibility = Visibility.Visible;
     }
 
-    private void EndDrag(Drag ended)
+    private void EndDrag(Drag ended, bool changed = false)
     {
         Model.IsDragging = false;
         HighlightDropTarget(ended, null);
@@ -1532,7 +1637,23 @@ public sealed class BoardView
         Motion.HoldRoom(ended.Card);
         ended.Card.Opacity = 1;
         ended.Card.Visibility = Visibility.Visible;
-        if (ended.Ghost is { } ghost) shell.Overlay.Children.Remove(ghost);
+        ended.Level?.Stop();
+        root.Clear();
+        ShowCounts();
+        shell.Overlay.Children.Remove(ended.Outline);
+        if (ended.Ghost is not { } ghost) return;
+        if (!changed || !Motion.Moves)
+        {
+            shell.Overlay.Children.Remove(ghost);
+            return;
+        }
+        // The card looks another way in its new lane (its ink, its tick): the old look fades from over it.
+        Motion.FadeOut(ghost);
+        root.DispatcherQueue.TryEnqueue(async () =>
+        {
+            await Task.Delay(130);
+            shell.Overlay.Children.Remove(ghost);
+        });
     }
 
     private void CancelDrag()
@@ -1577,6 +1698,7 @@ public sealed class BoardView
         if (current.Lifted)
         {
             UpdateTarget(e.GetCurrentPoint(shell.Overlay).Position);
+            PlaceOutline(current);
             Land();
         }
         else drag = null;
@@ -1594,6 +1716,8 @@ public sealed class BoardView
         }
         // The card goes back to where it was.
         ResetDropSlot(current);
+        PlaceOutline(current);
+        ShowCounts();
         Land();
     }
 
@@ -1617,7 +1741,7 @@ public sealed class BoardView
         Motion.HoldRoom(current.Card);
         Save(current);
         Motion.Lift(ghost, false);
-        Motion.Slide(ghost, (float)target.X, 170, () => Finish(current), (float)target.Y);
+        Motion.Slide(ghost, (float)target.X, 170, () => Finish(current), (float)target.Y, z: 0);
     }
 
     /// Writes what the drop means: the lane and place, and with swimlanes the row's value.
@@ -1666,7 +1790,7 @@ public sealed class BoardView
                 card.Visibility = Visibility.Visible;
             }
         }
-        EndDrag(finished);
+        EndDrag(finished, changed: Model.Tasks.FirstOrDefault(task => task.Id == finished.Task.Id) is { } now && now.Status != finished.Task.Status);
     }
 }
 

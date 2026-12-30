@@ -188,7 +188,7 @@ internal static class Motion
         Fade(element, 1, 140, 0);
     }
 
-    /// Lift: a card that is picked up grows to 1.02 and tilts 1.2 degrees, 140 ms; `up` false sets it down.
+    /// Lift: a card that is picked up grows to 1.02, 140 ms; `up` false sets it down, level (`Tilt`).
     public static void Lift(FrameworkElement element, bool up)
     {
         if (!Enabled)
@@ -198,11 +198,17 @@ internal static class Motion
             return;
         }
         Size(element, up ? 1.02f : 1, 140);
-        var compositor = Compositor;
-        var tilt = compositor.CreateScalarKeyFrameAnimation();
+        if (!up) Tilt(element, 0, 140);
+    }
+
+    /// Tilt: a card in the air leans to `degrees` from how it leans now.
+    public static void Tilt(UIElement element, float degrees, int milliseconds)
+    {
+        if (!Enabled) return;
+        var tilt = Compositor.CreateScalarKeyFrameAnimation();
         tilt.Target = "Rotation";
-        tilt.InsertKeyFrame(1, up ? 1.2f : 0, Ease(compositor));
-        tilt.Duration = Time(140);
+        tilt.InsertKeyFrame(1, degrees, Ease(Compositor));
+        tilt.Duration = Time(milliseconds);
         element.StartAnimation(tilt);
     }
 
@@ -268,9 +274,9 @@ internal static class Motion
     /// Slide: an element that is its own layer (the selected pill of a tab row, the sidebar) goes
     /// to `x` from where it is; its width is set at once by the caller, never animated.
     /// </summary>
-    public static void Slide(UIElement element, float x, int milliseconds = 180, Action? completed = null, float y = 0)
+    public static void Slide(UIElement element, float x, int milliseconds = 180, Action? completed = null, float y = 0, float? z = null)
     {
-        var to = new Vector3(x, y, element.Translation.Z);
+        var to = new Vector3(x, y, z ?? element.Translation.Z);
         if (!Enabled)
         {
             element.Translation = to;
@@ -523,6 +529,27 @@ internal static class Motion
     public static void FadeOut(UIElement element)
     {
         if (Enabled) Fade(element, 0, 120);
+    }
+
+    /// The element fades to `opacity` from what it has now, or from `from`, which it keeps through a `delay`.
+    public static void FadeTo(UIElement element, float opacity, int milliseconds, float? from = null, int delay = 0)
+    {
+        if (!Enabled)
+        {
+            element.Opacity = opacity;
+            return;
+        }
+        var fade = Compositor.CreateScalarKeyFrameAnimation();
+        fade.Target = "Opacity";
+        if (from is { } start && !ByKeys) fade.InsertKeyFrame(0, start);
+        fade.InsertKeyFrame(1, opacity, Ease(Compositor));
+        fade.Duration = Time(milliseconds);
+        if (delay > 0 && !ByKeys)
+        {
+            fade.DelayTime = TimeSpan.FromMilliseconds(delay);
+            fade.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        }
+        element.StartAnimation(fade);
     }
 
     /// The element grows or shrinks to `size` from the size it has now, 140 ms.

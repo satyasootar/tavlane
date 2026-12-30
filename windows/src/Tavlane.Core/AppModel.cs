@@ -143,6 +143,7 @@ public sealed partial class AppModel : INotifyPropertyChanged
         Store = store;
         StorePath = storePath;
         Settings = settings;
+        settings.Changed += key => { if (key == SettingKey.DoneDisplay) ForgetDoneFolds(); };
         Reloaded += () => (home, repository) = (null, null);
         Canvases = new CanvasModel(this);
         Projects = Attempt(() => store.Projects(false)) ?? new List<Project>();
@@ -893,17 +894,50 @@ public sealed partial class AppModel : INotifyPropertyChanged
         PriorityFilter.Count > 0 || LabelFilter.Count > 0 || KindFilter.Count > 0 || ModuleFilter is not null || StatusFilter.Count > 0 || OverdueFilter || LaneFilter.Count > 0 || TextFilter.Length > 0;
 
     /// The lanes folded in the List and Kanban views, kept per project (`foldedLanes`, lane ids
-    /// with commas between). Done lanes fold by the Done lanes setting, not by this.
-    public bool IsLaneFolded(Lane lane) => FoldedLaneIds().Contains(lane.Id);
+    /// with commas between). A Done lane starts as the Done lanes setting says and then folds on
+    /// its own; one that was opened is kept as its id with a `-` in front.
+    public bool IsLaneFolded(Lane lane)
+    {
+        var ids = FoldedLaneIds();
+        return ids.Contains(lane.Id) || (lane.Status == TaskStatus.Done && !ids.Contains("-" + lane.Id) && DoneDisplayNow == DoneDisplay.Collapsed);
+    }
 
     public void SetLaneFolded(Lane lane, bool folded)
     {
+        // Hidden lanes come back open.
+        if (lane.Status == TaskStatus.Done && DoneDisplayNow == DoneDisplay.Hidden) Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Expanded);
+        if (IsLaneFolded(lane) == folded) return;
         var ids = FoldedLaneIds();
-        if (!(folded ? ids.Add(lane.Id) : ids.Remove(lane.Id))) return;
+        ids.Remove(lane.Id);
+        ids.Remove("-" + lane.Id);
+        if (folded) ids.Add(lane.Id);
+        else if (lane.Status == TaskStatus.Done) ids.Add("-" + lane.Id);
         // Lanes that were deleted drop out here, so the setting doesn't grow.
-        if (lane.ProjectId == SelectedProject?.Id) ids.IntersectWith(Lanes.Select(item => item.Id));
-        Settings.Set(SettingKey.FoldedLanes, string.Join(",", ids.Order(StringComparer.Ordinal)));
+        if (lane.ProjectId == SelectedProject?.Id) ids.IntersectWith(Lanes.SelectMany(item => new[] { item.Id, "-" + item.Id }));
+        SaveFoldedLanes(ids);
     }
+
+    /// Whether one of the project's Done lanes stands open.
+    public bool IsDoneOpen => DoneDisplayNow != DoneDisplay.Hidden && Lanes.Any(lane => lane.Status == TaskStatus.Done && !IsLaneFolded(lane));
+
+    /// Folds or opens every Done lane.
+    public void SetDoneFolded(bool folded)
+    {
+        ForgetDoneFolds();
+        Settings.Set(SettingKey.DoneDisplay, folded ? DoneDisplay.Collapsed : DoneDisplay.Expanded);
+    }
+
+    /// The Done lanes setting was chosen again, so it counts for every Done lane.
+    private void ForgetDoneFolds()
+    {
+        var ids = FoldedLaneIds();
+        if (ids.RemoveWhere(id => Lanes.Any(lane => lane.Status == TaskStatus.Done && lane.Id == id.TrimStart('-'))) > 0) SaveFoldedLanes(ids);
+    }
+
+    private DoneDisplay DoneDisplayNow => Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Collapsed);
+
+    private void SaveFoldedLanes(HashSet<string> ids) =>
+        Settings.Set(SettingKey.FoldedLanes, string.Join(",", ids.Order(StringComparer.Ordinal)));
 
     private HashSet<string> FoldedLaneIds() =>
         Settings.String(SettingKey.FoldedLanes).Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);

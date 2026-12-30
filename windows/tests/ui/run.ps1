@@ -796,6 +796,16 @@ foreach ($theme in $Themes) {
         Shot 'board-after-drag'
     }
 
+    Step 'a card dropped back in its own place shows again' {
+        # The first card of the lane, let go over the lane's header: its own place.
+        $first = @(Agent tasks WEB --status todo)[0].id
+        Ui drag "card-$first" 'lane-add-To Do' --dwell-ms 400 | Out-Null
+        Start-Sleep -Seconds 1
+        Wait "card-$first"
+        Gone 'drop-placeholder'
+        if (@(Agent tasks WEB --status todo)[0].id -ne $first) { throw "$first moved although it was dropped in its own place" }
+    }
+
     Step 'agent changes show in the app' {
         $added = Agent add WEB 'Added by an agent' --status todo --top
         Wait "card-$($added.id)" 5000
