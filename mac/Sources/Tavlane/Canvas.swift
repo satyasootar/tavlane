@@ -771,6 +771,7 @@ final class CanvasModel {
     @ObservationIgnored private(set) lazy var sheet = DesignSheet(model, self)
     /// The prototype that is open over its page (`WEB-P3`).
     var prototypeID: String?
+    @ObservationIgnored private(set) lazy var viewer = PrototypeViewer(model)
 
     init(_ model: AppModel) { self.model = model }
 

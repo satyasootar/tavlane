@@ -28,6 +28,8 @@ struct TaskDraft: Identifiable, Equatable {
     var moduleID: String?
     /// Pictures to add once it is made.
     var files: [URL] = []
+    /// The prototype it is written about, which becomes its own.
+    var prototypeID: String?
     var byHand: DraftFacts = []
     /// Keep as text: the title is the title, whatever words are in it.
     var keepsTitle = false
@@ -262,6 +264,7 @@ extension AppModel {
             attempt { try store.setTaskLabels(taskId: task.id, labelIds: Array(draft.labelIDs)) }
         }
         if !draft.files.isEmpty { addPictures(draft.files, to: task) }
+        if let id = draft.prototypeID { attempt { try store.run("set_prototype_task", ["id": id, "task_id": task.id]) } }
         return task
     }
 }

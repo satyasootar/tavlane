@@ -97,6 +97,8 @@ final class AppModel {
     }
     var projectTab: ProjectTab = .workItems {
         didSet {
+            // Design, chosen again, is its page and not the prototype over it.
+            canvases.prototypeID = nil
             guard projectTab != oldValue else { return }
             selectedTaskID = nil
             addingTaskInLaneID = nil
@@ -272,6 +274,7 @@ final class AppModel {
                 guard let self else { return }
                 // The theme panel saves as it closes.
                 if let id = self.themeEditorProjectID { self.saveTheme(of: id) }
+                self.canvases.viewer.saveTweaks()
             }
         }
         // `kill`, logout, or Ctrl-C end the app without that notice: stop them on those signals too.

@@ -54,8 +54,8 @@ extension AppModel {
 
     /// What ⇧⌘H hands off: the selected task, else what is open in Design, else the project.
     func beginHandOff() {
+        if let prototype = canvases.prototypeID { return handingOff = HandOffRequest(id: prototype) }
         if commandTask == nil, projectTab == .design, let page = canvases.openID {
-            if let prototype = canvases.prototypeID { return handingOff = HandOffRequest(id: prototype) }
             guard let frame = canvases.editor.only, frame.isFrame else { return handingOff = HandOffRequest(id: page) }
             return handingOff = frame.isDiagram ? HandOffRequest(id: page, group: frame.id) : HandOffRequest(id: frame.prototype)
         }

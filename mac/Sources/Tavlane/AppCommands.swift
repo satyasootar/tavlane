@@ -135,6 +135,15 @@ struct AppCommands: Commands {
                 Button("Previous Page") { withDesign { $0.canvases.step($1, by: -1) } }
                     .keyboardShortcut(.pageUp)
                 Button("Fit Page") { withDesign { model, _ in model.canvases.sheet.fit() } }
+                Divider()
+                Button("Reload Prototype") { model?.canvases.viewer.load() }
+                    .keyboardShortcut("r")
+                    .disabled(model?.canvases.prototypeID == nil)
+                Button("Comments and Adjust") { model?.canvases.viewer.toggleSide() }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .disabled(model?.canvases.prototypeID == nil)
+                Button("Back to the Page") { model?.canvases.viewer.close() }
+                    .disabled(model?.canvases.prototypeID == nil)
             }
             .disabled(!hasProject)
             Divider()

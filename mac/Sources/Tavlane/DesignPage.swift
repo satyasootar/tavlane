@@ -12,8 +12,12 @@ struct DesignPage: View {
     private var pages: CanvasModel { model.canvases }
 
     var body: some View {
+        if pages.prototypeID != nil { PrototypeView(model: model, viewer: pages.viewer) } else { page }
+    }
+
+    private var page: some View {
         let board = pages.open
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             bar(board)
             HStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
@@ -681,20 +685,12 @@ extension AppModel {
 
 // MARK: Add prototype
 
-/// A prototype as the store has it.
-nonisolated struct PrototypeInfo: Decodable, Identifiable {
-    let id: String
-    let number: Int
-    let name: String
-    let state: String
-}
-
 /// Add prototype (⌘6): choose one of the project's, the ones on no page first; copy a request for the AI that
 /// makes one; or take a folder or the HTML on the clipboard.
 struct AddPrototypeSheet: View {
     let model: AppModel
     let project: Project
-    @ViewState private var all: [PrototypeInfo] = []
+    @ViewState private var all: [Prototype] = []
     @ViewState private var placed: Set<String> = []
     @ViewState private var problem = ""
 
@@ -771,7 +767,7 @@ struct AddPrototypeSheet: View {
         .background(Tone.raised)
         .onAppear {
             placed = model.canvases.placed(project)
-            let found: [PrototypeInfo] = model.attempt { try model.store.call("prototypes", ["project_id": project.id, "archived": false]) } ?? []
+            let found: [Prototype] = model.attempt { try model.store.call("prototypes", ["project_id": project.id, "archived": false]) } ?? []
             all = found.filter { !placed.contains($0.id) } + found.filter { placed.contains($0.id) }
         }
     }
