@@ -801,6 +801,9 @@ fn control(app: &A, entry: &Entry) -> gtk::Box {
         Is::Launch => {
             own(segments(app, &["Last project", "Home"], usize::from(s.launch_home), |s, at| s.launch_home = at == 1))
         }
+        Is::Updates if update::packaged() => {
+            row(entry.title, &help("New versions come with your system's updates."), None)
+        }
         Is::Updates => {
             let both = ui::hbox(12);
             both.append(&press("Check now", "check-updates-now", move || update::check(&a, false)));

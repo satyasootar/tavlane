@@ -19,6 +19,8 @@
 # site's download links point at through releases/latest, so they never change.
 # The Linux app goes beside it the same way: Tavlane-0.2.0-linux-x86_64.tar.gz and
 # Tavlane-linux-x86_64.tar.gz. Unpack it and run ./install.sh; the font and icons are inside.
+# For Ubuntu and Debian there is a package beside it, tavlane_0.2.0_amd64.deb and tavlane.deb; the apt
+# repository is made from the first one afterwards (apt.yml).
 # The Windows zips (x64 and arm64) attach the same way.
 #
 # The Mac app is signed with the project's own certificate ("Tavlane Release Signing", self-signed,
@@ -130,7 +132,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: GTK 4
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev dpkg-dev
       # The version goes into the binary, so it can tell a newer release from its own.
       - name: Test and build
         working-directory: linux
@@ -144,10 +146,12 @@ jobs:
           cp assets/icons/tavlane-dark.png dist/Tavlane/tavlane.png
           tar -C dist -czf "dist/Tavlane-$version-linux-x86_64.tar.gz" Tavlane
           cp "dist/Tavlane-$version-linux-x86_64.tar.gz" dist/Tavlane-linux-x86_64.tar.gz
+          linux/deb.sh "$version" "dist/tavlane_${version}_amd64.deb"
+          cp "dist/tavlane_${version}_amd64.deb" dist/tavlane.deb
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.deb --clobber
 
   windows:
     needs: release

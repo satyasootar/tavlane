@@ -45,4 +45,7 @@ Categories=Office;ProjectManagement;
 StartupWMClass=$id
 DESKTOP
 
+if [ -e /usr/bin/tavlane ]; then
+  echo "Tavlane is also installed as a package (/usr/bin/tavlane). This copy comes first; both use the same data." >&2
+fi
 echo "installed $bin/tavlane"

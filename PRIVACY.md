@@ -29,7 +29,7 @@ The files are not encrypted by Tavlane. Whoever can open files under your user a
 - **Updates.** The versions from GitHub ask GitHub whether there is a newer release: shortly after the
   start, and on Windows every hour while the app is open. GitHub sees your IP address, as with any visit, and the name of the app.
   Nothing about your projects is sent. You can turn this off in Settings. The Microsoft Store version
-  doesn't ask: the Store updates it.
+  doesn't ask: the Store updates it. A copy installed with apt doesn't ask either.
 - **Connectors.** A connector runs only after you add it and turn it on. It contacts the services you
   set it up for, with the permissions you saw when you added it. The macOS app and the command run connectors.
 - **Links.** A link you click opens in your browser.

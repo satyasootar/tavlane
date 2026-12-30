@@ -21,6 +21,16 @@ use crate::{A, ui};
 const STAMPED: Option<&str> = option_env!("TAVLANE_VERSION");
 const ASSET: &str = "Tavlane-linux-x86_64.tar.gz";
 
+/// Whether the system's package manager installed this copy (the .deb, which puts it in /usr/bin): then that
+/// updates it, and the app never touches its own file.
+pub fn packaged() -> bool {
+    std::env::current_exe().is_ok_and(|exe| of_system(&exe))
+}
+
+fn of_system(exe: &Path) -> bool {
+    exe.starts_with("/usr") && !exe.starts_with("/usr/local")
+}
+
 pub fn version() -> &'static str {
     STAMPED.unwrap_or(env!("CARGO_PKG_VERSION"))
 }
@@ -30,7 +40,7 @@ pub fn version() -> &'static str {
 /// while trying things out on another store.
 pub fn due(app: &A) -> bool {
     let s = app.st.borrow();
-    STAMPED.is_some() && s.updates && s.checked != ui::today() && std::env::var_os("TAVLANE_STORE").is_none()
+    STAMPED.is_some() && !packaged() && s.updates && s.checked != ui::today() && std::env::var_os("TAVLANE_STORE").is_none()
 }
 
 /// How far the newer release is, on the card in the sidebar.
@@ -50,6 +60,12 @@ fn set(app: &A, news: Option<News>) {
 
 /// Looks for a newer release. `quiet` says nothing when there is none or the check fails.
 pub fn check(app: &A, quiet: bool) {
+    if packaged() {
+        if !quiet {
+            toasts::show(app, "New versions come with your system's updates.", None);
+        }
+        return;
+    }
     // What the card says stands until it is answered.
     if matches!(*app.update.borrow(), Some(News::Loading | News::Ready(..))) {
         return;
@@ -226,6 +242,14 @@ fn replace(archive: &Path, sha256: &str, exe: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_copy_of_the_system_leaves_updates_to_it() {
+        assert!(of_system(Path::new("/usr/bin/tavlane")));
+        for own in ["/home/ada/.local/bin/tavlane", "/usr/local/bin/tavlane", "/opt/tavlane"] {
+            assert!(!of_system(Path::new(own)), "{own}");
+        }
+    }
 
     #[test]
     fn an_archive_replaces_the_program_only_when_its_checksum_matches() {

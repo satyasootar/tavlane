@@ -53,9 +53,10 @@ pub fn set_icon(name: &str) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 
-/// The first run of a bare binary puts the chosen (or default) icon in place; a chosen one stays.
+/// The first run of a bare binary puts the chosen (or default) icon in place; a chosen one stays. A copy of
+/// the package manager has brought the default one along.
 pub fn ensure_icon(chosen: &str) {
-    if !icon_path().exists() {
+    if !icon_path().exists() && !(chosen.is_empty() && crate::update::packaged()) {
         let _ = set_icon(if chosen.is_empty() { DEFAULT_ICON } else { chosen });
     }
 }
