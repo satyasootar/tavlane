@@ -315,8 +315,8 @@ impl Sheet {
         }
         let kept = self.app.designs.borrow().views.get(&page).copied();
         let all = self.see(|e| canvas::bounds(&e.board.nodes));
-        self.view.set(kept.unwrap_or(View::fit(all, width, height, 1.0)));
         self.placed.replace(page);
+        self.set_view(kept.unwrap_or(View::fit(all, width, height, 1.0)));
     }
 
     // The view
