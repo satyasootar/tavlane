@@ -234,3 +234,21 @@ calendar > grid > label.day-number:checked, calendar > grid > label.day-number:s
 .ob-page .ob-line-above:drop(active), .ob-page .ob-line-above { box-shadow: inset 0 2px 0 0 @accent; }
 .ob-page .ob-line-below:drop(active), .ob-page .ob-line-below { box-shadow: inset 0 -2px 0 0 @accent; }
 .ob-lane .ob-card:focus-visible, .ob-cell .ob-card:focus-visible { outline-offset: -2px; }
+
+/* The Table (table.rs): its rows are drawings, with their lines in them. */
+.ob-sheet-rows { background: none; padding: 0; }
+.ob-sheet-rows > row { background: none; padding: 0; margin: 0; min-height: 0; border: none; border-radius: 0; outline: none; }
+.ob-sheet-bar { background: @sunk; border-bottom: 1px solid @line; }
+button.ob-sheet-head { min-height: 0; padding: 0 9px 0 10px; border: none; border-right: 1px solid @line; box-shadow: none; border-radius: 0; background: none; color: @text2; font-size: 12px; font-weight: 600; }
+button.ob-sheet-head.ob-first { padding-left: 24px; }
+button.ob-sheet-head:hover { background: @hover; color: @text; }
+button.ob-sheet-head:focus-visible { outline-offset: -2px; }
+.ob-sheet-cell button.ob-bare { min-height: 20px; min-width: 20px; padding: 0 3px; background: @sunk; }
+.ob-sheet-cell:hover .ob-ghost { opacity: 1; }
+.ob-edge { border: 2px solid @accent; }
+.ob-mark { background: @accent; min-width: 2px; }
+popover scrolledwindow button.ob-menu-item:focus-visible { outline-offset: -2px; }
+entry.ob-sheet-field { min-height: 22px; padding: 0 5px; border-radius: 4px; border-color: @accent; font-weight: 500; }
+.ob-sheet-foot { min-height: 33px; padding: 0 24px; border-top: 1px solid @line; color: @text2; font-size: 12px; }
+.ob-kbd { font-size: 11px; color: @text3; border: 1px solid @line; border-radius: 4px; padding: 0 5px; background: @page; }
+entry.ob-wrong, entry.ob-wrong:focus-within { border-color: @late; }

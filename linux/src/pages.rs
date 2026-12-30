@@ -9,7 +9,9 @@ use gtk4 as gtk;
 use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph, Item, Rgb};
-use crate::{A, Filter, Layout, SHOW, State, Swim, View, board, dialogs, gantt, list, panel, picks, progress, toasts};
+use crate::{
+    A, Filter, Layout, SHOW, State, Swim, View, board, dialogs, gantt, list, panel, picks, progress, table, toasts,
+};
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
 pub struct Bar {
@@ -62,6 +64,9 @@ fn fill(app: &A, s: &State) {
     if let Some(list) = app.list.borrow().as_ref() {
         list::fill(app, s, list);
     }
+    if let Some(table) = app.table.borrow().as_ref() {
+        table::fill(app, s, table);
+    }
     let mut bar = app.bar.borrow_mut();
     let Some(bar) = bar.as_mut() else { return };
     let key = format!("{:?}{:?}{:?}{:?}{:?}{}", s.layout, s.filter, s.lanes, s.labels, s.modules, s.compact);
@@ -100,6 +105,7 @@ pub fn build(app: &A) {
         .map(|widget| widget.widget_name().to_string());
     app.board.replace(None);
     app.list.replace(None);
+    app.table.replace(None);
     app.bar.replace(None);
     app.overview.replace(None);
     app.let_go(&app.page);
@@ -123,6 +129,11 @@ pub fn build(app: &A) {
                 Layout::List => {
                     let (body, list) = list::build(app);
                     app.list.replace(Some(list));
+                    body
+                }
+                Layout::Table => {
+                    let (body, table) = table::build(app);
+                    app.table.replace(Some(table));
                     body
                 }
                 Layout::Gantt => gantt(app, &s, p),
@@ -548,7 +559,7 @@ pub fn show_filter(app: &A, at: &impl IsA<gtk::Widget>) {
 }
 
 /// A checkbox of the Display popover: what it changes is saved and drawn at once.
-fn check(app: &A, list: &gtk::Box, text: &str, on: bool, set: impl Fn(&mut State, bool) + 'static) {
+pub fn check(app: &A, list: &gtk::Box, text: &str, on: bool, set: impl Fn(&mut State, bool) + 'static) {
     let check = gtk::CheckButton::with_label(text);
     check.set_active(on);
     let a = app.clone();
@@ -594,7 +605,11 @@ pub fn show_display(app: &A, at: &impl IsA<gtk::Widget>) {
     list.set_size_request(236, -1);
     let s = app.st.borrow();
     let board = s.layout == Layout::Kanban;
-    if s.layout != Layout::Gantt {
+    if s.layout == Layout::Table {
+        list.append(&ui::lbl("Columns", "section"));
+        table::column_checks(app, &s, &list);
+    }
+    if board || s.layout == Layout::List {
         list.append(&ui::lbl(if board { "Show on cards" } else { "Show in rows" }, "section"));
         for (index, title) in SHOW.iter().enumerate().take(if board { SHOW.len() } else { 5 }) {
             check(app, &list, title, s.show[index], move |s, on| s.show[index] = on);

@@ -2,7 +2,7 @@
 //!
 //! The window is drawn from the store after each change (`App::refresh`): the store is the only state
 //! that matters. The sidebar, the page, and the panel each keep a key of what they show and are built
-//! again only when it changes; the Board and the List then replace single cards and rows. Started with arguments, the same
+//! again only when it changes; the Tasks views then bring their own cards and rows up to date. Started with arguments, the same
 //! executable is the `tavlane` agent command and never opens a display.
 
 mod assets;
@@ -21,6 +21,8 @@ mod pickers;
 mod picks;
 mod progress;
 mod sidebar;
+mod spreadsheet;
+mod table;
 mod theme;
 mod toasts;
 mod ui;
@@ -56,12 +58,17 @@ pub enum Layout {
     #[default]
     Kanban,
     List,
+    Table,
     Gantt,
 }
 
 impl Layout {
-    pub const ALL: [(Layout, &'static str, &'static str); 3] =
-        [(Layout::Kanban, "kanban", "Board"), (Layout::List, "list", "List"), (Layout::Gantt, "gantt", "Timeline")];
+    pub const ALL: [(Layout, &'static str, &'static str); 4] = [
+        (Layout::Kanban, "kanban", "Board"),
+        (Layout::List, "list", "List"),
+        (Layout::Table, "table", "Table"),
+        (Layout::Gantt, "gantt", "Timeline"),
+    ];
 }
 
 /// The Filters menu: a work item passes when it matches every part that is set.
@@ -146,6 +153,8 @@ pub struct State {
     /// Lanes and swimlanes folded or opened by hand, by id; a Done lane starts folded.
     pub folded: HashMap<String, bool>,
     pub swim: Swim,
+    /// What the Table shows and how it is sorted, by project.
+    pub sheets: HashMap<String, spreadsheet::Choices>,
     pub history_tab: bool,
     pub sidebar: bool,
     /// 0 follows the system, 1 light, 2 dark.
@@ -218,6 +227,7 @@ pub struct App {
     /// The open Board or List: a change to a task replaces its card or row, not the page.
     pub board: RefCell<Option<Rc<board::Board>>>,
     pub list: RefCell<Option<Rc<list::List>>>,
+    pub table: RefCell<Option<Rc<table::Table>>>,
     /// The Tasks page's bar, made again without the page under it.
     pub bar: RefCell<Option<pages::Bar>>,
     /// The card or row in the air.
@@ -407,7 +417,7 @@ impl App {
         let show: String = s.show.iter().map(|on| if *on { '1' } else { '0' }).collect();
         let layout =
             Layout::ALL.iter().find(|(layout, _, _)| *layout == s.layout).map(|(_, name, _)| *name).unwrap_or("");
-        let text = format!(
+        let mut text = format!(
             "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nswim={}\nfolded={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\n",
             s.pid,
             if s.modules_list { "list" } else { "cards" },
@@ -427,6 +437,9 @@ impl App {
             s.planning,
             s.up_next
         );
+        for (project, sheet) in &s.sheets {
+            text += &format!("table.{project}={}\n", sheet.format());
+        }
         let path = settings_path();
         if let Some(folder) = path.parent() {
             let _ = std::fs::create_dir_all(folder);
@@ -576,6 +589,8 @@ impl App {
         }
         if let Some(list) = self.list.borrow().as_ref() {
             list.focus(&id);
+        } else if let Some(table) = self.table.borrow().as_ref() {
+            table.focus();
         } else {
             ui::focus_named(self.page.upcast_ref(), &format!("card-{id}"));
         }
@@ -591,7 +606,8 @@ impl App {
         let card = std::iter::successors(Some(now), |widget| widget.parent())
             .find_map(|widget| widget.widget_name().strip_prefix("card-").map(str::to_string));
         let row = || self.list.borrow().as_ref().and_then(|list| list.focused()).map(|(name, _)| name);
-        let id = card.or_else(row).filter(|id| self.task(id).is_some());
+        let cell = || self.table.borrow().as_ref().and_then(|table| table.focused());
+        let id = card.or_else(row).or_else(cell).filter(|id| self.task(id).is_some());
         self.set_focused(id);
     }
 
@@ -716,6 +732,9 @@ fn load_settings(state: &mut State) {
             }
             "planning" => state.planning = value != "false",
             "upNext" => state.up_next = value != "false",
+            _ if key.starts_with("table.") => {
+                state.sheets.insert(key[6..].to_string(), spreadsheet::Choices::parse(value));
+            }
             _ => {}
         }
     }
@@ -740,6 +759,10 @@ fn test_page(app: &A) -> Option<String> {
             s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
         }
         "swimlanes" => s.swim = Swim::Module,
+        "sorted" => {
+            let pid = s.pid.clone();
+            s.sheets.entry(pid).or_default().click(spreadsheet::Column::Due);
+        }
         "filtered" => s.filter.kinds = vec![TaskKind::Improvement],
         "nothing" => {
             s.filter = Filter { kinds: vec![TaskKind::Bug], priorities: vec![Priority::Low], ..s.filter.clone() }
@@ -856,6 +879,7 @@ fn build(application: &gtk::Application) {
         page_key: RefCell::default(),
         board: RefCell::default(),
         list: RefCell::default(),
+        table: RefCell::default(),
         bar: RefCell::default(),
         drag: RefCell::default(),
         limits: RefCell::default(),
@@ -974,13 +998,19 @@ fn build(application: &gtk::Application) {
         Some("settings") => dialogs::settings(&app),
         Some("new-task") => dialogs::new_task(&app, None),
         // These hang on the window, so they open once it is there.
-        Some(over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date")) => {
+        Some(over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date" | "cell" | "columns")) => {
             let (a, over) = (app.clone(), over.to_string());
             glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || match over.as_str() {
                 "projects" => sidebar::show_projects(&a),
                 "menu" => a.menu.popup(),
                 "filter" => pages::show_filter(&a, &a.page),
                 "display" => pages::show_display(&a, &a.page),
+                "cell" | "columns" => {
+                    let table = a.table.borrow().clone();
+                    if let Some(table) = table {
+                        table.test_state(&a, over == "cell");
+                    }
+                }
                 "toast" => {
                     let id = a.st.borrow().tasks.first().map(|t| t.id.clone());
                     a.set_focused(id);

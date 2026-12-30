@@ -67,6 +67,7 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::File, "export", "Export", &["<Ctrl><Shift>e"], always, |a| dialogs::export(a, None)),
     command(Menu::View, "view-board", "Board", &["<Ctrl><Shift>1"], project, |a| layout(a, Layout::Kanban)),
     command(Menu::View, "view-list", "List", &["<Ctrl><Shift>2"], project, |a| layout(a, Layout::List)),
+    command(Menu::View, "view-table", "Table", &["<Ctrl><Shift>3"], project, |a| layout(a, Layout::Table)),
     command(Menu::View, "view-timeline", "Timeline", &["<Ctrl><Shift>5"], project, |a| layout(a, Layout::Gantt)),
     command(Menu::View, "fold-done", "Fold or open Done", &["<Ctrl><Shift>d"], project, |a| a.fold_done()),
     command(Menu::View, "sidebar", "Sidebar as icons", &["<Ctrl>s"], always, |a| a.toggle_sidebar()),

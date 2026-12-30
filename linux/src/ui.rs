@@ -149,6 +149,11 @@ pub fn due_text(day: &str) -> String {
     parse_day(day).and_then(|d| d.format("%b %-d").ok()).map(|t| t.to_string()).unwrap_or_else(|| day.to_string())
 }
 
+/// "Nov 27, 2026".
+pub fn long_day(day: Option<glib::DateTime>) -> String {
+    day.and_then(|day| day.format("%b %-d, %Y").ok()).map(|text| text.to_string()).unwrap_or_default()
+}
+
 pub fn stamp(millis: i64) -> String {
     glib::DateTime::from_unix_local(millis / 1000)
         .and_then(|d| d.format("%b %-d, %Y at %H:%M"))
@@ -762,6 +767,19 @@ pub fn svg_path(cr: &cairo::Context, data: &str) {
             }
         }
     }
+}
+
+/// Draws a glyph `size` big in a drawing of one's own; `ink` is the text color its lines take.
+pub fn draw_at(cr: &cairo::Context, g: &Glyph, x: f64, y: f64, size: f64, ink: Rgb) {
+    let _ = cr.save();
+    cr.translate(x, y);
+    cr.scale(size / 16.0, size / 16.0);
+    cr.set_line_width(1.4);
+    cr.set_line_cap(cairo::LineCap::Round);
+    cr.set_line_join(cairo::LineJoin::Round);
+    src(cr, ink, 1.0);
+    draw(g, cr);
+    let _ = cr.restore();
 }
 
 fn draw(g: &Glyph, cr: &cairo::Context) {
