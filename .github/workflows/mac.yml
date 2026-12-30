@@ -45,3 +45,15 @@ jobs:
           workspaces: core
       - name: Build the app
         run: SIGN_IDENTITY=- mac/build.sh
+      # After the build: it writes the Swift bindings of the core and installs the app the pictures show.
+      - name: Tests
+        run: swift test
+        working-directory: mac
+      - name: Pictures of every page
+        run: mac/tools/snap.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-pictures
+          path: /tmp/Tavlane-shots/*.png
+          if-no-files-found: ignore

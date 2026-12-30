@@ -64,6 +64,7 @@ enum SnapshotRunner {
                 SnapshotPage(name: "kanban-dragging", destination: destination, dragsTask: true),
                 SnapshotPage(name: "kanban-filtered", destination: destination, priorities: [.urgent, .high]),
                 SnapshotPage(name: "list", destination: destination, layout: .list),
+                SnapshotPage(name: "timeline", destination: destination, layout: .gantt),
                 SnapshotPage(name: "labels", destination: destination, tab: .labels),
                 SnapshotPage(name: "modules", destination: destination, tab: .modules),
                 SnapshotPage(name: "search", destination: destination, searches: true),
@@ -130,6 +131,16 @@ enum SnapshotRunner {
             } dismiss: {
                 model.projectBeingEdited = nil
             } name: { "project-settings-\($0)" }
+            await captureSheets(window: window, output: output) {
+                model.archiveProjectID = project.id
+            } dismiss: {
+                model.archiveProjectID = nil
+            } name: { "archive-\($0)" }
+            await captureSheets(window: window, output: output) {
+                model.isManagingProjects = true
+            } dismiss: {
+                model.isManagingProjects = false
+            } name: { "manage-projects-\($0)" }
             await checkLabelSettings(model: model, window: window, output: output)
         }
 

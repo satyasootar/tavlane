@@ -493,6 +493,23 @@ mod tests {
     }
 
     #[test]
+    fn the_mac_app_makes_the_same_calls_as_text() {
+        let store = store();
+        let say = |method: &str, arguments: &str| -> Value {
+            serde_json::from_str(&store.clone().call_json(method.into(), arguments.into())).unwrap()
+        };
+        assert_eq!(ok(say("create_project", r#"{"name":"Site"}"#))["name"], "Site");
+        assert_eq!(ok(say("projects", r#"{"include_archived":false}"#)).as_array().unwrap().len(), 1);
+        for (method, arguments, kind) in [
+            ("no_such_call", "{}", "bad_call"),
+            ("projects", "not JSON", "bad_call"),
+            ("delete_task", r#"{"id":"gone"}"#, "not_found"),
+        ] {
+            assert_eq!(say(method, arguments)["error"]["kind"], kind, "{method}");
+        }
+    }
+
+    #[test]
     fn legacy_task_updates_preserve_commit_metadata_but_explicit_null_clears_it() {
         let store = ProjectStore::open(":memory:".into()).unwrap();
         let project = store.create_project("Git bridge".into()).unwrap();

@@ -37,6 +37,16 @@ pub struct ProjectStore {
 
 #[uniffi::export]
 impl ProjectStore {
+    /// Every call the Windows and Linux apps make by name (`ffi.rs`), for the Mac app: `arguments` is a
+    /// JSON object, the answer `{"ok": …}` or `{"error": {"kind", "message"}}`.
+    pub fn call_json(self: Arc<Self>, method: String, arguments: String) -> String {
+        match serde_json::from_str(&arguments) {
+            Ok(arguments) => crate::ffi::call(&self, &method, &arguments),
+            Err(error) => json!({ "error": { "kind": "bad_call", "message": error.to_string() } }),
+        }
+        .to_string()
+    }
+
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let mut connection = if path == IN_MEMORY {
