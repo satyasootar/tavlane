@@ -95,6 +95,9 @@ struct ContentView: View {
                     .transition(.pop)
             }
         }
+        .sheet(isPresented: Binding(get: { model.isAddingPrototype }, set: { model.isAddingPrototype = $0 })) {
+            if let project = model.selectedProject { AddPrototypeSheet(model: model, project: project) }
+        }
         .animation(Motion.popIn, value: model.taskDraft?.id)
         .onChange(of: accentSource, initial: true) { Accent.shared.project = accentSource.first.map { NSColor($0) } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in

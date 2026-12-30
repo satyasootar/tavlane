@@ -8,13 +8,18 @@ struct ProjectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.projectTab == .workItems { WorkBar(model: model) } else { ProjectHeader(model: model, project: project) }
+            switch model.projectTab {
+            case .workItems: WorkBar(model: model)
+            case .design: EmptyView()
+            default: ProjectHeader(model: model, project: project)
+            }
             Group {
                 switch model.projectTab {
                 case .overview: OverviewView(model: model, project: project)
                 case .workItems: WorkItemsView(model: model)
                 case .modules: ModulesView(model: model)
                 case .labels: LabelsView(model: model)
+                case .design: DesignPage(model: model, project: project)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -48,7 +53,7 @@ private struct TabActions: View {
         case .overview:
             Button("Edit Project…") { model.projectBeingEdited = project }
                 .glassButton()
-        case .workItems:
+        case .workItems, .design:
             EmptyView()
         case .modules:
             HStack(spacing: 10) {

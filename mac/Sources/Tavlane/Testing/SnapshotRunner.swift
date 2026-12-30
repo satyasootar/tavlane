@@ -58,6 +58,18 @@ enum SnapshotRunner {
         var pages = [SnapshotPage(name: "home", destination: .home)]
         if let project = model.projects.first {
             let destination = Destination.project(project.id)
+            // A page of Design: a flow and an ER diagram from Mermaid text.
+            struct Page: Decodable { let id: String }
+            if let page: Page = try? model.store.canvas("create_canvas", [
+                "project": project.id, "name": "Checkout",
+                "mermaid": "flowchart LR\n  a[Cart] --> b{Signed in?}\n  b -->|yes| c[Pay]\n  b -->|no| d[Sign in]\n  d --> c",
+            ]) {
+                let _: Page? = try? model.store.canvas("update_canvas", [
+                    "canvas": page.id, "mermaid": "erDiagram\n  USER ||--o{ ORDER : places\n  USER {\n    uuid id PK\n    text email\n  }\n  ORDER {\n    uuid id PK\n    uuid user_id FK\n  }",
+                ])
+                let _: Ignored? = try? model.store.canvas("add_canvas_comment", ["canvas": page.id, "text": "Ask for the address first", "on": "b"])
+                model.reload()
+            }
             pages += [
                 SnapshotPage(name: "overview", destination: destination, tab: .overview),
                 SnapshotPage(name: "kanban", destination: destination),
@@ -71,6 +83,7 @@ enum SnapshotRunner {
                 SnapshotPage(name: "timeline", destination: destination, layout: .gantt),
                 SnapshotPage(name: "labels", destination: destination, tab: .labels),
                 SnapshotPage(name: "modules", destination: destination, tab: .modules),
+                SnapshotPage(name: "design", destination: destination, tab: .design),
                 SnapshotPage(name: "search", destination: destination, searches: true),
             ]
         }

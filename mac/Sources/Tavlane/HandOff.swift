@@ -52,8 +52,13 @@ extension AppModel {
         return attempt { try store.call("handoff", ["args": args]) }
     }
 
-    /// What ⇧⌘H hands off: the selected task, else the project.
+    /// What ⇧⌘H hands off: the selected task, else what is open in Design, else the project.
     func beginHandOff() {
+        if commandTask == nil, projectTab == .design, let page = canvases.openID {
+            if let prototype = canvases.prototypeID { return handingOff = HandOffRequest(id: prototype) }
+            guard let frame = canvases.editor.only, frame.isFrame else { return handingOff = HandOffRequest(id: page) }
+            return handingOff = frame.isDiagram ? HandOffRequest(id: page, group: frame.id) : HandOffRequest(id: frame.prototype)
+        }
         let id = commandTask.map(identifier(of:)) ?? spaceProject?.key
         handingOff = id.map { HandOffRequest(id: $0) }
     }

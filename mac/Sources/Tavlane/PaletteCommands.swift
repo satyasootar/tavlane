@@ -79,6 +79,18 @@ struct PaletteCommand: Identifiable {
                     model.projectTab = tab
                 })
             }
+            commands.append(PaletteCommand(id: "new-page", title: "New Design Page in \(name)", symbol: "plus.rectangle.on.rectangle",
+                                           keywords: "canvas diagram flow er") { model in
+                model.destination = .project(project.id)
+                model.projectTab = .design
+                model.canvases.create(project)
+            })
+            commands.append(PaletteCommand(id: "add-prototype", title: "Add Prototype to \(name)…", symbol: "macwindow", shortcut: "⌘6",
+                                           keywords: "design html") { model in
+                model.destination = .project(project.id)
+                model.projectTab = .design
+                model.isAddingPrototype = true
+            })
             for layout in WorkLayout.allCases {
                 commands.append(PaletteCommand(id: "layout-\(layout)", title: "Show Tasks as \(layout.title)",
                                                symbol: layout.symbol,

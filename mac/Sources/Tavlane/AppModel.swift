@@ -8,7 +8,8 @@ enum Destination: Hashable {
 }
 
 enum ProjectTab: String, CaseIterable, Identifiable {
-    case overview, workItems, modules, labels
+    /// Design is the last one, so that the older tabs keep their shortcuts.
+    case overview, workItems, modules, labels, design
 
     var id: Self { self }
 
@@ -18,6 +19,7 @@ enum ProjectTab: String, CaseIterable, Identifiable {
         case .workItems: "Tasks"
         case .modules: "Modules"
         case .labels: "Labels"
+        case .design: "Design"
         }
     }
 }
@@ -84,6 +86,7 @@ final class AppModel {
             focusedTaskID = nil
             addingTaskInLaneID = nil
             isAddingLane = false
+            canvases.leave()
             clearFilters()
             if case .project(let id) = destination {
                 defaults.set(id, forKey: SettingKey.lastProjectID)
@@ -133,6 +136,8 @@ final class AppModel {
     @ObservationIgnored let boardDrag = BoardDrag()
     @ObservationIgnored lazy var boardMoveWriter = BoardMoveWriter(store: store)
     @ObservationIgnored let pager = SpacePager()
+    /// Design's pages.
+    @ObservationIgnored private(set) lazy var canvases = CanvasModel(self)
     /// The project the sidebar showed last, kept while Home is open.
     private var lastSpaceID: String?
 
@@ -174,6 +179,9 @@ final class AppModel {
     // ponytail: one draft, in memory; a list of them in the settings if people lose any.
     @ObservationIgnored var keptDraft: TaskDraft?
     /// The hand-off popover a key or the command bar opened, at the page's top right.
+    var isAddingPrototype = false {
+        didSet { if isAddingPrototype { opened(.addPrototype) } }
+    }
     var handingOff: HandOffRequest? {
         didSet { if handingOff != nil { opened(.handOff) } }
     }
@@ -678,7 +686,7 @@ final class AppModel {
     enum Presentation {
         case commit, search, newTask, addLink, themeEditor, iconEditor, manageProjects, archive, projectSettings
         case projectDeletion, laneRename, laneDeletion, taskDeletion, moduleEditor, newModule, projectList
-        case connectorQuestion, handOff
+        case connectorQuestion, handOff, addPrototype
     }
 
     @ObservationIgnored private var isClosingPresentations = false
@@ -707,6 +715,7 @@ final class AppModel {
         if kept != .projectList { isShowingProjectList = false }
         if kept != .connectorQuestion { connectorAsking = nil }
         if kept != .handOff { handingOff = nil }
+        if kept != .addPrototype { isAddingPrototype = false }
     }
 
     /// Something is open over the window (a sheet, a prompt, search), so a question waits its turn
@@ -716,7 +725,7 @@ final class AppModel {
             || iconEditorProjectID != nil || isManagingProjects || archiveProjectID != nil || projectBeingEdited != nil
             || projectPendingDeletion != nil || laneBeingRenamed != nil || lanePendingDeletion != nil
             || taskPendingDeletion != nil || moduleBeingEdited != nil || isCreatingModule || isShowingProjectList
-            || connectorAsking != nil || handingOff != nil || errorMessage != nil
+            || connectorAsking != nil || handingOff != nil || isAddingPrototype || errorMessage != nil
     }
 
     /// Runs a store call. A failure is shown to the user (`errorMessage`) and returns nil, so callers

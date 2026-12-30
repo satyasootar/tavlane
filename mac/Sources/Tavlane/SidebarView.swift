@@ -227,7 +227,7 @@ private struct SpacePage: View {
         let openCount = tasks.count(where: { $0.status != .done })
         let late = tasks.count(where: { $0.status != .done && $0.dueDate.map(Day.isOverdue) == true })
         return ForEach(ProjectTab.pages) { tab in
-            let count = tab == .workItems ? openCount : 0
+            let count = tab == .workItems ? openCount : tab == .design ? model.designCount(forProject: project.id) : 0
             SidebarRow(
                 title: tab.title, symbol: tab.symbol, detail: count > 0 ? "\(count)" : nil,
                 lateHelp: tab == .workItems && late > 0 ? "\(late) late" : nil, isSelected: isSelected(tab), fill: fill
@@ -690,7 +690,7 @@ struct SidebarRow: View {
 
 extension ProjectTab {
     /// The pages the sidebar lists. Labels are in the project's settings.
-    static let pages: [ProjectTab] = [.overview, .workItems, .modules]
+    static let pages: [ProjectTab] = [.overview, .workItems, .design, .modules]
 
     var symbol: String {
         switch self {
@@ -698,6 +698,7 @@ extension ProjectTab {
         case .workItems: "checklist"
         case .labels: "tag"
         case .modules: "shippingbox"
+        case .design: "point.3.connected.trianglepath.dotted"
         }
     }
 }

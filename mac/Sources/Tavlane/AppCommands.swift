@@ -30,6 +30,14 @@ struct AppCommands: Commands {
         model?.spaceProject != nil
     }
 
+    /// Runs on the open project with Design in front.
+    private func withDesign(_ run: (AppModel, Project) -> Void) {
+        guard let model, let project = model.selectedProject else { return }
+        model.projectTab = .design
+        model.canvases.enter(project)
+        run(model, project)
+    }
+
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { model?.checkForUpdates(quiet: false) }
@@ -117,6 +125,18 @@ struct AppCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                     .disabled(!hasProject)
             }
+            Menu("Design Page") {
+                Button("New Page") { withDesign { $0.canvases.create($1) } }
+                Button("Add Prototype…") { withDesign { model, _ in model.isAddingPrototype = true } }
+                    .keyboardShortcut("6")
+                Divider()
+                Button("Next Page") { withDesign { $0.canvases.step($1, by: 1) } }
+                    .keyboardShortcut(.pageDown)
+                Button("Previous Page") { withDesign { $0.canvases.step($1, by: -1) } }
+                    .keyboardShortcut(.pageUp)
+                Button("Fit Page") { withDesign { model, _ in model.canvases.sheet.fit() } }
+            }
+            .disabled(!hasProject)
             Divider()
             Button("Next Project") {
                 if let model { model.pager.showAdjacent(1, model: model) }
