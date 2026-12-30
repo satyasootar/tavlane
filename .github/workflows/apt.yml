@@ -1,0 +1,44 @@
+# The apt repository on GitHub Pages, made anew from the published releases (linux/apt/README.md, which has
+# what to set up once). It is not a job of the release: Pages takes only what runs on main, and this can be run
+# again without a release.
+name: Apt repository
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt
+
+jobs:
+  publish:
+    if: vars.APT_REPOSITORY == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: apt-ftparchive
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils
+      - name: Make the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          APT_SIGNING_PASSPHRASE: ${{ secrets.APT_SIGNING_PASSPHRASE }}
+        run: linux/apt/publish.sh dist/apt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/apt
+      - id: pages
+        uses: actions/deploy-pages@v5
