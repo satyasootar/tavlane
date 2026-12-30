@@ -140,7 +140,8 @@ pub fn remove(app: &A, link: ItemLink) {
     toasts::show(app, "Link removed", Some(Box::new(undo)));
 }
 
-fn add(app: &A, from: &str, kind: LinkKind, to: Option<String>, text: Option<String>, says: &str) {
+/// Links a task to another one or to a text, with Undo.
+pub fn add(app: &A, from: &str, kind: LinkKind, to: Option<String>, text: Option<String>, says: &str) {
     let Some(link) = app.act(app.store.create_item_link(from.to_string(), kind, to, text)) else { return };
     let a = app.clone();
     toasts::show(

@@ -86,18 +86,21 @@ pub fn take(app: &A, on: &impl IsA<gtk::Widget>, then: impl Fn(&str) + 'static) 
             return glib::Propagation::Proceed;
         }
         let then = then.clone();
-        glib::spawn_future_local(async move {
-            let Ok(Some(texture)) = clipboard.read_texture_future().await else { return };
-            let path = folder().join(format!("{}.png", new_name()));
-            let to = path.clone();
-            if gio::spawn_blocking(move || texture.save_to_png(to)).await.is_ok_and(|saved| saved.is_ok()) {
-                then(&path.to_string_lossy());
-            }
-            let _ = std::fs::remove_file(path);
-        });
+        glib::spawn_future_local(async move { pasted(&clipboard, move |path| then(path)).await });
         glib::Propagation::Stop
     });
     on.add_controller(keys);
+}
+
+/// Hands over the picture on the clipboard as a file, which is there only while `then` runs.
+pub async fn pasted(clipboard: &gdk::Clipboard, then: impl FnOnce(&str)) {
+    let Ok(Some(texture)) = clipboard.read_texture_future().await else { return };
+    let path = folder().join(format!("{}.png", new_name()));
+    let to = path.clone();
+    if gio::spawn_blocking(move || texture.save_to_png(to)).await.is_ok_and(|saved| saved.is_ok()) {
+        then(&path.to_string_lossy());
+    }
+    let _ = std::fs::remove_file(path);
 }
 
 /// Where pictures wait for a task that isn't made yet, for this run of the app.

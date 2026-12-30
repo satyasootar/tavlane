@@ -10,8 +10,8 @@ use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskI
 
 use crate::ui::{self, Glyph, Item};
 use crate::{
-    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, dialogs, handoff, list, picks, progress, table,
-    task_view, timeline,
+    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, design, dialogs, handoff, list, picks, progress,
+    table, task_view, timeline,
 };
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
@@ -34,6 +34,9 @@ fn key(app: &A) -> String {
         if s.layout == Layout::Kanban {
             key += &format!("{:?}{}{:?}", s.swim, s.backlog_column, folds(&s));
         }
+        return key;
+    }
+    if s.view == View::Design {
         return key;
     }
     key += &format!("{:?}{:?}{:?}{:?}{:?}", s.modules_list, s.filter, s.show, s.done_days, s.pins);
@@ -73,6 +76,9 @@ fn fill(app: &A, s: &State) {
     }
     if let Some(timeline) = app.timeline.borrow().as_ref() {
         timeline::fill(app, s, timeline);
+    }
+    if let Some(page) = app.design.borrow().as_ref() {
+        design::fill(app, s, page);
     }
     let mut bar = app.bar.borrow_mut();
     let Some(bar) = bar.as_mut() else { return };
@@ -115,6 +121,9 @@ pub fn build(app: &A) {
     app.table.replace(None);
     app.calendar.replace(None);
     app.timeline.replace(None);
+    // What is being typed on a design page is saved before its page goes.
+    design::sheet(app).inspect(|sheet| sheet.end_text(true));
+    app.design.replace(None);
     app.bar.replace(None);
     app.overview.replace(None);
     app.let_go(&app.page);
@@ -167,6 +176,11 @@ pub fn build(app: &A) {
                 stack: stack.clone(),
             }));
             shell(&page, Some(holder), stack.upcast());
+        }
+        (View::Design, Some(_)) => {
+            let (body, design) = design::build(app);
+            app.design.replace(Some(design));
+            shell(&page, None, body);
         }
         (View::Modules, Some(_)) => {
             let a = app.clone();

@@ -89,7 +89,7 @@ impl Rect {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
 
-    fn graphene(&self) -> graphene::Rect {
+    pub fn graphene(&self) -> graphene::Rect {
         graphene::Rect::new(self.x as f32, self.y as f32, self.w as f32, self.h as f32)
     }
 }

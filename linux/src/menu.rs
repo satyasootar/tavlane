@@ -45,6 +45,9 @@ fn always(_: &State) -> bool {
 fn project(s: &State) -> bool {
     !s.pid.is_empty()
 }
+fn design(s: &State) -> bool {
+    s.view == View::Design && s.pages.len() > 1
+}
 fn task(s: &State) -> bool {
     s.focused.is_some() || s.selected.is_some()
 }
@@ -77,6 +80,11 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::Go, "tab-tasks", "Tasks", &["<Ctrl>2"], project, |a| a.go(View::Items)),
     command(Menu::Go, "tab-modules", "Modules", &["<Ctrl>3"], project, |a| a.go(View::Modules)),
     command(Menu::Go, "tab-labels", "Labels", &["<Ctrl>4"], project, |a| a.go(View::Labels)),
+    command(Menu::Go, "tab-design", "Design", &["<Ctrl>5"], project, |a| a.go(View::Design)),
+    command(Menu::Go, "previous-page", "Previous page", &["<Ctrl>Page_Up"], design, |a| {
+        crate::design::step_page(a, -1)
+    }),
+    command(Menu::Go, "next-page", "Next page", &["<Ctrl>Page_Down"], design, |a| crate::design::step_page(a, 1)),
     command(Menu::Go, "archive", "Archive", &[], project, |a| a.go(View::Archived)),
     command(Menu::Go, "next-project", "Next project", &["<Ctrl>Tab", "<Ctrl><Alt>Right"], project, |a| {
         a.step_project(1)
@@ -99,6 +107,7 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::Project, "change-icon", "Change icon", &["<Ctrl><Alt>i"], project, |a| {
         with_project(a, |a, p| dialogs::change_icon(a, &a.sidebar, gtk::PositionType::Right, &p))
     }),
+    command(Menu::Project, "add-prototype", "Add prototype", &["<Ctrl>6"], project, crate::design::go_add_prototype),
     command(Menu::Project, "new-module", "New module", &["<Ctrl><Alt>m"], project, dialogs::new_module),
     command(Menu::Project, "export-project", "Export project", &["<Ctrl><Alt>e"], project, |a| {
         with_project(a, |a, p| dialogs::export(a, Some(p)))

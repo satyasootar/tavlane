@@ -10,8 +10,12 @@ use tavlane_core::{AgentSession, PinKind, Priority, TaskItem, TaskStatus};
 use crate::ui::{self, Glyph};
 use crate::{A, Filter, State, View, dialogs, motion, progress};
 
-const PAGES: [(View, &str, &str); 3] =
-    [(View::Overview, "grid", "Overview"), (View::Items, "tasks", "Tasks"), (View::Modules, "layers", "Modules")];
+const PAGES: [(View, &str, &str); 4] = [
+    (View::Overview, "grid", "Overview"),
+    (View::Items, "tasks", "Tasks"),
+    (View::Design, "canvas", "Design"),
+    (View::Modules, "layers", "Modules"),
+];
 
 fn row(icon: &impl IsA<gtk::Widget>, text: &str, selected: bool, f: impl Fn() + 'static) -> gtk::Box {
     let row = ui::tab_stop(gtk::Orientation::Horizontal, 10);
@@ -71,7 +75,11 @@ fn key(app: &A) -> String {
     let next = next_up(&s).map(|(t, live)| (&t.id, &t.title, &t.agent, t.agent_session, live));
     let looks = (app.dark(), app.accent().css(), s.sidebar_shown(), s.planning, s.up_next, s.tint);
     let shows = (looks, s.view, &s.pid, &s.filter, counts(&s), next);
-    format!("{shows:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}", s.projects, s.lanes, s.modules, s.labels, s.pins)
+    let designs = (&s.pages, &s.pinned_designs, app.designs.borrow().editor.page.clone());
+    format!(
+        "{shows:?}{designs:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}",
+        s.projects, s.lanes, s.modules, s.labels, s.pins
+    )
 }
 
 pub fn build(app: &A) {
@@ -168,6 +176,9 @@ fn whole(app: &A) {
                 let why = (late > 0).then(|| format!("{late} late"));
                 count(&page, &open.to_string(), why.as_deref());
             }
+            if view == View::Design && !s.pages.is_empty() {
+                count(&page, &s.pages.len().to_string(), None);
+            }
             list.append(&page);
         }
         pinned(app, &s, &list);
@@ -243,8 +254,26 @@ fn card(app: &A, task: &TaskItem, live: bool) -> gtk::Box {
     card
 }
 
+/// The pinned design pages and prototypes of the project: the id people see, the name, and the icon.
+fn pinned_designs(app: &A, s: &State) -> Vec<(String, String, &'static str)> {
+    let Some(key) = s.projects.iter().find(|p| p.id == s.pid).map(|p| &p.key) else { return Vec::new() };
+    let own: Vec<&String> =
+        s.pinned_designs.iter().filter(|id| id.rsplit_once('-').is_some_and(|(k, _)| k == key)).collect();
+    if own.is_empty() {
+        return Vec::new();
+    }
+    let prototypes = app.store.prototypes(s.pid.clone(), false).unwrap_or_default();
+    let named = |id: &String| {
+        let page = s.pages.iter().find(|page| page.id == *id).map(|page| (id.clone(), page.name.clone(), "canvas"));
+        let one = || prototypes.iter().find(|one| format!("{key}-P{}", one.number) == *id);
+        page.or_else(|| one().map(|one| (id.clone(), one.name.clone(), "prototypes")))
+    };
+    own.into_iter().filter_map(named).collect()
+}
+
 fn pinned(app: &A, s: &State, list: &gtk::Box) {
-    if !s.pins.is_empty() {
+    let designs = pinned_designs(app, s);
+    if !s.pins.is_empty() || !designs.is_empty() {
         list.append(&ui::lbl("Pinned", "section"));
     }
     for (at, pin) in s.pins.iter().enumerate() {
@@ -283,6 +312,18 @@ fn pinned(app: &A, s: &State, list: &gtk::Box) {
             let (a, pin) = (a.clone(), pin.clone());
             items.push(ui::item("Unpin", move || a.toggle_pin(pin.kind, &pin.item_id, true)));
             ui::context_menu(&target, x, y, items);
+        });
+        list.append(&pin_row);
+    }
+    let open = app.designs.borrow().editor.page.clone().filter(|_| s.view == View::Design);
+    for (id, name, icon) in designs {
+        let (a, own) = (app.clone(), id.clone());
+        let pin_row = row(&ui::icon(icon), &name, open.as_ref() == Some(&id), move || a.open_design(&own));
+        pin_row.set_widget_name(&format!("sidebar-pin-{id}"));
+        let (a, target) = (app.clone(), pin_row.clone());
+        ui::on_right_click(&pin_row, move |x, y| {
+            let (a, id) = (a.clone(), id.clone());
+            ui::context_menu(&target, x, y, vec![ui::item("Unpin", move || crate::design::pin(&a, &id))]);
         });
         list.append(&pin_row);
     }

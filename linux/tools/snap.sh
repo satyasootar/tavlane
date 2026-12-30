@@ -36,10 +36,42 @@ let lane = Some(\"Review\"); // the name
 "$app" attach OB-7 ../assets/icons/tavlane-dark.png >/dev/null
 "$app" claim OB-7 --agent claude >/dev/null
 "$app" edit OB-14 --how-to-test "- [ ] Open the file" >/dev/null
+# Two design pages: a flow, an ER diagram, a prototype, a note, and two comments on the first.
+"$app" canvas-add OB "Export" --mermaid 'flowchart LR
+  start([Export]) --> kind{Which file?}
+  kind -->|JSON| all[Write every project]
+  kind -->|CSV| one[Write one project]
+  all --> done([Saved])
+  one --> done' >/dev/null
+"$app" canvas-edit OB-C1 --mermaid 'erDiagram
+  PROJECT ||--o{ TASK : has
+  TASK ||--o{ LABEL : wears
+  PROJECT {
+    uuid id PK
+    string name
+    string key
+  }
+  TASK {
+    uuid id PK
+    uuid project_id FK
+    string title
+    date due
+  }
+  LABEL {
+    uuid id PK
+    string name
+  }' >/dev/null
+mkdir -p "$work/page"
+printf '<!doctype html><title>Export</title><style>body{font:16px sans-serif;margin:32px}button{padding:8px 16px}</style><h1>Export</h1><p>Choose a file.</p><button onclick="this.textContent=1">Save</button>' >"$work/page/index.html"
+"$app" prototype-add OB "Export, one step" --folder "$work/page" --canvas OB-C1 >/dev/null
+"$app" canvas-edit OB-C1 --add-nodes '[{"id":"note","type":"text","text":"Ask Sam if CSV is enough","color":"yellow"},{"id":"task","type":"task","task":"OB-7"}]' >/dev/null
+"$app" canvas-comment OB-C1 "Should the file name have the date in it?" --on note >/dev/null
+"$app" canvas-comment OB-C1 "The arrows cross here" --x 60 --y 60 >/dev/null
+"$app" canvas-add OB "Later" >/dev/null
 unset TAVLANE_ACTOR
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar months:gantt drag:gantt undated:gantt"
+pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout

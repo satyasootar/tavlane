@@ -26,6 +26,7 @@ pub fn page_name(s: &State) -> &'static str {
         View::Home => "Home",
         View::Overview => "Overview",
         View::Items => "Tasks",
+        View::Design => "Design",
         View::Modules => "Modules",
         View::Labels => "Labels",
         View::Archived => "Archive",

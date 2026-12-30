@@ -8,6 +8,10 @@
 mod assets;
 mod board;
 mod calendar;
+mod canvas;
+mod canvas_edit;
+mod design;
+mod diagram;
 mod dialogs;
 mod gantt;
 mod handoff;
@@ -62,6 +66,7 @@ pub enum View {
     Overview,
     #[default]
     Items,
+    Design,
     Modules,
     Labels,
     Archived,
@@ -160,6 +165,11 @@ pub struct State {
     pub labels: Vec<TaskLabel>,
     pub modules: Vec<Module>,
     pub pins: Vec<Pin>,
+    /// The project's design pages, in its own order.
+    pub pages: Vec<canvas::Info>,
+    /// Design pages and prototypes pinned to the sidebar, by the id people see: their files stay on this
+    /// device, so their pins do too.
+    pub pinned_designs: Vec<String>,
     /// Tasks that wait for another open one.
     pub blocked: Vec<String>,
     pub selected: Option<String>,
@@ -266,6 +276,9 @@ pub struct App {
     pub table: RefCell<Option<Rc<table::Table>>>,
     pub calendar: RefCell<Option<Rc<calendar::Calendar>>>,
     pub timeline: RefCell<Option<Rc<timeline::Timeline>>>,
+    /// The Design page while it shows, and what is kept of it when it doesn't.
+    pub design: RefCell<Option<Rc<design::Design>>>,
+    pub designs: RefCell<design::Designs>,
     /// The Tasks page's bar, made again without the page under it.
     pub bar: RefCell<Option<pages::Bar>>,
     /// The card or row in the air.
@@ -402,6 +415,7 @@ impl App {
         s.labels = self.store.labels(pid.clone()).unwrap_or_default();
         s.modules = self.store.modules(pid.clone()).unwrap_or_default();
         s.pins = self.store.pins(pid.clone()).unwrap_or_default();
+        s.pages = canvas_edit::pages(&self.store, &pid);
         s.blocked = self.store.blocked_task_ids(Some(pid)).unwrap_or_default();
         s.version = self.store.data_version().unwrap_or(0);
         if let Some(id) = &s.selected
@@ -490,7 +504,20 @@ impl App {
 
     /// Opens a diagram page or a prototype by the id people see.
     pub fn open_design(self: &Rc<Self>, id: &str) {
-        toasts::show(self, &format!("This version doesn't show designs yet: {id}"), None);
+        if let Some((key, _)) = id.rsplit_once("-C") {
+            {
+                let mut s = self.st.borrow_mut();
+                let pid = s.projects.iter().find(|project| project.key == key).map(|project| project.id.clone());
+                if let Some(pid) = pid.filter(|pid| *pid != s.pid) {
+                    s.pid = pid;
+                    s.filter = Filter::default();
+                }
+                s.selected = None;
+                s.full = false;
+            }
+            return design::open_page(self, id, None);
+        }
+        toasts::show(self, &format!("This version doesn't show prototypes yet: {id}"), None);
     }
 
     /// The title strip's path: `Personal Website › Tasks`.
@@ -507,6 +534,7 @@ impl App {
                 _ if project.is_none() => "Tavlane",
                 View::Overview => "Overview",
                 View::Items => "Tasks",
+                View::Design => "Design",
                 View::Modules => "Modules",
                 View::Labels => "Labels",
                 View::Archived => "Archive",
@@ -561,6 +589,7 @@ impl App {
         for (kind, off) in &s.hand_off_off {
             text += &format!("handOffOff.{kind}={off}\n");
         }
+        text += &format!("pinnedDesigns={}\n", s.pinned_designs.join(","));
         let path = settings_path();
         if let Some(folder) = path.parent() {
             let _ = std::fs::create_dir_all(folder);
@@ -733,6 +762,8 @@ impl App {
             calendar.focus();
         } else if let Some(timeline) = self.timeline.borrow().as_ref() {
             timeline.focus();
+        } else if let Some(sheet) = design::sheet(self) {
+            sheet.focus();
         } else {
             ui::focus_named(self.page.upcast_ref(), &format!("card-{id}"));
         }
@@ -876,6 +907,9 @@ fn load_settings(state: &mut State) {
                     .find(|(_, name, _)| *name == value)
                     .map_or_else(theme::Tint::default, |t| t.0)
             }
+            "pinnedDesigns" => {
+                state.pinned_designs = value.split(',').filter(|id| !id.is_empty()).map(str::to_string).collect()
+            }
             "planning" => state.planning = value != "false",
             "upNext" => state.up_next = value != "false",
             "calendarWeek" => state.calendar_week = value == "true",
@@ -906,6 +940,7 @@ fn test_page(app: &A) -> Option<String> {
         "modules" => View::Modules,
         "labels" => View::Labels,
         "archived" => View::Archived,
+        page if page.starts_with("design") || page.starts_with("diagram") => View::Design,
         _ => View::Items,
     };
     match page.as_str() {
@@ -1060,6 +1095,8 @@ fn build(application: &gtk::Application) {
         table: RefCell::default(),
         calendar: RefCell::default(),
         timeline: RefCell::default(),
+        design: RefCell::default(),
+        designs: RefCell::default(),
         bar: RefCell::default(),
         drag: RefCell::default(),
         limits: RefCell::default(),
@@ -1213,6 +1250,10 @@ fn build(application: &gtk::Application) {
                 let window = a.new_task.borrow().clone();
                 window.inspect(|window| window.test_state(&a, &state));
             });
+        }
+        Some(state) if (state.starts_with("design-")) || state.starts_with("diagram") => {
+            let (a, state) = (app.clone(), state.to_string());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || design::test_state(&a, &state));
         }
         // These hang on the window, so they open once it is there.
         Some(
