@@ -224,7 +224,8 @@ enum LaunchPage: String, CaseIterable, Identifiable {
 }
 
 enum WorkLayout: String, CaseIterable, Identifiable {
-    case kanban, list, gantt
+    /// The names are the stored ones; `title` is what the app says.
+    case kanban, list, spreadsheet, gantt
 
     var id: Self { self }
 
@@ -232,6 +233,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         switch self {
         case .kanban: "Board"
         case .list: "List"
+        case .spreadsheet: "Table"
         case .gantt: "Timeline"
         }
     }
@@ -240,6 +242,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         switch self {
         case .kanban: "rectangle.split.3x1"
         case .list: "list.bullet"
+        case .spreadsheet: "tablecells"
         case .gantt: "calendar.day.timeline.left"
         }
     }

@@ -53,8 +53,11 @@ enum Day {
         return formatter
     }()
 
+    /// The clock, which tests set.
+    static var now: () -> Date = { Date() }
+
     static var today: String {
-        string(from: .now)
+        string(from: now())
     }
 
     static func string(from date: Date) -> String {
@@ -66,7 +69,7 @@ enum Day {
     }
 
     static func string(daysFromToday offset: Int) -> String {
-        string(from: Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now)
+        string(from: Calendar.current.date(byAdding: .day, value: offset, to: now()) ?? now())
     }
 
     static func label(for day: String) -> String {
@@ -76,7 +79,7 @@ enum Day {
         case string(daysFromToday: -1): return "Yesterday"
         default:
             guard let date = date(from: day) else { return day }
-            let sameYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+            let sameYear = Calendar.current.isDate(date, equalTo: now(), toGranularity: .year)
             return sameYear
                 ? date.formatted(.dateTime.month(.abbreviated).day())
                 : date.formatted(.dateTime.month(.abbreviated).day().year())

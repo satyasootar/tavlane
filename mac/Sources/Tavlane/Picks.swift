@@ -327,7 +327,7 @@ extension TaskKind {
 extension Day {
     /// The days a list offers first: today, tomorrow, the coming Sunday, and Monday next week.
     static var soon: [(String, String)] {
-        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: .now)
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: now())
         var days = [("Today", string(daysFromToday: 0)), ("Tomorrow", string(daysFromToday: 1))]
         let toSunday = (8 - weekday) % 7
         if toSunday > 1 { days.append(("Sunday", string(daysFromToday: toSunday))) }

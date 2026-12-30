@@ -87,6 +87,11 @@ final class Accent {
             light: Self.readable(chosen, onDark: false), dark: Self.readable(chosen, onDark: true)))
     }
 
+    /// The accent as it is now, for AppKit's own drawing.
+    static var current: NSColor {
+        NSColor(shared.color(for: Launch.defaults.choice(SettingKey.accent, default: AccentChoice.project)))
+    }
+
     /// `color` moved towards black, or white on the dark page, just far enough to read at 4.5 to 1.
     static func readable(_ color: NSColor, onDark: Bool) -> NSColor {
         let ground = luminance(onDark ? Tone.rgb(0x181817) : .white)

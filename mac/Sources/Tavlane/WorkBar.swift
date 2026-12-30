@@ -213,6 +213,15 @@ struct DisplayMenu: View {
                 Divider()
                 done("Done tasks")
                 densities
+            case .spreadsheet:
+                Section("Columns") {
+                    ForEach(Spreadsheet.columns, id: \.self) { column in
+                        Toggle(column.name, isOn: shows(column))
+                    }
+                }
+                Divider()
+                done("Done tasks")
+                densities
             case .gantt:
                 done("Done tasks")
             }
@@ -230,6 +239,13 @@ struct DisplayMenu: View {
         Picker("Finished tasks", selection: $doneWindow) {
             ForEach(DoneWindow.allCases) { Text($0.title).tag($0) }
         }
+    }
+
+    private func shows(_ column: SheetColumn) -> Binding<Bool> {
+        let id = model.selectedProject?.id ?? ""
+        return Binding(
+            get: { !model.sheet(of: id).hidden.contains(column) },
+            set: { isOn in model.changeSheet(of: id) { if isOn { $0.hidden.remove(column) } else { $0.hidden.insert(column) } } })
     }
 
     private var densities: some View {

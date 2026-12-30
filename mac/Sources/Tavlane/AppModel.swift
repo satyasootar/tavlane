@@ -144,6 +144,8 @@ final class AppModel {
     var finishingTaskID: String?
     /// Counts tasks that came into Done, so its ring plays the tick.
     var doneTicks = 0
+    /// Bumped when a project's Table is set up anew (`SheetChoices`).
+    var sheetRevision = 0
     /// The name field after the last lane is open.
     var isAddingLane = false
     /// Lanes folded or opened by hand, kept on this Mac.

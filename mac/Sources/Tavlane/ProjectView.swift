@@ -90,6 +90,7 @@ struct WorkItemsView: View {
         switch layout {
         case .kanban: BoardView(model: model)
         case .list: ListLayoutView(model: model)
+        case .spreadsheet: TableLayoutView(model: model)
         case .gantt: GanttView(model: model)
         }
     }
