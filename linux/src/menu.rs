@@ -5,7 +5,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
-use crate::{A, Layout, State, View, dialogs, new_task, ui};
+use crate::{A, Layout, State, View, board, dialogs, new_task, pages, palette, picks, settings, ui};
 
 pub struct Command {
     pub id: &'static str,
@@ -66,6 +66,54 @@ fn with_project(app: &A, f: impl Fn(&A, tavlane_core::Project)) {
     }
 }
 
+fn with_task(app: &A, f: impl Fn(&A, &str)) {
+    let id = app.st.borrow().current().map(|task| task.id.clone());
+    id.inspect(|id| f(app, id));
+}
+
+/// Whether a command can run now. Under Settings there is no task to work on.
+pub fn can(s: &State, command: &Command) -> bool {
+    (command.on)(s) && (s.over.is_none() || command.menu != Menu::Task || command.id == "back")
+}
+
+/// The icon a command has in Search.
+pub fn icon(id: &str) -> &'static str {
+    match id {
+        "new-task" | "new-project" | "new-module" => "plus",
+        "view-board" => "kanban",
+        "view-list" => "list",
+        "view-table" => "table",
+        "view-calendar" => "calendar",
+        "view-timeline" => "gantt",
+        "filter" => "filter",
+        "insights" => "insights",
+        "sidebar" => "sidebar",
+        "home" => "home",
+        "tab-overview" => "grid",
+        "tab-tasks" | "mark-done" => "tasks",
+        "tab-modules" => "layers",
+        "tab-labels" => "tag",
+        "tab-design" => "canvas",
+        "archive" | "archive-task" => "archive",
+        "all-projects" => "folder",
+        "hand-off" => "hand-off",
+        "add-prototype" | "reload-prototype" => "play",
+        "edit-theme" => "moon",
+        "project-settings" | "settings" => "gear",
+        "open-task" => "expand",
+        "add-link" => "link",
+        "copy-id" => "rectangle",
+        "delete-task" => "trash",
+        "shortcuts" => "book",
+        "check-updates" => "refresh",
+        "back" | "previous-page" | "previous-task" | "previous-project" => "back",
+        "next-lane" | "next-page" | "next-task" | "next-project" => "chevron",
+        "previous-lane" => "back",
+        "exit" | "close-task" => "close",
+        _ => "arrow-up-right",
+    }
+}
+
 pub const COMMANDS: &[Command] = &[
     command(Menu::File, "new-task", "New task", &["<Ctrl>n"], project, |a| new_task::open(a, None)),
     command(Menu::File, "new-project", "New project", &["<Ctrl><Shift>n"], always, |a| dialogs::edit_project(a, None)),
@@ -76,6 +124,17 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::View, "view-table", "Table", &["<Ctrl><Shift>3"], project, |a| layout(a, Layout::Table)),
     command(Menu::View, "view-calendar", "Calendar", &["<Ctrl><Shift>4"], project, |a| layout(a, Layout::Calendar)),
     command(Menu::View, "view-timeline", "Timeline", &["<Ctrl><Shift>5"], project, |a| layout(a, Layout::Gantt)),
+    command(
+        Menu::View,
+        "filter",
+        "Filter",
+        &[],
+        |s| project(s) && s.view == View::Items && s.over.is_none() && !s.full,
+        |a| {
+            let button = ui::find_named(a.page.upcast_ref(), "open-filter");
+            button.inspect(|button| pages::show_filter(a, button));
+        },
+    ),
     command(Menu::View, "fold-done", "Fold or open Done", &["<Ctrl><Shift>d"], project, |a| a.fold_done()),
     command(Menu::View, "sidebar", "Sidebar as icons", &["<Ctrl>s"], always, |a| a.toggle_sidebar()),
     command(Menu::Go, "home", "Home", &["<Ctrl>0"], always, |a| a.go(View::Home)),
@@ -163,14 +222,25 @@ pub const COMMANDS: &[Command] = &[
         "back",
         "Go back",
         &["<Alt>Left"],
-        |s| s.full || s.view == View::Insights,
+        |s| s.full || s.view == View::Insights || s.over.is_some(),
         |a| {
+            if a.st.borrow().over.is_some() {
+                return a.close_over();
+            }
             if a.st.borrow().full { a.close_page() } else { crate::insights::close(a) }
         },
     ),
+    command(Menu::Task, "copy-id", "Copy id", &[], task, |a| {
+        with_task(a, |a, id| crate::design::copy(a, &board::name(a, id), &format!("{} copied", board::name(a, id))))
+    }),
+    command(Menu::Task, "archive-task", "Archive", &[], task, |a| {
+        with_task(a, |a, id| picks::archive(a, vec![id.into()]))
+    }),
+    command(Menu::Task, "delete-task", "Delete", &[], task, |a| with_task(a, board::delete_task)),
     command(Menu::Task, "close-task", "Close the task", &[], |s| s.selected.is_some(), |a| a.select(None)),
-    command(Menu::App, "search", "Search and commands", &["<Ctrl>k"], always, dialogs::palette),
-    command(Menu::App, "settings", "Settings", &["<Ctrl>comma"], always, dialogs::settings),
+    command(Menu::App, "search", "Search and commands", &["<Ctrl>k"], always, |a| palette::open(a, "")),
+    command(Menu::App, "commands", "Run a command", &["<Ctrl><Shift>p"], always, |a| palette::open(a, ">")),
+    command(Menu::App, "settings", "Settings", &["<Ctrl>comma"], always, settings::toggle),
     command(Menu::App, "shortcuts", "Keyboard shortcuts", &["<Ctrl>slash"], always, shortcuts),
     command(Menu::App, "check-updates", "Check for updates", &[], always, |a| crate::update::check(a, false)),
     command(Menu::App, "exit", "Exit", &["<Ctrl>q"], always, |a| a.win.close()),
@@ -216,7 +286,7 @@ pub fn digit(app: &A, code: u32, mods: gdk::ModifierType) -> bool {
     let typed = gtk::prelude::WidgetExt::display(&app.win).map_keycode(code).unwrap_or_default();
     let digit = typed.iter().find_map(|(_, key)| key.to_unicode().filter(char::is_ascii_digit));
     let Some(keys) = digit.map(|digit| format!("<Ctrl><Shift>{digit}")) else { return false };
-    let command = COMMANDS.iter().find(|c| c.keys.contains(&keys.as_str()) && (c.on)(&app.st.borrow()));
+    let command = COMMANDS.iter().find(|c| c.keys.contains(&keys.as_str()) && can(&app.st.borrow(), c));
     command.map(|command| (command.run)(app)).is_some()
 }
 
@@ -227,7 +297,7 @@ pub fn update(app: &A) {
     let s = app.st.borrow();
     for command in COMMANDS {
         if let Some(action) = app.win.lookup_action(command.id).and_downcast::<gio::SimpleAction>() {
-            action.set_enabled((command.on)(&s) && (!over || matches!(command.id, "new-task" | "search")));
+            action.set_enabled(can(&s, command) && (!over || matches!(command.id, "new-task" | "search" | "commands")));
         }
     }
 }

@@ -32,7 +32,7 @@ fn key(app: &A) -> String {
     if s.view == View::Items {
         key += &format!("{:?}{:?}", app.project(), s.show);
         if s.layout == Layout::Kanban {
-            key += &format!("{:?}{}{:?}", s.swim, s.backlog_column, folds(&s));
+            key += &format!("{:?}{}{}{:?}", s.swim, s.backlog_column, s.done_shows, folds(&s));
         }
         return key;
     }
@@ -59,7 +59,9 @@ fn key(app: &A) -> String {
     }
     key += &format!("{:?}{:?}{:?}{:?}{:?}", s.modules_list, s.filter, s.show, s.done_days, s.pins);
     match s.view {
-        View::Archived => key += &format!("{:?}{:?}", app.project(), app.store.archived_tasks(s.pid.clone())),
+        View::Archived => {
+            key += &format!("{:?}{:?}{:?}", s.projects, app.project(), app.store.archived_tasks(s.pid.clone()))
+        }
         _ => key += &format!("{:?}{:?}{:?}", app.project(), s.tasks, s.selected),
     }
     key
@@ -465,6 +467,16 @@ fn filter_bar(app: &A, s: &State, says: &gtk::Label) -> gtk::Box {
     let bar = ui::hbox(6);
     bar.add_css_class("ob-filter-bar");
     let chips = ui::hbox(6);
+    if !s.filter.text.is_empty() {
+        let inside = ui::hbox(6);
+        inside.append(&ui::lbl(&format!("Text: {}", s.filter.text), "small"));
+        inside.append(&ui::glyph(Glyph::Icon("close"), 12));
+        let a = app.clone();
+        chips.append(&ui::button(&inside, "pill", "Take away the text", move || {
+            a.st.borrow_mut().filter.text.clear();
+            a.refresh();
+        }));
+    }
     for (title, values) in filters(s) {
         for (_, name, on, id, run) in values {
             if !on(&s.filter, &id) {
@@ -800,6 +812,21 @@ fn archived(app: &A, project: &Project) -> gtk::Widget {
             dialogs::confirm(&a, &format!("Delete “{name}”?"), "This can't be undone.", "Delete", move || {
                 b.act(b.store.delete_task(id.clone()));
             });
+        }));
+        body.append(&row);
+    }
+    let projects = app.store.projects(true).unwrap_or_default();
+    for project in projects.into_iter().filter(|project| project.archived) {
+        let row = ui::hbox(10);
+        row.add_css_class("ob-lrow");
+        row.append(&ui::project_tile(&project, 16));
+        let name = ui::lbl(&project.name, "");
+        name.set_hexpand(true);
+        row.append(&name);
+        row.append(&ui::lbl("Project", "faint small"));
+        let a = app.clone();
+        row.append(&ui::text_button("Restore", "pill", move || {
+            a.act(a.store.set_project_archived(project.id.clone(), false));
         }));
         body.append(&row);
     }

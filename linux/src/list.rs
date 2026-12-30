@@ -482,7 +482,8 @@ impl List {
             let title = field.text().trim().to_string();
             let entry = own.upgrade().and_then(|slot| slot.entry.borrow().clone());
             let Some(Entry::Add(lane)) = entry.as_deref() else { return };
-            if !title.is_empty() && a.act(a.store.create_task(lane.clone(), title, true)).is_some() {
+            if !title.is_empty() && a.act(a.store.create_task(lane.clone(), title, a.st.borrow().new_on_top)).is_some()
+            {
                 field.set_text("");
             }
         });

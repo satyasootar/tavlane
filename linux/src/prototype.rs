@@ -140,6 +140,7 @@ pub fn open(app: &A, id: &str) {
     {
         let mut s = app.st.borrow_mut();
         s.view = crate::View::Design;
+        s.over = None;
         s.selected = None;
         s.full = false;
         s.prototype = Some(id.to_string());

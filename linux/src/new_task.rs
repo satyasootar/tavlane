@@ -195,6 +195,16 @@ pub fn in_module(app: &A, module: &str) -> Option<Draft> {
     Some(draft)
 }
 
+/// Opens the window with a title: what Search didn't find.
+pub fn named(app: &A, title: &str) {
+    let lane = {
+        let s = app.st.borrow();
+        let lane = s.lanes.iter().find(|lane| lane.status == TaskStatus::Todo).or(s.lanes.first());
+        lane.map(|lane| Draft { title: title.into(), ..Draft::new(s.pid.clone(), lane.id.clone()) })
+    };
+    lane.into_iter().for_each(|draft| begin(app, draft));
+}
+
 /// A draft of a task due on a day, in the open project.
 pub fn on_day(app: &A, lane: String, title: String, day: String) -> Draft {
     let project = app.st.borrow().pid.clone();
@@ -771,7 +781,8 @@ impl NewTask {
             app.error("The start date is after the due date.");
             return None;
         }
-        let task = app.act(app.store.create_task(draft.lane.clone(), draft.title.clone(), false))?;
+        let task =
+            app.act(app.store.create_task(draft.lane.clone(), draft.title.clone(), app.st.borrow().new_on_top))?;
         // A prototype that has a task keeps it.
         if let Some(id) = &draft.prototype
             && app.store.prototype(id.clone()).is_ok_and(|one| one.task_id.is_none())

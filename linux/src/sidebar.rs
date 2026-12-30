@@ -74,7 +74,7 @@ fn key(app: &A) -> String {
         .collect();
     let next = next_up(&s).map(|(t, live)| (&t.id, &t.title, &t.agent, t.agent_session, live));
     let looks = (app.dark(), app.accent().css(), s.sidebar_shown(), s.planning, s.up_next, s.tint);
-    let shows = (looks, s.view, &s.pid, &s.filter, counts(&s), next);
+    let shows = (looks, s.over, s.view, &s.pid, &s.filter, counts(&s), next);
     let designs = (&s.pages, &s.pinned_designs, app.designs.borrow().editor.page.clone(), &s.prototype);
     format!(
         "{shows:?}{designs:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}",
@@ -114,7 +114,9 @@ fn left_controls() -> gtk::WindowControls {
 
 /// Selected only when no module or label narrows the page: then that row is the selected one.
 fn here(s: &State, view: View) -> bool {
-    (s.view == view || (s.view, view) == (View::Insights, View::Items)) && (view != View::Items || !s.filter.active())
+    s.over.is_none()
+        && (s.view == view || (s.view, view) == (View::Insights, View::Items))
+        && (view != View::Items || !s.filter.active())
 }
 
 fn whole(app: &A) {
@@ -142,7 +144,7 @@ fn whole(app: &A) {
     switcher.set_hexpand(true);
     top.append(&switcher);
     let a = app.clone();
-    top.append(&ui::button(&ui::icon("search"), "bare", "Search (Ctrl K)", move || dialogs::palette(&a)));
+    top.append(&ui::button(&ui::icon("search"), "bare", "Search (Ctrl K)", move || crate::palette::open(&a, "")));
     let handle = gtk::WindowHandle::new();
     handle.set_child(Some(&top));
     bar.append(&handle);
@@ -218,7 +220,7 @@ fn whole(app: &A) {
 
 type AppIcon = (&'static str, &'static str, &'static str, fn(&A));
 const APP_ICONS: [AppIcon; 2] = [
-    ("gear", "Settings (Ctrl ,)", "sidebar-settings", dialogs::settings),
+    ("gear", "Settings (Ctrl ,)", "sidebar-settings", crate::settings::toggle),
     ("archive", "Archive", "sidebar-archive", |a| a.go(View::Archived)),
 ];
 
@@ -387,7 +389,13 @@ fn strip(app: &A) {
     };
     let top = ui::vbox(2);
     top.append(&left_controls());
-    top.append(&button("search", "Search (Ctrl K)", "sidebar-search", false, Box::new(dialogs::palette)));
+    top.append(&button(
+        "search",
+        "Search (Ctrl K)",
+        "sidebar-search",
+        false,
+        Box::new(|a| crate::palette::open(a, "")),
+    ));
     top.set_margin_top(6);
     let handle = gtk::WindowHandle::new();
     handle.set_child(Some(&top));

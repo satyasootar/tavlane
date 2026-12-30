@@ -378,3 +378,35 @@ button.ob-bare.ob-quiet-row:hover { color: @text; }
 .ob-bar { color: @text2; }
 .ob-bar:hover, .ob-bar:focus { color: @accent; }
 .ob-bar:focus-visible { outline: 2px solid @accent; outline-offset: -2px; border-radius: 6px; }
+
+/* Search (palette.rs): the keyboard stays in the field, so the chosen row has the only fill. */
+.ob-find-top { min-height: 51px; padding: 0 12px 0 18px; border-bottom: 1px solid @line; }
+entry.ob-find { font-size: 15px; background: none; }
+.ob-find-list { padding: 6px 8px 8px 8px; }
+.ob-find-group { font-size: 12px; font-weight: 600; color: @text3; padding: 10px 10px 5px 10px; }
+.ob-find-row { min-height: 36px; padding: 0 10px; border-radius: 6px; }
+.ob-find-row > drawingarea { color: @text2; }
+.ob-find-row.ob-on { background: @selected; }
+.ob-find-foot { min-height: 35px; padding: 0 16px; background: @sunk; border-top: 1px solid @line; border-radius: 0 0 9px 9px; }
+
+/* Settings, and a project's own (settings.rs). */
+.ob-groups { padding: 20px 10px; min-width: 187px; border-right: 1px solid @line; }
+.ob-group-tabs { padding: 8px 12px; border-bottom: 1px solid @line; }
+button.ob-group { min-height: 30px; padding: 0 9px; }
+button.ob-group.ob-sel { background: @selected; color: @text; font-weight: 600; }
+.ob-settings { padding: 28px 56px 48px 56px; }
+.ob-settings > .ob-h2 { margin-bottom: 8px; }
+.ob-setting-section { font-weight: 600; font-size: 14px; padding: 28px 0 4px 0; }
+.ob-setting { min-height: 59px; padding: 0; border-bottom: 1px solid @line; }
+.ob-setting > box { padding: 8px 0; }
+.ob-setting > .ob-tabs, .ob-setting > .ob-hands { padding: 2px; }
+.ob-marked { background: @wash; box-shadow: 0 0 0 8px @wash; border-radius: 2px; }
+.ob-ready { color: @done; }
+.ob-tool-letter { min-width: 30px; min-height: 30px; border: 1px solid @line; border-radius: 8px; background: @raised; color: @text2; font-weight: 600; }
+.ob-looks { padding: 8px 0 12px 0; }
+button.ob-look { padding: 0; min-height: 0; border: 1px solid @strong; border-radius: 8px; background: @raised; box-shadow: none; color: @text; font-weight: 400; outline-offset: 2px; }
+button.ob-look:hover { background: @hover; }
+button.ob-look.ob-on { box-shadow: 0 0 0 1px @accent; border-color: @accent; }
+.ob-look-name { padding: 8px 10px; }
+.ob-about { padding: 8px 0 20px 0; border-bottom: 1px solid @line; }
+button.ob-result { min-height: 40px; padding: 0 8px; margin: 0 -8px; color: @text; }

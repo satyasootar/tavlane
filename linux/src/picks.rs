@@ -437,7 +437,7 @@ fn rows(app: &A, what: Pick, ids: &Rc<Vec<String>>) -> Vec<Row> {
 }
 
 /// The values of `what` for tasks of the store.
-fn of_tasks(app: &A, what: Pick, ids: Vec<String>) -> Source {
+pub fn of_tasks(app: &A, what: Pick, ids: Vec<String>) -> Source {
     let ids = Rc::new(ids);
     let days: Vec<Option<String>> =
         ids.iter().filter_map(|id| app.task(id)).map(|task| day_of(what, &task).clone()).collect();

@@ -904,7 +904,7 @@ fn open_lane(app: &A, s: &State, lane: &Lane, column: usize) -> (Rc<Place>, Head
     let (a, id) = (app.clone(), lane.id.clone());
     field.connect_activate(move |field| {
         let title = field.text().trim().to_string();
-        if !title.is_empty() && a.act(a.store.create_task(id.clone(), title, true)).is_some() {
+        if !title.is_empty() && a.act(a.store.create_task(id.clone(), title, a.st.borrow().new_on_top)).is_some() {
             field.set_text("");
         }
     });
@@ -1037,7 +1037,12 @@ fn of_place<'a>(s: &'a State, lane: &Lane, group: Option<&Group>) -> Vec<&'a Tas
 }
 
 fn columns(s: &State) -> Vec<&Lane> {
-    s.lanes.iter().filter(|l| s.backlog_column || l.status != TaskStatus::Backlog).collect()
+    let shows = |lane: &&Lane| match lane.status {
+        TaskStatus::Backlog => s.backlog_column,
+        TaskStatus::Done => s.done_shows != 2,
+        _ => true,
+    };
+    s.lanes.iter().filter(shows).collect()
 }
 
 pub fn build(app: &A, s: &State) -> (gtk::Widget, Board) {

@@ -18,7 +18,7 @@ use crate::{A, Filter, State, View, gantt, motion, overview, pages, toasts, wrap
 const TALLEST: f64 = 139.0;
 
 pub fn open(app: &A) {
-    app.st.borrow_mut().view = View::Insights;
+    app.go(View::Insights);
     app.refresh();
 }
 

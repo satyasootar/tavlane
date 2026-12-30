@@ -243,6 +243,15 @@ pub fn column(child: &impl IsA<gtk::Widget>, most: i32) -> gtk::Box {
     holder
 }
 
+/// A child at the left, at most `most` wide.
+pub fn at_left(child: &impl IsA<gtk::Widget>, most: i32) -> gtk::Box {
+    let holder = column(child, most);
+    if let Some(layout) = holder.layout_manager().and_downcast::<Column>() {
+        layout.imp().left.set(true);
+    }
+    holder
+}
+
 /// A child at the left, at most `most` wide, that can be cut at `fold` high (`fold`). `told` hears whether
 /// it is longer than that; a line more or less isn't.
 pub fn folding(child: &impl IsA<gtk::Widget>, most: i32, fold: i32, told: impl Fn(bool) + 'static) -> gtk::Box {

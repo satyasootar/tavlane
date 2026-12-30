@@ -30,7 +30,7 @@ const HEADINGS: [&str; 3] = ["What it is", "How it is built", "Rules to follow"]
 // ---- the rules, the same as the Windows app's `ProjectOverview.cs`: change both ----
 
 /// What to do next: late first (the longest late at the top), then due today, then To Do in the core's order.
-fn next<'a>(tasks: &'a [TaskItem], today: &str) -> Vec<&'a TaskItem> {
+pub fn next<'a>(tasks: &'a [TaskItem], today: &str) -> Vec<&'a TaskItem> {
     let due = |task: &TaskItem| task.due_date.as_deref().is_some_and(|day| day <= today);
     let wanted = |task: &&TaskItem| task.status != TaskStatus::Done && (due(task) || task.status == TaskStatus::Todo);
     let mut next: Vec<&TaskItem> = tasks.iter().filter(wanted).collect();
@@ -121,7 +121,7 @@ This replaces the project's notes, so keep what is still true of them."
 }
 
 /// A path as people write it: `~` for the home folder.
-fn short_path(path: &str, home: &str) -> String {
+pub fn short_path(path: &str, home: &str) -> String {
     let home = home.trim_end_matches('/');
     match path.strip_prefix(home).filter(|rest| !home.is_empty() && (rest.is_empty() || rest.starts_with('/'))) {
         Some(rest) => format!("~{rest}"),

@@ -167,7 +167,11 @@ pub fn opened(app: &A, page: Option<&str>) {
 pub fn open_page(app: &A, page: &str, choose: Option<Vec<String>>) {
     opened(app, Some(page));
     app.designs.borrow_mut().go = choose;
-    app.st.borrow_mut().view = View::Design;
+    {
+        let mut s = app.st.borrow_mut();
+        s.over = None;
+        s.view = View::Design;
+    }
     app.refresh();
 }
 

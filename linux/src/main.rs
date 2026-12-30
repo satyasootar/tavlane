@@ -5,6 +5,7 @@
 //! again only when it changes; the Tasks views then bring their own cards and rows up to date. Started with arguments, the same
 //! executable is the `tavlane` agent command and never opens a display.
 
+mod agents;
 mod assets;
 mod board;
 mod calendar;
@@ -31,6 +32,7 @@ mod motion;
 mod new_task;
 mod overview;
 mod pages;
+mod palette;
 mod panel;
 mod pen;
 mod pickers;
@@ -38,6 +40,7 @@ mod picks;
 mod pictures;
 mod progress;
 mod prototype;
+mod settings;
 mod sidebar;
 mod spreadsheet;
 mod syntax;
@@ -81,6 +84,12 @@ pub enum View {
     Insights,
 }
 
+/// A page over the one that is open, which is as it was when it closes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Over {
+    Settings,
+}
+
 /// How the Work items page lays its items out.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Layout {
@@ -112,6 +121,8 @@ pub struct Filter {
     pub lanes: Vec<String>,
     /// Only open items past their due date.
     pub late: bool,
+    /// Words that each have to be in the title or a text: what Search was looking for.
+    pub text: String,
 }
 
 impl Filter {
@@ -135,6 +146,10 @@ impl Filter {
             && (self.modules.is_empty() || self.modules.iter().any(|id| id == task.module_id.as_deref().unwrap_or("")))
             && (self.lanes.is_empty() || self.lanes.contains(&task.lane_id))
             && (!self.late || pages::is_overdue(task, &ui::today()))
+            && self.text.to_lowercase().split_whitespace().all(|word| {
+                let has = |text: &str| text.to_lowercase().contains(word);
+                has(&task.title) || has(&task.notes) || has(&task.how_to_test)
+            })
     }
 }
 
@@ -166,6 +181,11 @@ pub struct State {
     /// The current project's id; empty when there are no projects.
     pub pid: String,
     pub view: View,
+    /// What lies over the page, and the group of settings that was open last.
+    pub over: Option<Over>,
+    pub settings_pane: settings::Pane,
+    /// What was opened or run last, the newest first: see `palette::note`.
+    pub recent: Vec<String>,
     pub layout: Layout,
     /// The Modules page shows one module a row instead of cards.
     pub modules_list: bool,
@@ -229,6 +249,16 @@ pub struct State {
     pub dense: bool,
     /// Done lanes show items finished in this many days; 0 shows all.
     pub done_days: i64,
+    /// Done lanes start folded (0) or open (1), or are not on the Board (2).
+    pub done_shows: u8,
+    /// New tasks go to the top of their lane.
+    pub new_on_top: bool,
+    /// The app opens on Home, not on the last project.
+    pub launch_home: bool,
+    /// Scrolling sideways over the sidebar goes to the next project.
+    pub swipe: bool,
+    /// An export beside the store once a day.
+    pub backups: bool,
     /// The app icon chosen in Settings, like `tavlane-dark`.
     pub icon: String,
     /// Look for a new version once a day, and the day it last looked (`2026-12-22`).
@@ -253,7 +283,7 @@ impl State {
     }
 
     pub fn folded(&self, lane: &Lane) -> bool {
-        self.folded.get(&lane.id).copied().unwrap_or(lane.status == TaskStatus::Done)
+        self.folded.get(&lane.id).copied().unwrap_or(lane.status == TaskStatus::Done && self.done_shows == 0)
     }
 
     /// The task commands work on: the one with the keyboard, else the open one.
@@ -283,6 +313,10 @@ pub struct App {
     pub panel: gtk::Box,
     pub scrim: gtk::Box,
     pub full_page: gtk::Box,
+    /// Settings and the other pages over the page, and what had the keyboard before.
+    pub over_page: gtk::Box,
+    before_over: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
+    pub settings: RefCell<Option<Rc<settings::Page>>>,
     pub st: RefCell<State>,
     /// Scroll positions by name, so a rebuilt board stays where it was.
     pub scroll: RefCell<HashMap<String, gtk::Adjustment>>,
@@ -455,6 +489,12 @@ impl App {
     fn rebuild(self: &Rc<Self>) {
         self.pending.set(false);
         self.reload();
+        {
+            let mut s = self.st.borrow_mut();
+            for what in palette::open_now(self, &s) {
+                palette::note(&mut s, what);
+            }
+        }
         self.restyle();
         if self.st.borrow().dense {
             self.page.add_css_class("ob-dense");
@@ -467,6 +507,51 @@ impl App {
         pages::build(self);
         panel::build(self);
         task_page::build(self);
+        self.build_over();
+    }
+
+    /// Shows a page over the one that is open.
+    pub fn open_over(self: &Rc<Self>, over: Over) {
+        self.save_texts();
+        if self.st.borrow_mut().over.replace(over).is_none() {
+            let now = gtk::prelude::RootExt::focus(&self.win);
+            self.before_over.replace(now.map(|now| now.downgrade()));
+        }
+        self.refresh();
+    }
+
+    pub fn close_over(self: &Rc<Self>) {
+        self.st.borrow_mut().over = None;
+        self.refresh();
+    }
+
+    fn build_over(self: &Rc<Self>) {
+        let over = self.st.borrow().over;
+        let opens = over.is_some() && !self.over_page.is_visible();
+        for under in [&self.page, &self.panel, &self.full_page] {
+            if opens {
+                self.let_go(under);
+            }
+            under.set_can_focus(over.is_none());
+        }
+        match over {
+            Some(Over::Settings) => settings::build(self),
+            None if self.over_page.is_visible() => {
+                self.let_go(&self.over_page);
+                self.over_page.set_visible(false);
+                self.settings.replace(None);
+                ui::clear(&self.over_page);
+                match self.before_over.take().and_then(|w| w.upgrade()).filter(|w| w.is_mapped()) {
+                    Some(before) => drop(before.grab_focus()),
+                    None => self.refocus(),
+                }
+            }
+            None => {}
+        }
+        if opens {
+            self.over_page.set_visible(true);
+            settings::focus(self);
+        }
     }
 
     /// The window's width; before it has one, the width it will open with.
@@ -502,6 +587,7 @@ impl App {
                 s.steps = s.lanes.iter().flat_map(|lane| pages::shown(&s, lane)).map(|t| t.id.clone()).collect();
             }
             s.full = true;
+            s.over = None;
             s.selected = Some(task.id);
             s.focused = None;
         }
@@ -540,6 +626,7 @@ impl App {
             }
             s.selected = None;
             s.full = false;
+            s.over = None;
             s.prototype = None;
             s.pid.clone()
         };
@@ -562,8 +649,10 @@ impl App {
             let project = s.projects.iter().find(|p| p.id == s.pid && s.view != View::Home).map(|p| p.name.clone());
             let open = s.prototype.as_ref().filter(|_| s.view == View::Design);
             let name = open.and_then(|id| self.store.prototype(id.clone()).ok()).map(|one| one.name);
-            let task = task.or(name);
+            let task = task.or(name).filter(|_| s.over.is_none());
+            let project = project.filter(|_| s.over.is_none());
             let page = match s.view {
+                _ if s.over.is_some() => "Settings",
                 View::Home => "Home",
                 _ if project.is_none() => "Tavlane",
                 View::Overview => "Overview",
@@ -630,6 +719,16 @@ impl App {
             s.insights_archived
         );
         text += &format!("pinnedDesigns={}\n", s.pinned_designs.join(","));
+        text += &format!(
+            "settingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\n",
+            settings::PANES.iter().find(|(pane, ..)| *pane == s.settings_pane).map_or("", |(_, id, ..)| id),
+            s.recent.join(","),
+            s.done_shows,
+            s.new_on_top,
+            s.launch_home,
+            s.swipe,
+            s.backups
+        );
         let path = settings_path();
         if let Some(folder) = path.parent() {
             let _ = std::fs::create_dir_all(folder);
@@ -640,6 +739,7 @@ impl App {
     pub fn go(self: &Rc<Self>, view: View) {
         {
             let mut s = self.st.borrow_mut();
+            s.over = None;
             s.view = view;
             s.prototype = None;
             s.filter = Filter::default();
@@ -654,6 +754,7 @@ impl App {
     pub fn open_project(self: &Rc<Self>, pid: &str) {
         {
             let mut s = self.st.borrow_mut();
+            s.over = None;
             if s.pid != pid {
                 s.pid = pid.to_string();
                 s.selected = None;
@@ -675,6 +776,7 @@ impl App {
         {
             let mut s = self.st.borrow_mut();
             s.selected = id;
+            s.over = None;
             s.full = false;
         }
         self.refresh();
@@ -685,6 +787,7 @@ impl App {
         {
             let mut s = self.st.borrow_mut();
             s.pid = task.project_id.clone();
+            s.over = None;
             s.view = View::Items;
             s.filter = Filter::default();
             s.selected = Some(task.id.clone());
@@ -709,6 +812,7 @@ impl App {
     pub fn show_items(self: &Rc<Self>, filter: Filter) {
         {
             let mut s = self.st.borrow_mut();
+            s.over = None;
             s.view = View::Items;
             s.filter = filter;
             if std::mem::take(&mut s.full) {
@@ -748,7 +852,11 @@ impl App {
     }
 
     pub fn set_layout(self: &Rc<Self>, layout: Layout) {
-        self.st.borrow_mut().layout = layout;
+        {
+            let mut s = self.st.borrow_mut();
+            s.over = None;
+            s.layout = layout;
+        }
         self.save_settings();
         self.refresh();
     }
@@ -863,7 +971,7 @@ impl App {
         }
     }
 
-    fn backups(&self) -> PathBuf {
+    pub fn backups(&self) -> PathBuf {
         Path::new(&self.store_path).parent().unwrap_or(Path::new(".")).join("Backups")
     }
 
@@ -910,6 +1018,8 @@ fn load_settings(state: &mut State) {
     state.timeline_scale = 1;
     state.panel_width = panel::WIDTH;
     state.updates = true;
+    state.swipe = true;
+    state.backups = true;
     let Ok(text) = std::fs::read_to_string(settings_path()) else { return };
     for line in text.lines() {
         let Some((key, value)) = line.split_once('=') else { continue };
@@ -954,6 +1064,16 @@ fn load_settings(state: &mut State) {
             "pinnedDesigns" => {
                 state.pinned_designs = value.split(',').filter(|id| !id.is_empty()).map(str::to_string).collect()
             }
+            "settingsTab" => {
+                let pane = settings::PANES.iter().find(|(_, id, ..)| *id == value);
+                state.settings_pane = pane.map(|(pane, ..)| *pane).unwrap_or_default()
+            }
+            "recent" => state.recent = value.split(',').filter(|one| !one.is_empty()).map(str::to_string).collect(),
+            "doneShows" => state.done_shows = value.parse().unwrap_or(0),
+            "newOnTop" => state.new_on_top = value == "true",
+            "launchHome" => state.launch_home = value == "true",
+            "swipe" => state.swipe = value != "false",
+            "backups" => state.backups = value != "false",
             "planning" => state.planning = value != "false",
             "upNext" => state.up_next = value != "false",
             "calendarWeek" => state.calendar_week = value == "true",
@@ -1094,7 +1214,8 @@ fn build(application: &gtk::Application) {
     let scrim = ui::hbox(0);
     scrim.add_css_class("ob-scrim");
     let full_page = ui::vbox(0);
-    for shade in [&scrim, &panel, &full_page] {
+    let over_page = ui::vbox(0);
+    for shade in [&scrim, &panel, &full_page, &over_page] {
         shade.set_visible(false);
         over.add_overlay(shade);
     }
@@ -1122,6 +1243,9 @@ fn build(application: &gtk::Application) {
 
     let mut state = State::default();
     load_settings(&mut state);
+    if state.launch_home {
+        state.view = View::Home;
+    }
     assets::ensure_icon(&state.icon);
     let app = Rc::new(App {
         store,
@@ -1134,6 +1258,9 @@ fn build(application: &gtk::Application) {
         panel,
         scrim,
         full_page,
+        over_page,
+        before_over: RefCell::default(),
+        settings: RefCell::default(),
         st: RefCell::new(state),
         scroll: RefCell::default(),
         task_panel: RefCell::default(),
@@ -1198,6 +1325,9 @@ fn build(application: &gtk::Application) {
     swipe.connect_scroll_begin(move |_| reset.set(0.0));
     let a = app.clone();
     swipe.connect_scroll(move |swipe, dx, _| {
+        if !a.st.borrow().swipe {
+            return glib::Propagation::Proceed;
+        }
         let surface = swipe.unit() == gdk::ScrollUnit::Surface;
         let total: f64 = travelled.get() + dx;
         // NaN marks a swipe that already switched; it stays NaN until the next one begins.
@@ -1237,6 +1367,10 @@ fn build(application: &gtk::Application) {
         if key != gdk::Key::Escape {
             return if menu::digit(&a, code, mods) { glib::Propagation::Stop } else { glib::Propagation::Proceed };
         }
+        if a.st.borrow().over.is_some() {
+            a.close_over();
+            return glib::Propagation::Stop;
+        }
         if !a.st.borrow().chosen.is_empty() {
             a.st.borrow_mut().chosen.clear();
             a.refresh();
@@ -1266,8 +1400,10 @@ fn build(application: &gtk::Application) {
     let back = gtk::GestureClick::builder().button(8).build();
     let a = app.clone();
     back.connect_pressed(move |_, _, _, _| {
-        let full = a.st.borrow().full;
-        if full {
+        let (full, over) = (a.st.borrow().full, a.st.borrow().over.is_some());
+        if over {
+            a.close_over();
+        } else if full {
             a.close_page();
         } else if a.st.borrow().prototype.is_some() {
             prototype::close(&a);
@@ -1279,6 +1415,7 @@ fn build(application: &gtk::Application) {
     let a = app.clone();
     win.connect_close_request(move |_| {
         a.save_texts();
+        a.save_settings();
         pictures::forget();
         glib::Propagation::Proceed
     });
@@ -1298,7 +1435,7 @@ fn build(application: &gtk::Application) {
         {
             a.refresh();
         }
-        if ticks.replace(ticks.get() + 1).is_multiple_of(3600) {
+        if ticks.replace(ticks.get() + 1).is_multiple_of(3600) && a.st.borrow().backups {
             a.back_up_if_due();
         }
         glib::ControlFlow::Continue
@@ -1308,8 +1445,21 @@ fn build(application: &gtk::Application) {
     app.rebuild();
     win.present();
     match page.as_deref() {
-        Some("search") => dialogs::palette(&app),
-        Some("settings") => dialogs::settings(&app),
+        Some(state) if state.starts_with("search") => palette::open(
+            &app,
+            match state {
+                "search-find" => "export",
+                "search-nothing" => "a page about cats",
+                _ => "",
+            },
+        ),
+        Some(state) if state.starts_with("settings") => {
+            let wanted = state.strip_prefix("settings-").unwrap_or("appearance");
+            if let Some((pane, ..)) = settings::PANES.iter().find(|(_, id, ..)| *id == wanted) {
+                app.st.borrow_mut().settings_pane = *pane;
+            }
+            settings::open(&app);
+        }
         Some(state) if state.starts_with("new-task") => {
             new_task::open(&app, None);
             let (a, state) = (app.clone(), state.to_string());

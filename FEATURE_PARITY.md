@@ -30,7 +30,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 102 | 14 | 62 | 178 |
 | Windows | 137 | 26 | 15 | 178 |
-| Linux | 92 | 44 | 42 | 178 |
+| Linux | 104 | 38 | 36 | 178 |
 
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
@@ -49,7 +49,7 @@ Headline gaps:
   `save_project_settings`) — so no connectors UI, no outside links, and history restore
   only for a task, on its full page.
 - **Linux** has a solid core GUI but the longest missing list (no connectors,
-  designs, settings search, launch failure screen). Its single binary delegates all arguments to the core CLI, so it is
+  launch failure screen). Its single binary delegates all arguments to the core CLI, so it is
   **CLI-complete** despite the GUI gaps.
 - **Cycles are missing in all three GUIs and in the CLI/MCP**: the core store has full CRUD
   (reachable only through UniFFI/FFI, called by no GUI); cycle data round-trips through
@@ -67,7 +67,7 @@ Headline gaps:
 | Page frame (rounded card inset around the page) | ✅ width/corner/full-screen options | ✅ same options, Ctrl+Alt+F | ◐ fixed card (12px corners, 8px inset, none on the left beside the sidebar), always on; no options or shortcut |
 | Window size/position persisted | ✅ frame autosaved by name | ✅ bounds incl. maximized, 800×560 min | ❌ no persistence in code |
 | Launch failure screen + error surfacing | ✅ "Can't Open Your Data" + error alert | ✅ failure window + closable InfoBar | ◐ no failure screen: a store that won't open prints to stderr and quits; AlertDialog on failed actions |
-| One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ New task and Search over the window, one at a time (`layer.rs`); the older modal dialogs are independent |
+| One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ New task and Search over the window (`layer.rs`), Settings over the page; the older modal dialogs are independent |
 | Project dots + number-key project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ◐ no dots: a switcher under the project's name (Ctrl+P) lists the projects with open counts and Alt+1–9, filters from nine on, reorders by dragging; Alt+1–9, Ctrl+Alt+←/→, Ctrl+Tab, the swipe | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
 | Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
@@ -125,7 +125,7 @@ Headline gaps:
 | Delete key deletes selected task, Esc deselects | ✅ ⌫ on board and List (honours confirm setting); Esc on board and in panel | ◐ board: Delete (honours confirm setting) and Esc; no Esc in List or panel | ✅ Delete on a card or row (asks first); Esc clears the ticked rows, then closes the panel |
 | Keyboard move to prev/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ✅ on the card or row with the keyboard, else the open task; to the top of the lane |
 | Done lanes time window (7d/30d/all) | ✅ | ✅ | ✅ |
-| Done lanes collapse/hide (Expanded / Collapsed rail / Hidden) | ❌ | ✅ per-project setting, collapsed by default, List drawer, drag-to-Done drop target, Ctrl+Shift+D | ◐ a strip, folded at first, kept, Ctrl+Shift+D; no Hidden |
+| Done lanes collapse/hide (Expanded / Collapsed rail / Hidden) | ❌ | ✅ per-project setting, collapsed by default, List drawer, drag-to-Done drop target, Ctrl+Shift+D | ✅ Folded, Open, Hidden in Settings; Ctrl+Shift+D |
 | Any lane folds to a narrow strip (kept per project) that still takes a dropped card | ❌ | ✅ Collapse button in the lane header and the lane menu, open by clicking the strip or Return on it; shared with the List view's groups | ✅ |
 | Board by keyboard: arrows between cards and lanes, pick a card up with Space and move it with the arrows (each step announced), Ctrl+[ and Ctrl+] a lane left or right, Ctrl+Return finishes | ❌ | ✅ | ✅ each step said in a message |
 | Undo after a card is moved to Done (a message for 5 seconds) | ❌ | ✅ | ✅ after every move |
@@ -194,11 +194,11 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Cross-project search: projects, tasks, modules | ✅ core-ranked; 40 tasks, ≤8 projects, ≤8 modules | ✅ core-ranked; what is loaded at once, other projects 40 ms later under it; 5 a group, 12 in all, then Show all tasks (the List with the text as a filter) | ◐ core `search`; 12 tasks, ≤8 projects, ≤8 modules; list doesn't scroll |
-| Settings reachable from palette | ✅ opens pane, scrolls, highlights row | ✅ opens pane and highlights the card | ❌ settings are not searchable |
-| Palette command breadth | ✅ ~28 command builders (navigation, project, tab, layout, swimlanes, task actions, connectors), expanded per project/lane; no import/export | ✅ every command of the app menu that can run now, with its shortcut, plus status, priority, module, pin, and theme; no connector commands | ◐ 9 hardcoded commands (new item/project, home, Kanban, List, sidebar, settings, export, import), matched by title substring, no keywords |
-| Labels as search results | ❌ (label names are match fields, not results) | ✅ after `#` | ❌ |
-| Search prefixes (`>` commands, `#` labels and modules, `@` with an agent) and commands that ask a second thing (Change status lists the lanes) | ❌ | ✅ | ❌ |
+| Cross-project search: projects, tasks, modules | ✅ core-ranked; 40 tasks, ≤8 projects, ≤8 modules | ✅ core-ranked; what is loaded at once, other projects 40 ms later under it; 5 a group, 12 in all, then Show all tasks (the List with the text as a filter) | ✅ `palette.rs`: the open project's tasks and designs at once, the core's answer for every project under them as Also found |
+| Settings reachable from palette | ✅ opens pane, scrolls, highlights row | ✅ opens pane and highlights the card | ✅ opens the group with the row marked |
+| Palette command breadth | ✅ ~28 command builders (navigation, project, tab, layout, swimlanes, task actions, connectors), expanded per project/lane; no import/export | ✅ every command of the app menu that can run now, with its shortcut, plus status, priority, module, pin, and theme; no connector commands | ✅ every command of the app menu that can run now, named for its task or project, and a few more |
+| Labels as search results | ❌ (label names are match fields, not results) | ✅ after `#` | ✅ opens the List filtered |
+| Search prefixes (`>` commands, `#` labels and modules, `@` with an agent) and commands that ask a second thing (Change status lists the lanes) | ❌ | ✅ | ✅ Ctrl+Shift+P opens it with `>` |
 | Empty-query project switcher | ✅ all projects + 2 new commands | ✅ the last five things opened + five commands that fit the page (projects are in the switcher, Ctrl+P) | ❌ only the 9 commands; results appear on typing, above the commands |
 
 ## 8. Links, commits, history & agent claims
@@ -225,15 +225,15 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Settings window with panes + search jump-to-setting | ✅ 880×700 default (resizable, Esc clears search then closes), 7 panes, ⌘F search, ⌘K handoff, scroll + highlight | ✅ a page of the main window in six groups (General, Appearance, Tasks, Agents, Data, About; no Connectors), Esc clears the search then closes it, Ctrl+F search, Ctrl+K handoff | ◐ single 440px modal, subset of controls, no search, no panes |
-| Appearance system/light/dark + accent choice | ✅ follows system accent option | ✅ accent from the open project's color by default, or Windows' accent, or one of nine; never a button's fill | ✅ follows GNOME scheme/accent when available (other desktops: light unless set); accent defaults to blue, system accent is opt-in |
+| Settings window with panes + search jump-to-setting | ✅ 880×700 default (resizable, Esc clears search then closes), 7 panes, ⌘F search, ⌘K handoff, scroll + highlight | ✅ a page of the main window in six groups (General, Appearance, Tasks, Agents, Data, About; no Connectors), Esc clears the search then closes it, Ctrl+F search, Ctrl+K handoff | ✅ `settings.rs`: a page over the open one, six groups, Ctrl+F |
+| Appearance system/light/dark + accent choice | ✅ follows system accent option | ✅ accent from the open project's color by default, or Windows' accent, or one of nine; never a button's fill | ✅ three cards; the accent is the project's color, the desktop's, or one of nine |
 | Animations on or off in Settings | ❌ follows the system only | ✅ Settings › Appearance › Animations; Windows' Animation effects setting and high contrast turn them off too | ✅ Settings; the desktop's setting turns them off too |
 | Global interface style (glass vs solid everywhere) | ✅ Liquid Glass / Solid setting | ◐ experimental "tinted search and menus" toggle only | ◐ translucent CSS on board cards only |
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Glass" is a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ a panel beside the sidebar: named palettes, Strength and Grain sliders, Show in, Reset; Strength 0 draws no colour | ✅ the Windows panel: palettes by name, Strength and Grain sliders, Show in, Reset |
 | Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ✅ in the theme panel and Settings |
-| App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ❌ on purpose: always the Tavlane logo | ◐ only the Tavlane logo in its two looks; name-only dropdown, no thumbnails; writes hicolor PNG |
-| Open at launch (Home or last project) | ✅ | ✅ | ◐ last project restored; no setting |
+| App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ❌ on purpose: always the Tavlane logo | ◐ the Tavlane logo in its two looks |
+| Open at launch (Home or last project) | ✅ | ✅ | ✅ |
 | Settings storage | ✅ UserDefaults | ✅ `settings.json` beside the store | ✅ key=value file in XDG config |
 
 ## 10. Import, export & backup
@@ -244,8 +244,8 @@ Headline gaps:
 | Export one project | ✅ Project menu | ✅ Project menu | ✅ Project menu |
 | Import with Merge / Replace All | ✅ mode alert, summary alert | ✅ mode dialog, summary dialog | ✅ confirm dialog (merge default); Replace writes a safety backup first; summary in a generic message dialog |
 | Import older export versions (v1–13) | ✅ same core importer | ✅ | ✅ |
-| Automatic daily backup, keep newest 14, Back Up Now | ✅ launch check + Data pane | ✅ hourly timer + Data pane button | ◐ startup/hourly check, keeps 14 (pre-import backups count, and one skips that day's automatic backup); no Back Up Now, no on/off setting |
-| Open data file / backups folder in file manager | ✅ "Show in Finder" | ✅ Explorer select/open | ❌ store path shown, no open action |
+| Automatic daily backup, keep newest 14, Back Up Now | ✅ launch check + Data pane | ✅ hourly timer + Data pane button | ✅ also Back up now, Show backups, and a switch |
+| Open data file / backups folder in file manager | ✅ "Show in Finder" | ✅ Explorer select/open | ✅ |
 
 ## 11. Connectors
 
@@ -269,7 +269,7 @@ Headline gaps:
 | CLI available from shipped install | ✅ app binary itself, via `Contents/Helpers/tavlane` symlink | ◐ separate `bin\tavlane.exe`; GUI ignores its own argv | ✅ same binary: any argument runs the CLI |
 | MCP server (`tavlane mcp`) | ✅ same binary | ✅ `bin\tavlane.exe mcp`; Settings › Agents copies the set-up for Claude Code (Windows and WSL), Codex, Gemini CLI, and an `mcp.json`, tests each of them, and says which agent used it last | ✅ same binary |
 | Sync feed `changes` / `apply` / `batch` | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI |
-| Install `tavlane` on PATH from inside the app | ❌ `mac/build.sh` links `~/.local/bin/tavlane` on local builds; DMG installs get none | ✅ Settings › Agents installs and removes it (user PATH) | ❌ `install.sh` copies it to `~/.local/bin` (PATH not edited) |
+| Install `tavlane` on PATH from inside the app | ❌ `mac/build.sh` links `~/.local/bin/tavlane` on local builds; DMG installs get none | ✅ Settings › Agents installs and removes it (user PATH) | ✅ a link in `~/.local/bin`; says so when that is not on the PATH |
 | App updates | ◐ Tavlane › Check for Updates… and a daily check at launch (Settings › General); installs from `Tavlane.dmg` after checking its SHA-256, but this repository's releases carry a DMG only when `MAC_RELEASE` is set; no progress or cancel | ✅ Help › Check for Updates…, a check at every launch and every hour while open (Settings › General); downloads the zip from GitHub releases, checks its SHA-256, replaces the app folder and restarts; progress and cancel | ✅ Settings › Updates and Ctrl K, a daily check at launch; downloads the archive, checks its SHA-256, replaces its own binary and restarts (release builds on x86-64; no progress or cancel) |
 | Messages: one short line with one action (Undo, Review, Try again), never over work as a dialog; an update is a card of its own | ❌ alerts | ✅ `ToastHost`: bottom centre of the page, one at a time, 5 s, an error stays with its technical text behind Details; the update card is over the sidebar's bottom icons (Download, a thin line, Restart; Later or not until the next launch); F6 and Esc, read by Narrator | ❌ a dialog |
 | You and an agent changed the same text of a task: both are shown and one is picked, nothing is written over | ❌ the last save wins | ✅ title, description, and how to test; the core's `save_task_edit` | ❌ the last save wins |
@@ -280,7 +280,7 @@ Headline gaps:
 |---|---|---|---|
 | Canvases: boards of nodes and arrows in a project (shapes, text, tables, images, groups, work items, prototypes), listed, read, made, changed, ordered, archived, and restored | ❌ GUI · ✅ CLI | ✅ the pages of the Design tab (Ctrl+5), which opens on the page it was on: a page menu with each page's item count to switch, make, rename, duplicate, reorder, archive, restore, and delete them; the sidebar's row counts them; an agent's change shows within a second, with a message that shows what it added | ✅ the pages of Design (Ctrl+5): a page menu to switch, make, rename, duplicate, reorder, and archive them; archived ones come back with the command until the Archive page shows them |
 | A canvas drawn in the page: shapes, text, tables, images, groups, work items, prototypes, and arrows with labels; pan, zoom, Fit | ❌ | ✅ drawn with the app's own elements, no web view; only what is in view has elements; diagrams and prototypes are frames with their names above them; pan with the wheel, Space, or the middle button, zoom 10 to 400 % (Ctrl+wheel, +, -, a menu with Fit), each page keeps its place | ✅ one drawing; only what is in view is drawn; pan with the wheel, Space, or the middle button, zoom 10 to 400 % (Ctrl+wheel, pinch, +, -, a menu with Fit); each page keeps its place until the app closes |
-| Search finds canvases by their name and by the text in them | ❌ | ✅ Ctrl K, in the Design group; opens the page in its project | ❌ |
+| Search finds canvases by their name and by the text in them | ❌ | ✅ Ctrl K, in the Design group; opens the page in its project | ✅ |
 | Editing a canvas: add a box, text, table, group, or image; move, resize, connect with an arrow, edit text, color, shape, align, group, duplicate, delete; Undo and Redo; paste a picture or text; move to another page | ❌ GUI · ✅ CLI (operations by id) | ◐ a tool bar (V R T A E I), guides that line frames up, handles to draw arrows from, a bar beside what is chosen, a diagram opened in place, frames dragged or sent to another page with Undo, files dropped on the page; every edit is one operation by id, so an agent's edit of another node is kept; typing writes in the chosen shape, Ctrl+Enter and Tab add the next box, a shape can change kind (step, choice, start or end, circle, text) and stand for a task, a page can be saved as a picture, a relation has its ends (one, many); a table is edited as lines of text (`id uuid pk`), a relation joins tables and not their rows, no menu bar items for these keys; written without the app on screen | ✅ tools (V R D T A E I), next steps by an arrow beside a shape or Ctrl+arrow, a step into an arrow, guides, a bar beside what is chosen, Undo that glides back, frames dragged to another page |
 | Mermaid text (flowchart, erDiagram) taken in as real nodes and arrows, laid out by the core | ❌ GUI · ✅ CLI | ✅ pasted or dropped on a page it becomes a diagram, in the open one when that is empty, with Undo, and Copy as Mermaid gives a diagram or the whole page back as text; another kind of Mermaid is kept as a note and a message says so | ✅ pasted or dropped it becomes a diagram, and Copy as Mermaid gives it back |
 | Hand off: a task, a project, or a diagram as one Markdown text for any AI, with its parts to turn on and off and their size in words | ❌ GUI · ✅ CLI (`handoff`) and MCP (`get_handoff`) | ✅ Hand off on the task's page, Ctrl+Shift+H for the selected task, the open diagram, or the project: Copy context, Copy command | ✅ Hand off on the task's panel and page and on a design page; Ctrl+Shift+H for the selected task, the open design page, or the project |
