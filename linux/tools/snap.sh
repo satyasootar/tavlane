@@ -16,7 +16,7 @@ xvfb-run -a sh -c '"$1" & p=$!; for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TAVLANE
 "$app" import ../samples/sample-data.json >/dev/null
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban search:kanban settings:kanban new-task:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table"
+pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban search:kanban settings:kanban new-task:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout

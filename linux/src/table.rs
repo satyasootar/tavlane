@@ -13,6 +13,7 @@ use gtk::{gdk, gio, glib, graphene, pango};
 use gtk4 as gtk;
 use tavlane_core::{Priority, TaskItem, TaskStatus};
 
+use crate::pen::Line;
 use crate::picks::Pick;
 use crate::spreadsheet::{self, Choices, Column, Names};
 use crate::ui::{self, Glyph};
@@ -27,51 +28,6 @@ const TITLE: i32 = LEFT + 59;
 /// A header's edge that changes its width.
 const GRIP: f64 = 7.0;
 const GLIDE: f64 = 80_000.0;
-
-mod line {
-    use std::cell::{Cell, OnceCell};
-
-    use gtk::glib;
-    use gtk::subclass::prelude::*;
-    use gtk4 as gtk;
-
-    type Draw = Box<dyn Fn(&super::Line, &gtk::Snapshot)>;
-
-    #[derive(Default)]
-    pub struct Line {
-        pub size: Cell<(i32, i32)>,
-        pub draw: OnceCell<Draw>,
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Line {
-        const NAME: &'static str = "ObTableLine";
-        type Type = super::Line;
-        type ParentType = gtk::Widget;
-    }
-
-    impl ObjectImpl for Line {}
-    impl WidgetImpl for Line {
-        fn measure(&self, orientation: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let (w, h) = self.size.get();
-            let size = if orientation == gtk::Orientation::Horizontal { w } else { h };
-            (size, size, -1, -1)
-        }
-
-        fn snapshot(&self, snapshot: &gtk::Snapshot) {
-            if let Some(draw) = self.draw.get() {
-                draw(&self.obj(), snapshot);
-            }
-        }
-    }
-}
-
-glib::wrapper! {
-    /// Half a row, drawn whole: a widget a cell would be ten times as many.
-    pub struct Line(ObjectSubclass<line::Line>)
-        @extends gtk::Widget,
-        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
 
 /// What the one text field is open for.
 #[derive(Clone, PartialEq)]

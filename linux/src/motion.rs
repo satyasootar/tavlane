@@ -49,3 +49,20 @@ pub fn live(dot: &impl IsA<gtk::Widget>) {
         glib::ControlFlow::Continue
     });
 }
+
+/// Runs a short movement of a drawing: `step` gets how much of the way is still to go, from 1 to 0, and
+/// says whether to go on. With animations off it is only told 0.
+pub fn run(on: &impl IsA<gtk::Widget>, millis: i64, step: impl Fn(f64) -> bool + 'static) {
+    if !enabled() {
+        step(0.0);
+        return;
+    }
+    let begun = Cell::new(None);
+    on.add_tick_callback(move |_, clock| {
+        let now = clock.frame_time();
+        let start = begun.get().unwrap_or(now);
+        begun.set(Some(start));
+        let left = (1.0 - (now - start) as f64 / (millis * 1000) as f64).max(0.0).powi(3);
+        if step(left) && left > 0.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+    });
+}

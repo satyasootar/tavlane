@@ -65,7 +65,6 @@ button.ob-new:hover { background: mix(@sb_card, @sb_hover, 0.5); }
 .ob-lrow.ob-sel { background: @selected; }
 .ob-band { background: @sunk; border-radius: 6px; min-height: 36px; padding: 0 8px; }
 /* The Timeline's names: rows with no padding above or below, so each is as tall as its bar's row. */
-.ob-gnames { border-right: 1px solid @line; }
 .ob-grow { padding: 0 10px; border-radius: 6px; }
 .ob-grow:hover { background: @hover; }
 .ob-grow.ob-sel { background: @selected; }
@@ -252,3 +251,10 @@ entry.ob-sheet-field { min-height: 22px; padding: 0 5px; border-radius: 4px; bor
 .ob-sheet-foot { min-height: 33px; padding: 0 24px; border-top: 1px solid @line; color: @text2; font-size: 12px; }
 .ob-kbd { font-size: 11px; color: @text3; border: 1px solid @line; border-radius: 4px; padding: 0 5px; background: @page; }
 entry.ob-wrong, entry.ob-wrong:focus-within { border-color: @late; }
+
+/* The Calendar (calendar.rs) and the Timeline (timeline.rs): drawings, with these around them. */
+.ob-calendar-head { min-height: 52px; padding: 0 16px 0 20px; }
+.ob-calendar-side { border-left: 1px solid @line; }
+button.ob-calendar-strip { border: none; border-left: 1px solid @line; border-radius: 0; box-shadow: none; padding: 14px 0 0 0; background: none; }
+scrollbar.ob-thin { background: none; border: none; }
+scrollbar.ob-thin slider { min-width: 6px; min-height: 6px; border-radius: 9999px; background: @strong; }

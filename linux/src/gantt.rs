@@ -1,8 +1,8 @@
-//! What the Gantt layout shows: the days it spans, a bar per dated work item by module, and the
-//! items without a date. Days are counted from 1970-01-01, so the plan needs no clock or calendar
-//! library; `pages::gantt` only draws it.
+//! What the Timeline shows: the days it spans, a bar per dated task by module, and the open tasks
+//! without a date. Days are counted from 1970-01-01, so the plan needs no clock or calendar library;
+//! `timeline.rs` only draws it. The same rules as the Windows app's `Gantt.cs`: change them together.
 
-use tavlane_core::{Module, TaskItem};
+use tavlane_core::{Module, TaskItem, TaskStatus};
 
 /// One work item on the timeline, from its first to its last day, both included.
 pub struct Bar<'a> {
@@ -11,10 +11,13 @@ pub struct Bar<'a> {
     pub end: i64,
 }
 
-/// A module's dated work items; `module` is `None` for the items without one.
+/// A module's dated tasks, the first to start on top; `module` is `None` for the tasks without one.
+/// `done` of `total` counts all of its tasks, also the ones without a date.
 pub struct Group<'a> {
     pub module: Option<&'a Module>,
     pub bars: Vec<Bar<'a>>,
+    pub done: usize,
+    pub total: usize,
 }
 
 pub struct Chart<'a> {
@@ -25,9 +28,33 @@ pub struct Chart<'a> {
     pub unscheduled: Vec<&'a TaskItem>,
 }
 
-impl Chart<'_> {
-    pub fn days(&self) -> i64 {
-        self.to - self.from + 1
+/// `2026-12-24`, as the store keeps a day.
+pub fn iso(day: i64) -> String {
+    let (year, month, day) = civil(day);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The first and the last day of a dated task: a start after the due date counts as the due date, since
+/// edits from another device arrive one field at a time.
+pub fn span(task: &TaskItem) -> Option<(i64, i64)> {
+    let start = task.start_date.as_deref().and_then(day_number);
+    let due = task.due_date.as_deref().and_then(day_number);
+    let end = due.or(start)?;
+    Some((start.unwrap_or(end).min(end), end))
+}
+
+/// The ISO week a day is in: the week of its Thursday, counted in that Thursday's year.
+pub fn week(day: i64) -> i64 {
+    let thursday = day - weekday(day) + 3;
+    let first = day_number(&format!("{:04}-01-01", civil(thursday).0)).unwrap_or(thursday);
+    (thursday - first) / 7 + 1
+}
+
+/// "1 day", "7 days", counting both ends.
+pub fn duration(start: i64, end: i64) -> String {
+    match end - start + 1 {
+        1 => "1 day".into(),
+        days => format!("{days} days"),
     }
 }
 
@@ -63,35 +90,34 @@ pub fn weekday(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
-/// Lays out `tasks` (in board order, already filtered) on a timeline. A bar runs from the start
-/// date to the due date; an item with one of the two is a one-day mark on it; an item with neither
-/// is unscheduled. The timeline starts on a Monday at least a week before the first bar and today,
-/// and ends three weeks after the last.
+/// Lays out `tasks` (in board order, already filtered) on a timeline. A bar runs from the start date to
+/// the due date; a task with one of the two is a one-day mark on it; one with neither is unscheduled, and
+/// left out once it is done. The timeline starts on a Monday at least a week before the first bar and four
+/// weeks before today, so today can stand in from its left edge at any scale, and ends three weeks after
+/// the last.
 pub fn plan<'a>(tasks: &[&'a TaskItem], modules: &'a [Module], today: i64) -> Chart<'a> {
-    let mut groups: Vec<Group> =
-        modules.iter().map(|module| Group { module: Some(module), bars: Vec::new() }).collect();
-    groups.push(Group { module: None, bars: Vec::new() });
+    let group = |module| Group { module, bars: Vec::new(), done: 0, total: 0 };
+    let mut groups: Vec<Group> = modules.iter().map(Some).chain([None]).map(group).collect();
     let mut unscheduled = Vec::new();
-    let (mut first_day, mut last_day) = (today, today);
+    let (mut first, mut last) = (today - 21, today);
     for &task in tasks {
-        let start = task.start_date.as_deref().and_then(day_number);
-        let due = task.due_date.as_deref().and_then(day_number);
-        let Some(first) = start.or(due) else {
-            unscheduled.push(task);
-            continue;
-        };
-        let end = due.unwrap_or(first);
-        // The store refuses a start after the due date, but edits from another device arrive one
-        // field at a time; such an item shows on the day it is due.
-        let start = first.min(end);
-        first_day = first_day.min(start);
-        last_day = last_day.max(end);
         let at = modules.iter().position(|m| Some(&m.id) == task.module_id.as_ref()).unwrap_or(modules.len());
-        groups[at].bars.push(Bar { task, start, end });
+        let done = task.status == TaskStatus::Done;
+        groups[at].total += 1;
+        groups[at].done += usize::from(done);
+        match span(task) {
+            Some((start, end)) => {
+                (first, last) = (first.min(start), last.max(end));
+                groups[at].bars.push(Bar { task, start, end });
+            }
+            None if !done => unscheduled.push(task),
+            None => {}
+        }
     }
     groups.retain(|group| !group.bars.is_empty());
-    let from = first_day - 7;
-    Chart { from: from - weekday(from), to: last_day + 21, groups, unscheduled }
+    groups.iter_mut().for_each(|group| group.bars.sort_by_key(|bar| bar.start));
+    let from = first - 7;
+    Chart { from: from - weekday(from), to: last + 21, groups, unscheduled }
 }
 
 #[cfg(test)]
@@ -155,24 +181,33 @@ mod tests {
         assert_eq!(
             rows,
             [
-                (Some("Launch"), "both", day("2026-12-10"), day("2026-12-18")),
                 (Some("Launch"), "start only", day("2026-12-02"), day("2026-12-02")),
-                (None, "due only", day("2026-12-30"), day("2026-12-30")),
+                (Some("Launch"), "both", day("2026-12-10"), day("2026-12-18")),
                 (None, "start after due", day("2026-12-15"), day("2026-12-15")),
+                (None, "due only", day("2026-12-30"), day("2026-12-30")),
             ]
         );
         assert_eq!(chart.groups.len(), 2);
         let unscheduled: Vec<&str> = chart.unscheduled.iter().map(|task| task.title.as_str()).collect();
         assert_eq!(unscheduled, ["neither", "not a date"]);
-        // A week before the first bar (December 2) is November 25, a Wednesday: back to Monday the 23rd.
+        assert_eq!((chart.groups[0].done, chart.groups[0].total, chart.groups[1].total), (0, 3, 3));
+        // Four weeks before today is November 25, as is a week before the first bar: back to Monday the 23rd.
         assert_eq!(chart.from, day("2026-11-23"));
         assert_eq!(weekday(chart.from), 0);
         assert_eq!(chart.to, day("2027-01-20"));
-        assert_eq!(chart.days(), 59);
 
         // Without bars the timeline is around today.
         let none = plan(&[], &modules, today);
         assert!(none.groups.is_empty() && none.unscheduled.is_empty());
-        assert_eq!((none.from, none.to), (day("2026-12-14"), day("2027-01-13")));
+        assert_eq!((none.from, none.to), (day("2026-11-23"), day("2027-01-13")));
+    }
+
+    #[test]
+    fn weeks_are_iso_weeks() {
+        let of = |text: &str| week(day_number(text).unwrap());
+        assert_eq!([of("2026-12-23"), of("2026-12-31"), of("2027-01-03"), of("2027-01-04")], [52, 53, 53, 1]);
+        assert_eq!([of("2025-12-28"), of("2025-12-29")], [52, 1]);
+        assert_eq!((duration(5, 5), duration(5, 11)), ("1 day".to_string(), "7 days".to_string()));
+        assert_eq!(iso(day_number("2027-03-28").unwrap() + 4), "2027-04-01");
     }
 }

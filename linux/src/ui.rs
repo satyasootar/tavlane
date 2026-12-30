@@ -15,15 +15,17 @@ use crate::theme::tone;
 thread_local! {
     /// Whether the app is drawn dark: color tokens are lighter then, like the Mac's system colors.
     static DARK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ACCENT: std::cell::Cell<Rgb> = const { std::cell::Cell::new(Rgb(0.5, 0.5, 0.5)) };
 }
 
-pub fn set_dark(dark: bool) {
+pub fn set_look(dark: bool, accent: Rgb) {
     DARK.set(dark);
+    ACCENT.set(accent);
 }
 
-/// A color of the table (`theme.rs`), light or dark with the app.
+/// A color of the table (`theme.rs`), light or dark with the app, or the `accent`.
 pub fn color(name: &str) -> Rgb {
-    tone(name, DARK.get())
+    if name == "accent" { ACCENT.get() } else { tone(name, DARK.get()) }
 }
 
 /// A label's color.
@@ -262,6 +264,18 @@ pub fn focus_named(at: &gtk::Widget, name: &str) -> bool {
         child = widget.next_sibling();
     }
     false
+}
+
+/// Escape while `at` shows, before anything else hears it: `f` says whether it had something to end.
+pub fn on_escape(win: &gtk::ApplicationWindow, at: &impl IsA<gtk::Widget>, f: impl Fn() -> bool + 'static) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gdk::Key::Escape && f() { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+    });
+    win.add_controller(keys.clone());
+    let win = win.clone();
+    at.connect_destroy(move |_| win.remove_controller(&keys));
 }
 
 /// Makes a row or card act on a click, and on Return or Space when Tab has brought focus to it.

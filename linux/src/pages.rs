@@ -1,16 +1,17 @@
-//! The page beside the sidebar: Home, and a project's Overview, Work items (Kanban, List, or
-//! Gantt), Modules, Labels, and archived items.
+//! The page beside the sidebar: Home, and a project's Overview, Tasks (its views have files of
+//! their own), Modules, Labels, and archived items.
 
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use gtk::{cairo, glib, pango};
+use gtk::{glib, pango};
 use gtk4 as gtk;
 use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskItem, TaskStatus};
 
-use crate::ui::{self, Glyph, Item, Rgb};
+use crate::ui::{self, Glyph, Item};
 use crate::{
-    A, Filter, Layout, SHOW, State, Swim, View, board, dialogs, gantt, list, panel, picks, progress, table, toasts,
+    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, dialogs, list, panel, picks, progress, table,
+    timeline, toasts,
 };
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
@@ -28,7 +29,7 @@ fn key(app: &A) -> String {
     let s = app.st.borrow();
     let looks = (app.dark(), app.accent().css(), s.compact, s.sidebar_shown(), ui::today());
     let mut key = format!("{looks:?}{:?}{:?}{:?}{:?}{:?}{:?}", s.view, s.layout, s.pid, s.lanes, s.labels, s.modules);
-    if s.view == View::Items && s.layout != Layout::Gantt {
+    if s.view == View::Items {
         key += &format!("{:?}{:?}", app.project(), s.show);
         if s.layout == Layout::Kanban {
             key += &format!("{:?}{}{:?}", s.swim, s.backlog_column, folds(&s));
@@ -66,6 +67,12 @@ fn fill(app: &A, s: &State) {
     }
     if let Some(table) = app.table.borrow().as_ref() {
         table::fill(app, s, table);
+    }
+    if let Some(calendar) = app.calendar.borrow().as_ref() {
+        calendar::fill(app, s, calendar);
+    }
+    if let Some(timeline) = app.timeline.borrow().as_ref() {
+        timeline::fill(app, s, timeline);
     }
     let mut bar = app.bar.borrow_mut();
     let Some(bar) = bar.as_mut() else { return };
@@ -106,6 +113,8 @@ pub fn build(app: &A) {
     app.board.replace(None);
     app.list.replace(None);
     app.table.replace(None);
+    app.calendar.replace(None);
+    app.timeline.replace(None);
     app.bar.replace(None);
     app.overview.replace(None);
     app.let_go(&app.page);
@@ -119,7 +128,7 @@ pub fn build(app: &A) {
         (View::Home, _) => page.append(&home(app, &s)),
         (_, None) => page.append(&welcome(app)),
         (View::Overview, Some(p)) => shell(&page, None, overview(app, &s, p)),
-        (View::Items, Some(p)) => {
+        (View::Items, Some(_)) => {
             let body = match s.layout {
                 Layout::Kanban => {
                     let (body, board) = board::build(app, &s);
@@ -136,7 +145,16 @@ pub fn build(app: &A) {
                     app.table.replace(Some(table));
                     body
                 }
-                Layout::Gantt => gantt(app, &s, p),
+                Layout::Calendar => {
+                    let (body, calendar) = calendar::build(app);
+                    app.calendar.replace(Some(calendar));
+                    body
+                }
+                Layout::Gantt => {
+                    let (body, timeline) = timeline::build(app);
+                    app.timeline.replace(Some(timeline));
+                    body
+                }
             };
             let stack = gtk::Stack::new();
             stack.add_named(&body, Some("view"));
@@ -622,7 +640,14 @@ pub fn show_display(app: &A, at: &impl IsA<gtk::Widget>) {
         let now = Swim::ALL.iter().position(|(swim, _, _)| *swim == s.swim).unwrap_or(0);
         segments(app, &list, &Swim::ALL.map(|(_, _, title)| title), now, |s, at| s.swim = Swim::ALL[at].0);
     }
-    if s.layout != Layout::Gantt {
+    if s.layout == Layout::Calendar {
+        list.append(&ui::lbl("Show", "section"));
+        segments(app, &list, &["Month", "Week"], usize::from(s.calendar_week), |s, at| s.calendar_week = at == 1);
+        list.append(&ui::lbl("First day", "section"));
+        let days = ["System", "Mon", "Sun", "Sat"];
+        segments(app, &list, &days, usize::from(s.first_day), |s, at| s.first_day = at as u8);
+    }
+    if !matches!(s.layout, Layout::Gantt | Layout::Calendar) {
         list.append(&ui::lbl("Density", "section"));
         segments(app, &list, &["Comfortable", "Compact"], usize::from(s.dense), |s, at| s.dense = at == 1);
     }
@@ -692,273 +717,6 @@ fn line(app: &A, s: &State, key: &str, task: &TaskItem, extra: Option<&gtk::Widg
     let (a, t) = (app.clone(), task.clone());
     ui::on_click(&row, move || a.open_task(&t));
     row
-}
-
-const GANTT_ROW: i32 = 34;
-const GANTT_HEAD: i32 = 46;
-const GANTT_NAMES: i32 = 280;
-/// The width of a day: the Weeks scale of the other apps. There is no zoom here.
-const GANTT_DAY: f64 = 12.0;
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-
-/// A work item's bar on the timeline, in the drawing's own coordinates.
-struct GanttBar {
-    id: String,
-    x: f64,
-    width: f64,
-    /// `None` draws it in the text color: not started, and not late.
-    color: Option<Rgb>,
-    done: bool,
-    tip: String,
-}
-
-/// The bar of the timeline row at `y`; a module's heading has none.
-fn gantt_bar_at(rows: &[Option<GanttBar>], y: f64) -> Option<&GanttBar> {
-    let at = (y - GANTT_HEAD as f64) / GANTT_ROW as f64;
-    if at < 0.0 {
-        return None;
-    }
-    rows.get(at as usize)?.as_ref()
-}
-
-fn gantt_dates(task: &TaskItem) -> String {
-    match (task.start_date.as_deref(), task.due_date.as_deref()) {
-        (Some(start), Some(due)) => format!("{} – {}", ui::due_text(start), ui::due_text(due)),
-        (Some(start), None) => format!("Starts {}", ui::due_text(start)),
-        (None, Some(due)) => format!("Due {}", ui::due_text(due)),
-        (None, None) => String::new(),
-    }
-}
-
-/// The names on the left and the timeline beside them, which scrolls sideways under its own scale.
-/// Every row is `GANTT_ROW` tall on both sides, so a name and its bar line up.
-fn timeline(app: &A, s: &State, project: &Project, chart: &gantt::Chart, today: i64) -> gtk::Box {
-    let (accent, day_text) = (app.accent(), ui::today());
-    let names = ui::vbox(0);
-    names.add_css_class("ob-gnames");
-    names.set_size_request(GANTT_NAMES, -1);
-    names.set_valign(gtk::Align::Start);
-    let corner = ui::hbox(0);
-    corner.set_size_request(-1, GANTT_HEAD);
-    names.append(&corner);
-    let mut rows: Vec<Option<GanttBar>> = Vec::new();
-    for group in &chart.groups {
-        let heading = ui::hbox(8);
-        heading.add_css_class("ob-dim");
-        heading.set_size_request(-1, GANTT_ROW);
-        heading.set_margin_start(10);
-        heading.append(&ui::glyph(Glyph::Icon("layers"), 12));
-        let module = ui::lbl(group.module.map_or("No module", |m| m.name.as_str()), "strong small");
-        module.set_max_width_chars(30);
-        heading.append(&module);
-        names.append(&heading);
-        rows.push(None);
-        for bar in &group.bars {
-            let task = bar.task;
-            let done = task.status == TaskStatus::Done;
-            let id = task_id(&project.key, task);
-            let name = ui::tab_stop(gtk::Orientation::Horizontal, 8);
-            name.add_css_class("ob-grow");
-            name.set_size_request(-1, GANTT_ROW);
-            if s.selected.as_ref() == Some(&task.id) {
-                name.add_css_class("ob-sel");
-            }
-            name.append(&ui::glyph(Glyph::Kind(task.kind), 14));
-            name.append(&ui::lbl(&id, "dim small"));
-            // The column keeps its width: a long title is cut, it doesn't push the timeline away.
-            let title = ui::lbl(&task.title, if done { "dim" } else { "" });
-            title.set_max_width_chars(18);
-            title.set_hexpand(true);
-            name.append(&title);
-            let (a, tid) = (app.clone(), task.id.clone());
-            ui::on_click(&name, move || a.select(Some(tid.clone())));
-            let (a, t, target) = (app.clone(), task.clone(), name.clone());
-            ui::on_right_click(&name, move |x, y| ui::context_menu(&target, x, y, task_items(&a, &t)));
-            names.append(&name);
-
-            let color = if done {
-                Some(ui::color("done"))
-            } else if is_overdue(task, &day_text) {
-                Some(ui::color("late"))
-            } else {
-                (task.status == TaskStatus::Doing).then_some(accent)
-            };
-            rows.push(Some(GanttBar {
-                id: task.id.clone(),
-                x: (bar.start - chart.from) as f64 * GANTT_DAY + 2.0,
-                width: ((bar.end - bar.start + 1) as f64 * GANTT_DAY - 4.0).max(8.0),
-                color,
-                done,
-                tip: format!("{id} {}\n{}", task.title, gantt_dates(task)),
-            }));
-        }
-    }
-
-    let rows = Rc::new(rows);
-    let width = chart.days() as f64 * GANTT_DAY;
-    let area = gtk::DrawingArea::new();
-    area.set_content_width(width as i32);
-    area.set_content_height(GANTT_HEAD + rows.len() as i32 * GANTT_ROW);
-    let (from, drawn) = (chart.from, rows.clone());
-    area.set_draw_func(move |area, cr, w, h| {
-        let fg = area.color();
-        let ink = |alpha: f64| {
-            cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, fg.alpha() as f64 * alpha)
-        };
-        let fill = |x: f64, y: f64, w: f64, h: f64| {
-            cr.rectangle(x, y, w, h);
-            let _ = cr.fill();
-        };
-        let (w, h, head, row) = (w as f64, h as f64, GANTT_HEAD as f64, GANTT_ROW as f64);
-        cr.select_font_face("Inter Variable", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
-        ink(0.05);
-        for (at, bar) in drawn.iter().enumerate() {
-            if bar.is_none() {
-                fill(0.0, head + at as f64 * row, w, row);
-            }
-        }
-        // The scale: months above, the day of each Monday below; weekends shaded. A window wider
-        // than the plan gets more days, not an empty strip.
-        for at in 0..(w / GANTT_DAY).ceil() as i64 {
-            let (day, x) = (from + at, at as f64 * GANTT_DAY);
-            let (year, month, of_month) = gantt::civil(day);
-            if gantt::weekday(day) == 5 {
-                ink(0.05);
-                fill(x, head, 2.0 * GANTT_DAY, h - head);
-            }
-            // The first month is named at the left edge, unless the next one starts too near.
-            if of_month == 1 || (at == 0 && of_month <= 20) {
-                if at > 0 {
-                    ink(0.12);
-                    fill(x, 0.0, 1.0, h);
-                }
-                ink(0.7);
-                cr.set_font_size(12.0);
-                cr.move_to(x + 6.0, 18.0);
-                let _ = cr.show_text(&format!("{} {year}", MONTHS[(month - 1) as usize]));
-            }
-            if gantt::weekday(day) == 0 {
-                ink(0.1);
-                fill(x, head - 6.0, 1.0, h - head + 6.0);
-                ink(0.5);
-                cr.set_font_size(11.0);
-                cr.move_to(x + 4.0, 36.0);
-                let _ = cr.show_text(&of_month.to_string());
-            }
-        }
-        ink(0.12);
-        fill(0.0, head - 1.0, w, 1.0);
-        for (at, bar) in drawn.iter().enumerate() {
-            let Some(bar) = bar else { continue };
-            match bar.color {
-                Some(color) => cr.set_source_rgba(color.0, color.1, color.2, if bar.done { 0.6 } else { 1.0 }),
-                None => ink(0.45),
-            }
-            ui::rrect(cr, bar.x, head + at as f64 * row + (row - 18.0) / 2.0, bar.width, 18.0, 4.0);
-            let _ = cr.fill();
-        }
-        // Today, over the rows.
-        cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
-        fill((today - from) as f64 * GANTT_DAY + GANTT_DAY / 2.0 - 1.0, head - 4.0, 2.0, h - head + 4.0);
-    });
-
-    // A click anywhere on a row opens its item; a bar says what it is and when.
-    let click = gtk::GestureClick::new();
-    let (a, hit) = (app.clone(), rows.clone());
-    click.connect_released(move |_, _, _, y| {
-        if let Some(bar) = gantt_bar_at(&hit, y) {
-            a.select(Some(bar.id.clone()));
-        }
-    });
-    area.add_controller(click);
-    area.set_has_tooltip(true);
-    area.connect_query_tooltip(move |_, x, y, _, tip| {
-        let x = x as f64;
-        match gantt_bar_at(&rows, y as f64).filter(|bar| x >= bar.x && x <= bar.x + bar.width) {
-            Some(bar) => {
-                tip.set_text(Some(&bar.tip));
-                true
-            }
-            None => false,
-        }
-    });
-
-    // Each project's timeline keeps its place; one not scrolled yet opens with today three days in
-    // from the left.
-    let across = app.adjustment(&format!("gantt:{}", project.id));
-    let start = ((today - chart.from - 3) as f64 * GANTT_DAY).max(0.0);
-    if across.upper() == 0.0 {
-        across.set_upper(width);
-        across.set_value(start);
-    }
-    let jump = across.clone();
-    let go_today = ui::text_button("Today", "pill", move || jump.set_value(start));
-    go_today.set_margin_start(10);
-    corner.append(&go_today);
-    let scroller = gtk::ScrolledWindow::builder()
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .hadjustment(&across)
-        .hexpand(true)
-        .valign(gtk::Align::Start)
-        .child(&area)
-        .build();
-
-    let card = ui::hbox(0);
-    card.add_css_class("ob-block");
-    card.set_valign(gtk::Align::Start);
-    card.append(&names);
-    card.append(&scroller);
-    card
-}
-
-/// The Gantt layout: one row per dated work item, a bar from its start date to its due date, by
-/// module. `gantt::plan` decides what goes where. Read-only: dates change in the task panel.
-fn gantt(app: &A, s: &State, project: &Project) -> gtk::Widget {
-    let today = gantt::day_number(&ui::today()).unwrap_or(0);
-    let tasks: Vec<&TaskItem> = s.lanes.iter().flat_map(|lane| shown(s, lane)).collect();
-    let chart = gantt::plan(&tasks, &s.modules, today);
-    let body = padded();
-    if chart.groups.is_empty() {
-        let empty = ui::vbox(6);
-        empty.set_halign(gtk::Align::Center);
-        empty.set_margin_top(40);
-        empty.set_margin_bottom(20);
-        let title = ui::lbl("No dates yet", "title");
-        title.set_halign(gtk::Align::Center);
-        empty.append(&title);
-        empty.append(&ui::lbl(
-            "Give a work item a start date and a due date in its panel to see it on the timeline.",
-            "dim",
-        ));
-        body.append(&empty);
-    } else {
-        body.append(&timeline(app, s, project, &chart, today));
-    }
-    if !chart.unscheduled.is_empty() {
-        const LIMIT: usize = 30;
-        let rest = block("calendar", &format!("Without dates · {}", chart.unscheduled.len()));
-        for task in chart.unscheduled.iter().take(LIMIT) {
-            rest.append(&line(app, s, &project.key, task, None));
-        }
-        if chart.unscheduled.len() > LIMIT {
-            rest.append(&ui::lbl(&format!("+{} more on the board", chart.unscheduled.len() - LIMIT), "dim small"));
-        }
-        body.append(&rest);
-    }
-    scrolled(app, "gantt", &body)
 }
 
 fn block(icon: &'static str, title: &str) -> gtk::Box {

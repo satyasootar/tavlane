@@ -7,6 +7,7 @@
 
 mod assets;
 mod board;
+mod calendar;
 mod dialogs;
 mod gantt;
 mod icons;
@@ -14,9 +15,11 @@ mod lines;
 mod list;
 mod markdown;
 mod menu;
+mod month;
 mod motion;
 mod pages;
 mod panel;
+mod pen;
 mod pickers;
 mod picks;
 mod progress;
@@ -24,6 +27,7 @@ mod sidebar;
 mod spreadsheet;
 mod table;
 mod theme;
+mod timeline;
 mod toasts;
 mod ui;
 mod update;
@@ -59,14 +63,16 @@ pub enum Layout {
     Kanban,
     List,
     Table,
+    Calendar,
     Gantt,
 }
 
 impl Layout {
-    pub const ALL: [(Layout, &'static str, &'static str); 4] = [
+    pub const ALL: [(Layout, &'static str, &'static str); 5] = [
         (Layout::Kanban, "kanban", "Board"),
         (Layout::List, "list", "List"),
         (Layout::Table, "table", "Table"),
+        (Layout::Calendar, "calendar", "Calendar"),
         (Layout::Gantt, "gantt", "Timeline"),
     ];
 }
@@ -155,6 +161,14 @@ pub struct State {
     pub swim: Swim,
     /// What the Table shows and how it is sorted, by project.
     pub sheets: HashMap<String, spreadsheet::Choices>,
+    /// The Calendar shows one week, and the day that says which; its first weekday (0 as the system, 1
+    /// Monday, 2 Sunday, 3 Saturday), and whether the tasks without a date are folded away.
+    pub calendar_week: bool,
+    pub calendar_day: Option<i64>,
+    pub first_day: u8,
+    pub no_date_folded: bool,
+    /// The Timeline's scale: see `timeline::SCALES`.
+    pub timeline_scale: usize,
     pub history_tab: bool,
     pub sidebar: bool,
     /// 0 follows the system, 1 light, 2 dark.
@@ -228,6 +242,8 @@ pub struct App {
     pub board: RefCell<Option<Rc<board::Board>>>,
     pub list: RefCell<Option<Rc<list::List>>>,
     pub table: RefCell<Option<Rc<table::Table>>>,
+    pub calendar: RefCell<Option<Rc<calendar::Calendar>>>,
+    pub timeline: RefCell<Option<Rc<timeline::Timeline>>>,
     /// The Tasks page's bar, made again without the page under it.
     pub bar: RefCell<Option<pages::Bar>>,
     /// The card or row in the air.
@@ -298,7 +314,7 @@ impl App {
     /// Loads the colors again, for the stored project or the one being previewed.
     pub fn restyle(&self) {
         let dark = self.dark();
-        ui::set_dark(dark);
+        ui::set_look(dark, self.accent());
         let pid = self.st.borrow().pid.clone();
         let shown = self.preview.borrow().clone().filter(|p| p.id.is_empty() || p.id == pid).or_else(|| self.project());
         let settings = gtk::Settings::default();
@@ -418,7 +434,7 @@ impl App {
         let layout =
             Layout::ALL.iter().find(|(layout, _, _)| *layout == s.layout).map(|(_, name, _)| *name).unwrap_or("");
         let mut text = format!(
-            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nswim={}\nfolded={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\n",
+            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nswim={}\nfolded={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\ncalendarWeek={}\nfirstDay={}\nnoDateFolded={}\nscale={}\n",
             s.pid,
             if s.modules_list { "list" } else { "cards" },
             s.appearance,
@@ -435,7 +451,11 @@ impl App {
             s.animations,
             theme::Tint::ALL.iter().find(|(tint, _, _)| *tint == s.tint).map_or("window", |(_, name, _)| name),
             s.planning,
-            s.up_next
+            s.up_next,
+            s.calendar_week,
+            s.first_day,
+            s.no_date_folded,
+            s.timeline_scale
         );
         for (project, sheet) in &s.sheets {
             text += &format!("table.{project}={}\n", sheet.format());
@@ -591,6 +611,10 @@ impl App {
             list.focus(&id);
         } else if let Some(table) = self.table.borrow().as_ref() {
             table.focus();
+        } else if let Some(calendar) = self.calendar.borrow().as_ref() {
+            calendar.focus();
+        } else if let Some(timeline) = self.timeline.borrow().as_ref() {
+            timeline.focus();
         } else {
             ui::focus_named(self.page.upcast_ref(), &format!("card-{id}"));
         }
@@ -607,7 +631,9 @@ impl App {
             .find_map(|widget| widget.widget_name().strip_prefix("card-").map(str::to_string));
         let row = || self.list.borrow().as_ref().and_then(|list| list.focused()).map(|(name, _)| name);
         let cell = || self.table.borrow().as_ref().and_then(|table| table.focused());
-        let id = card.or_else(row).or_else(cell).filter(|id| self.task(id).is_some());
+        let day = || self.calendar.borrow().as_ref().and_then(|calendar| calendar.focused());
+        let bar = || self.timeline.borrow().as_ref().and_then(|timeline| timeline.focused());
+        let id = card.or_else(row).or_else(cell).or_else(day).or_else(bar).filter(|id| self.task(id).is_some());
         self.set_focused(id);
     }
 
@@ -690,6 +716,7 @@ fn load_settings(state: &mut State) {
     state.show = [true, true, true, true, true, false, false, false];
     state.backlog_column = true;
     state.done_days = 30;
+    state.timeline_scale = 1;
     state.updates = true;
     let Ok(text) = std::fs::read_to_string(settings_path()) else { return };
     for line in text.lines() {
@@ -732,6 +759,10 @@ fn load_settings(state: &mut State) {
             }
             "planning" => state.planning = value != "false",
             "upNext" => state.up_next = value != "false",
+            "calendarWeek" => state.calendar_week = value == "true",
+            "firstDay" => state.first_day = value.parse().unwrap_or(0),
+            "noDateFolded" => state.no_date_folded = value == "true",
+            "scale" => state.timeline_scale = value.parse().unwrap_or(1),
             _ if key.starts_with("table.") => {
                 state.sheets.insert(key[6..].to_string(), spreadsheet::Choices::parse(value));
             }
@@ -759,6 +790,8 @@ fn test_page(app: &A) -> Option<String> {
             s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
         }
         "swimlanes" => s.swim = Swim::Module,
+        "week" => s.calendar_week = true,
+        "months" => s.timeline_scale = 2,
         "sorted" => {
             let pid = s.pid.clone();
             s.sheets.entry(pid).or_default().click(spreadsheet::Column::Due);
@@ -880,6 +913,8 @@ fn build(application: &gtk::Application) {
         board: RefCell::default(),
         list: RefCell::default(),
         table: RefCell::default(),
+        calendar: RefCell::default(),
+        timeline: RefCell::default(),
         bar: RefCell::default(),
         drag: RefCell::default(),
         limits: RefCell::default(),
@@ -998,7 +1033,10 @@ fn build(application: &gtk::Application) {
         Some("settings") => dialogs::settings(&app),
         Some("new-task") => dialogs::new_task(&app, None),
         // These hang on the window, so they open once it is there.
-        Some(over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date" | "cell" | "columns")) => {
+        Some(
+            over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date" | "cell" | "columns"
+            | "drag" | "undated" | "add"),
+        ) => {
             let (a, over) = (app.clone(), over.to_string());
             glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || match over.as_str() {
                 "projects" => sidebar::show_projects(&a),
@@ -1010,6 +1048,11 @@ fn build(application: &gtk::Application) {
                     if let Some(table) = table {
                         table.test_state(&a, over == "cell");
                     }
+                }
+                "drag" | "undated" | "add" => {
+                    let (calendar, timeline) = (a.calendar.borrow().clone(), a.timeline.borrow().clone());
+                    calendar.inspect(|calendar| calendar.test_state(over == "add"));
+                    timeline.inspect(|timeline| timeline.test_state(&a, over == "drag"));
                 }
                 "toast" => {
                     let id = a.st.borrow().tasks.first().map(|t| t.id.clone());
