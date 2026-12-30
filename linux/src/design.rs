@@ -18,7 +18,7 @@ use crate::canvas::{self, Board, Comment, Info, Node, Point, View as Place, at};
 use crate::canvas_edit::{self as rules, Editor, Moved};
 use crate::diagram::{self, Sheet, TOOLS, Tool};
 use crate::ui::{self, Glyph};
-use crate::{A, State, View, board, handoff, layer, links, picks, pictures, toasts};
+use crate::{A, State, View, archive, board, handoff, layer, links, picks, pictures, states, toasts};
 
 /// What is kept of Design while the app is open.
 #[derive(Default)]
@@ -532,30 +532,22 @@ pub fn build(app: &A) -> (gtk::Widget, Rc<Design>) {
 }
 
 fn empty_page(app: &A) -> gtk::Box {
-    let body = ui::vbox(14);
-    body.set_halign(gtk::Align::Center);
-    body.set_valign(gtk::Align::Center);
-    body.set_margin_bottom(70);
-    let line = ui::lbl("Draw, or let your AI add a design here", "title");
-    line.set_halign(gtk::Align::Center);
-    body.append(&line);
-    let row = ui::hbox(8);
-    row.set_halign(gtk::Align::Center);
-    let button = |icon: &'static str, text: &str, class: &str, run: Box<dyn Fn()>| {
-        let inside = ui::hbox(6);
-        inside.append(&ui::icon(icon));
-        inside.append(&ui::lbl(text, ""));
-        row.append(&ui::button(&inside, class, "", run));
+    let button = |icon, text, class, run: fn(&A)| {
+        let a = app.clone();
+        states::action(icon, text, class, move || run(&a))
     };
-    let a = app.clone();
-    button("prototypes", "Prototype", "pill primary", Box::new(move || add_prototype(&a)));
-    let a = app.clone();
-    button("canvas", "Flow diagram", "pill", Box::new(move || add_diagram(&a, "New flow")));
-    let a = app.clone();
-    button("table", "ER diagram", "pill", Box::new(move || add_diagram(&a, "New ER diagram")));
-    let a = app.clone();
-    button("copy", "Copy instructions", "bare", Box::new(move || copy_request(&a, false, "Instructions copied")));
-    body.append(&row);
+    let body = states::empty(
+        "canvas",
+        "Nothing drawn yet",
+        "A diagram explains it. A prototype shows it.",
+        &[
+            button("prototypes", "Prototype", "pill primary", add_prototype),
+            button("canvas", "Flow diagram", "pill", |a| add_diagram(a, "New flow")),
+            button("table", "ER diagram", "pill", |a| add_diagram(a, "New ER diagram")),
+            button("copy", "Copy instructions", "bare", |a| copy_request(a, false, "Instructions copied")),
+        ],
+    );
+    body.set_margin_bottom(70);
     body.set_visible(false);
     body
 }
@@ -733,7 +725,7 @@ fn fill_page_menu(app: &A, pop: &gtk::Popover, list: &gtk::Box, renaming: Option
     let a = app.clone();
     row("plus", "New page", Box::new(move || new_page(&a)));
     let a = app.clone();
-    row("archive", "Archived pages", Box::new(move || a.go(View::Archived)));
+    row("archive", "Archived pages", Box::new(move || archive::open(&a, archive::Show::Designs)));
     if let Some(first) = first {
         glib::idle_add_local_once(move || {
             first.grab_focus();

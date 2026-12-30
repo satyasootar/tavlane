@@ -12,8 +12,9 @@ use gtk::{gdk, glib, graphene, gsk, pango};
 use gtk4 as gtk;
 use tavlane_core::{AgentSession, Lane, Priority, SwimlaneMove, TaskItem, TaskStatus};
 
+use crate::toasts::{self, Toast};
 use crate::ui::{self, Glyph, Item};
-use crate::{A, State, Swim, dialogs, motion, pages, picks, toasts};
+use crate::{A, State, Swim, dialogs, motion, pages, picks};
 
 const LANE: i32 = 268;
 const STRIP: i32 = 40;
@@ -174,18 +175,50 @@ pub fn move_task(app: &A, id: &str, lane: &str, index: usize, swim: Option<Swiml
     toasts::show(app, &says, Some(Box::new(undo)));
 }
 
+/// Asks unless the setting is off. A deleted task is archived first, and gone for good once the message
+/// with its Undo has gone, so an app that stops in between loses nothing.
 pub fn delete_task(app: &A, id: &str) {
-    let Some(title) = app.task(id).map(|t| t.title) else { return };
-    let (a, id) = (app.clone(), id.to_string());
-    dialogs::confirm(
+    if app.task(id).is_none() {
+        return;
+    }
+    let (a, own) = (app.clone(), id.to_string());
+    let delete = move || delete_after(&a, &own);
+    if !app.st.borrow().ask_deletes {
+        return delete();
+    }
+    let (a, own) = (app.clone(), id.to_string());
+    let archive = Box::new(move || picks::archive(&a, vec![own.clone()]));
+    dialogs::confirm_or(
         app,
-        &format!("Delete “{title}”?"),
-        "This can't be undone. Archive keeps it instead.",
+        &format!("Delete {}?", name(app, id)),
+        "Its history and files go too. You can undo this for 10 seconds, or archive it and keep everything.",
         "Delete",
-        move || {
-            a.act(a.store.delete_task(id.clone()));
-        },
+        Some(("Archive instead", archive)),
+        delete,
     );
+}
+
+fn delete_after(app: &A, id: &str) {
+    let text = format!("{} deleted", name(app, id));
+    let put = |app: &A, id: &str, away: bool| {
+        picks::call(app, "set_tasks_archived", &serde_json::json!({ "ids": [id], "archived": away }))
+    };
+    if !put(app, id, true) {
+        return;
+    }
+    let (a, own) = (app.clone(), id.to_string());
+    let undo: Box<dyn Fn()> = Box::new(move || {
+        put(&a, &own, false);
+    });
+    let (a, own) = (app.clone(), id.to_string());
+    let gone: Box<dyn Fn()> = Box::new(move || {
+        // Restored in the Archive meanwhile, it stays.
+        if a.store.task(own.clone()).ok().flatten().is_some_and(|task| task.archived_at.is_some()) {
+            a.act(a.store.delete_task(own.clone()));
+        }
+    });
+    let actions = vec![("Undo".to_string(), undo)];
+    toasts::say(app, Toast { id: "task-deleted", text, actions, stays: 10, gone: Some(gone), ..Toast::default() });
 }
 
 /// Scrolls while something is dragged near an edge of `scroller`.
@@ -621,7 +654,7 @@ fn say_place(app: &A) {
         let group = place.group.as_ref().map_or(String::new(), |g| format!(", {}", g.name));
         format!("{lane}{group}, place {} of {}", above + 1, place.others(&drag.id).len() + 1)
     };
-    toasts::show(app, &says, None);
+    toasts::say(app, Toast { id: "drag", text: says, ..Toast::default() });
 }
 
 fn on_key(app: &A, place: &Rc<Place>, id: &str, key: gdk::Key, mods: gdk::ModifierType) -> glib::Propagation {
@@ -645,7 +678,7 @@ fn on_key(app: &A, place: &Rc<Place>, id: &str, key: gdk::Key, mods: gdk::Modifi
             }
             Key::Escape => {
                 end_drag(app);
-                toasts::hide(app);
+                toasts::dismiss(app, "drag");
                 None
             }
             _ => return glib::Propagation::Proceed,

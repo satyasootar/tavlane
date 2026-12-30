@@ -11,7 +11,7 @@ use crate::history::counted;
 use crate::project_settings::{self, Section};
 use crate::theme::Tint;
 use crate::ui::{self, Item};
-use crate::{A, View, canvas_edit, layer, pickers, toasts};
+use crate::{A, Over, archive, canvas_edit, layer, pickers, toasts};
 
 /// A modal window on the page colors; Escape closes it.
 pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
@@ -59,20 +59,126 @@ pub fn buttons(window: &gtk::Window, action: &str, f: impl Fn() + 'static) -> gt
     row
 }
 
+/// Asks before something that can't be undone. The keyboard is on Cancel.
 pub fn confirm(app: &A, message: &str, detail: &str, action: &str, f: impl Fn() + 'static) {
-    let dialog = gtk::AlertDialog::builder()
-        .message(message)
-        .detail(detail)
-        .buttons(["Cancel", action])
-        .cancel_button(0)
-        .default_button(0)
-        .modal(true)
-        .build();
-    dialog.choose(Some(&app.win), gio::Cancellable::NONE, move |choice| {
-        if choice == Ok(1) {
-            f();
-        }
+    confirm_or(app, message, detail, action, None, f);
+}
+
+/// What a milder way is called, and what it does.
+pub type Instead<'a> = (&'a str, Box<dyn Fn()>);
+
+/// The same with a milder way at the left, like Archive instead.
+pub fn confirm_or(
+    app: &A,
+    message: &str,
+    detail: &str,
+    action: &str,
+    instead: Option<Instead>,
+    f: impl Fn() + 'static,
+) {
+    let window = layer::frame(380);
+    window.add_css_class("ob-ask");
+    window.set_widget_name("confirmation");
+    window.append(&ui::wrapped(message, "title", 1));
+    window.append(&ui::wrapped(detail, "dim", 1));
+    let row = ui::hbox(8);
+    let button = |text: &str, class: &str, name: &str, run: Box<dyn Fn()>| {
+        let a = app.clone();
+        let button = ui::text_button(text, class, move || {
+            layer::close(&a);
+            run();
+        });
+        button.set_widget_name(name);
+        button
+    };
+    if let Some((text, run)) = instead {
+        row.append(&button(text, "bare out", "confirmation-instead", run));
+    }
+    row.append(&ui::spacer());
+    let cancel = button("Cancel", "pill", "confirmation-cancel", Box::new(|| {}));
+    row.append(&cancel);
+    row.append(&button(action, "pill danger", "confirmation-confirm", Box::new(f)));
+    window.append(&row);
+    layer::open(app, &window, || {});
+    cancel.grab_focus();
+}
+
+/// A text two changed at once, for the person to pick one.
+pub struct Clash {
+    pub title: String,
+    pub help: String,
+    pub mine: String,
+    pub theirs: String,
+    /// `claude, 1 minute ago`.
+    pub who: String,
+    /// Hears whether mine is kept.
+    pub done: Box<dyn Fn(bool)>,
+}
+
+/// Shows both texts; nothing is written until one is picked. Several wait for each other.
+pub fn pick_text(app: &A, clash: Clash) {
+    app.clashes.borrow_mut().push_back(clash);
+    if !layer::is_firm(app) {
+        next_clash(app);
+    }
+}
+
+fn next_clash(app: &A) {
+    let Some(clash) = app.clashes.borrow_mut().pop_front() else { return };
+    let window = layer::frame(380);
+    window.add_css_class("ob-ask");
+    window.set_widget_name("conflict");
+    window.append(&ui::wrapped(&clash.title, "title", 1));
+    window.append(&ui::wrapped(&clash.help, "dim", 1));
+    let versions = ui::vbox(8);
+    let version = |who: &str, text: &str, name: &str| {
+        let both = ui::vbox(2);
+        both.append(&ui::lbl(who, "faint small"));
+        let words =
+            ui::wrapped(if text.is_empty() { "Empty" } else { text }, if text.is_empty() { "faint" } else { "" }, 1);
+        let room = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(140)
+            .child(&words)
+            .build();
+        both.append(&room);
+        let button = gtk::ToggleButton::new();
+        button.set_child(Some(&both));
+        button.set_css_classes(&["ob-start"]);
+        button.set_widget_name(name);
+        versions.append(&button);
+        button
+    };
+    let mine = version("Yours", &clash.mine, "conflict-mine");
+    let theirs = version(&clash.who, &clash.theirs, "conflict-theirs");
+    theirs.set_group(Some(&mine));
+    mine.set_active(true);
+    window.append(&versions);
+    let row = ui::hbox(8);
+    row.append(&ui::spacer());
+    let (a, both) = (app.clone(), format!("{}\n\n{}", clash.mine, clash.theirs));
+    let copy = ui::text_button("Copy both", "bare", || {});
+    copy.connect_clicked(move |copy| {
+        a.win.clipboard().set_text(&both);
+        copy.set_label("Both versions copied");
     });
+    row.append(&copy);
+    let keep = ui::text_button("Keep mine", "pill primary", || {});
+    keep.set_widget_name("conflict-keep");
+    row.append(&keep);
+    window.append(&row);
+    let button = keep.clone();
+    mine.connect_toggled(move |mine| button.set_label(if mine.is_active() { "Keep mine" } else { "Keep theirs" }));
+    let a = app.clone();
+    keep.connect_clicked(move |_| {
+        let own = mine.is_active();
+        layer::close(&a);
+        (clash.done)(own);
+        next_clash(&a);
+    });
+    layer::ask(app, &window, || {});
+    keep.grab_focus();
 }
 
 /// Asks for one line of text; empty answers are dropped.
@@ -171,11 +277,8 @@ pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
             }));
         }
     }
-    let (a, pid) = (app.clone(), project.id.clone());
-    items.push(ui::item("Archived work items", move || {
-        a.open_project(&pid);
-        a.go(View::Archived);
-    }));
+    let a = app.clone();
+    items.push(ui::item("Archive", move || archive::open(&a, archive::Show::Everything)));
     let (a, p) = (app.clone(), project.clone());
     items.push(ui::item("Export project…", move || export(&a, Some(p.clone()))));
     let (a, p) = (app.clone(), project.clone());
@@ -245,7 +348,7 @@ pub fn delete_project(app: &A, project: &Project) {
             return;
         }
         layer::close(&a);
-        if a.act(a.store.delete_project(id.clone())).is_some() {
+        if a.act(a.store.delete_project(id.clone())).is_some() && matches!(a.st.borrow().over, Some(Over::Project(_))) {
             a.close_over();
         }
     });

@@ -146,17 +146,18 @@ pub fn large(app: &A, id: &str, name: &str) {
     row.append(&ui::spacer());
     let (a, id, weak) = (app.clone(), id.to_string(), window.downgrade());
     row.append(&ui::text_button("Delete…", "pill", move || {
-        let (a, id, name, weak) = (a.clone(), id.clone(), file.name.clone(), weak.clone());
-        dialogs::confirm(&a.clone(), "Delete this picture?", "This can't be undone.", "Delete", move || {
+        // The question is in the window under this one.
+        if let Some(window) = weak.upgrade() {
+            window.close();
+        }
+        let (a, id, name) = (a.clone(), id.clone(), file.name.clone());
+        dialogs::confirm(&a.clone(), "Delete this picture?", "This cannot be undone.", "Delete", move || {
             let bare = |text: &str| {
                 let lines = text.split('\n').filter(|line| crate::markdown::picture(line) != Some(&name));
                 lines.collect::<Vec<_>>().join("\n")
             };
             a.edit_task(&id, |task| (task.notes, task.how_to_test) = (bare(&task.notes), bare(&task.how_to_test)));
             a.act(a.store.remove_attachment(id.clone(), name.clone()));
-            if let Some(window) = weak.upgrade() {
-                window.close();
-            }
         });
     }));
     let weak = window.downgrade();

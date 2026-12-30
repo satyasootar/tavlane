@@ -7,14 +7,20 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, glib};
 use gtk4 as gtk;
-use tavlane_core::{AgentSession, Attachment, PinKind, Priority, TaskChange, TaskItem, TaskKind, TaskStatus};
+use tavlane_core::{
+    AgentSession, Attachment, CoreError, PinKind, Priority, TaskChange, TaskItem, TaskKind, TaskStatus,
+};
 
 use crate::markdown::{self, Notes};
 use crate::picks::{self, Pick};
+use crate::toasts::{self, Look, Toast};
 use crate::ui::{self, Glyph};
-use crate::{A, State, board, dialogs, history, links, motion, pages, pictures, toasts, wrap};
+use crate::{A, State, board, dialogs, history, links, motion, pages, pictures, wrap};
+
+/// The message that a text could not be saved, which is there while one waits.
+pub const SAVE_FAILED: &str = "save-failed";
 
 /// How long a text rests before it saves.
 const REST: Duration = Duration::from_secs(2);
@@ -349,46 +355,100 @@ impl TaskView {
     /// Writes what was typed: only the texts, onto the task as the store has it now.
     pub fn save(self: &Rc<Self>, app: &A) {
         let Some((base, edited)) = self.edited().filter(|_| !self.asking.get()) else { return };
-        let edit = match app.store.save_task_edit(base, edited) {
+        let edit = match app.store.save_task_edit(base.clone(), edited.clone()) {
             Ok(edit) => edit,
-            Err(error) => return app.error(&error.to_string()),
+            Err(error) => return self.not_saved(app, error, &base, &edited),
         };
+        toasts::dismiss(app, SAVE_FAILED);
         self.base.replace(Some(edit.task.clone()));
         self.saved.set_text("Saved");
         app.refresh();
+        // Asked one after the other; nothing is saved from here until all are answered.
+        let left = Rc::new(Cell::new(edit.conflicts.len()));
+        self.asking.set(left.get() > 0);
         for clash in edit.conflicts {
-            self.asking.set(true);
             let who = if clash.actor.is_empty() { "Someone".to_string() } else { clash.actor.clone() };
-            let what = if clash.field == "notes" { "description" } else { clash.field.as_str() };
-            let dialog = gtk::AlertDialog::builder()
-                .message(format!("{who} changed the {what} while you were typing"))
-                .detail(format!("Their text begins with “{}”.", clash.theirs.chars().take(120).collect::<String>()))
-                .buttons(["Use theirs", "Keep mine"])
-                .default_button(1)
-                .cancel_button(1)
-                .modal(true)
-                .build();
-            let (a, me, task) = (app.clone(), self.clone(), edit.task.clone());
-            dialog.choose(Some(&app.win), gio::Cancellable::NONE, move |choice| {
-                me.asking.set(false);
-                if choice != Ok(0) {
-                    a.edit_task(&task.id, |now| match clash.field.as_str() {
-                        "title" => now.title = clash.mine.clone(),
-                        "notes" => now.notes = clash.mine.clone(),
-                        _ => now.how_to_test = clash.mine.clone(),
+            let what = match clash.field.as_str() {
+                "title" => "Title",
+                "notes" => "Description",
+                _ => "How to test",
+            };
+            let name = crate::board::name(app, &edit.task.id);
+            let (a, me, task, left) = (app.clone(), self.clone(), edit.task.id.clone(), left.clone());
+            let (mine, theirs, actor) = (clash.mine.clone(), clash.theirs.clone(), who.clone());
+            let done = move |own: bool| {
+                left.set(left.get() - 1);
+                me.asking.set(left.get() > 0);
+                let (b, id, field, text) = (a.clone(), task.clone(), clash.field.clone(), mine.clone());
+                let write = move || {
+                    b.edit_task(&id, |now| match field.as_str() {
+                        "title" => now.title = text.clone(),
+                        "notes" => now.notes = text.clone(),
+                        _ => now.how_to_test = text.clone(),
                     });
-                } else if *me.id.borrow() == task.id {
-                    fill(
-                        match clash.field.as_str() {
-                            "title" => &me.title,
-                            "notes" => me.notes.upcast_ref(),
-                            _ => me.how.upcast_ref(),
-                        },
-                        &clash.theirs,
-                    );
+                };
+                if own {
+                    write();
+                    return toasts::show(&a, "Your version is saved. The other one is in the history.", None);
                 }
-            });
+                if *me.id.borrow() == task {
+                    let field: &gtk::TextView = match clash.field.as_str() {
+                        "title" => &me.title,
+                        "notes" => me.notes.upcast_ref(),
+                        _ => me.how.upcast_ref(),
+                    };
+                    fill(field, &theirs);
+                }
+                // Mine was never saved, so the history doesn't have it.
+                toasts::show(&a, &format!("The version of {actor} is saved"), Some(Box::new(write)));
+            };
+            dialogs::pick_text(
+                app,
+                dialogs::Clash {
+                    title: format!("{who} changed this while you typed"),
+                    help: format!("{what} of {name}. Both versions are kept until you pick one."),
+                    mine: clash.mine,
+                    theirs: clash.theirs,
+                    who: if clash.at > 0 { format!("{who}, {}", history::ago(clash.at)) } else { who },
+                    done: Box::new(done),
+                },
+            );
         }
+    }
+
+    /// What was typed stays in its field, and can be copied from the message when the task is gone.
+    fn not_saved(self: &Rc<Self>, app: &A, error: CoreError, base: &TaskItem, edited: &TaskItem) {
+        let toast = match error {
+            CoreError::NotFound { .. } => {
+                let texts = [
+                    (&base.title, &edited.title),
+                    (&base.notes, &edited.notes),
+                    (&base.how_to_test, &edited.how_to_test),
+                ];
+                let typed = texts.iter().filter(|(was, now)| was != now).map(|(_, now)| now.as_str());
+                // Asked for once: there is nothing to save it to.
+                self.base.replace(None);
+                Toast {
+                    id: "task-gone",
+                    text: "This task was deleted. Your text is kept here.".into(),
+                    details: typed.collect::<Vec<_>>().join("\n\n"),
+                    ..Toast::default()
+                }
+            }
+            CoreError::Storage { message } => {
+                let (a, me) = (app.clone(), self.clone());
+                let again: Box<dyn Fn()> = Box::new(move || me.save(&a));
+                Toast {
+                    id: SAVE_FAILED,
+                    text: "Could not save. Your text is kept.".into(),
+                    details: message,
+                    actions: vec![("Try again".into(), again)],
+                    ..Toast::default()
+                }
+            }
+            error => return app.error(&error.to_string()),
+        };
+        toasts::say(app, Toast { look: Look::Error, stays: 0, ..toast });
     }
 
     /// Shows a task: another one, or the same one as it is now. What is being typed stays.

@@ -73,6 +73,7 @@ enum Is {
     Prototypes,
     Memory,
     Disk,
+    AskDeletes,
     Backups,
     LastBackup,
     Version,
@@ -112,7 +113,7 @@ const fn tool(at: usize, words: &'static str) -> Entry {
 }
 
 /// Every setting, once, in the order the page shows them. Names and help are the Windows app's.
-pub const ENTRIES: [Entry; 42] = [
+pub const ENTRIES: [Entry; 43] = [
     entry(
         Is::Launch,
         Pane::General,
@@ -121,6 +122,15 @@ pub const ENTRIES: [Entry; 42] = [
         "Open at start",
         "startup with page home last project",
         "What you see first.",
+    ),
+    entry(
+        Is::AskDeletes,
+        Pane::General,
+        "",
+        "confirm-deletes",
+        "Ask before deleting",
+        "confirm delete warning undo",
+        "Either way you can undo it for 10 seconds.",
     ),
     entry(
         Is::Updates,
@@ -926,6 +936,7 @@ fn control(app: &A, entry: &Entry) -> gtk::Box {
             weigh(&now, all, size);
             own(now.upcast())
         }
+        Is::AskDeletes => own(switch(app, id, s.ask_deletes, |a, on| set(a, |s| s.ask_deletes = on))),
         Is::Backups => own(switch(app, id, s.backups, |a, on| set(a, |s| s.backups = on))),
         Is::LastBackup => {
             let line = help(&last_backup(app));

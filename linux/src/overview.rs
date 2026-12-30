@@ -15,7 +15,9 @@ use tavlane_core::{Lane, Project, TaskItem, TaskStatus};
 
 use crate::markdown::{self, Notes};
 use crate::ui::{self, Glyph};
-use crate::{A, Filter, State, View, agents, handoff, home, motion, pages, project_settings, task_view, toasts, wrap};
+use crate::{
+    A, Filter, State, View, agents, dialogs, handoff, home, motion, pages, project_settings, task_view, toasts, wrap,
+};
 
 /// How wide the brief is at most, and where a long one is cut.
 const TEXT: i32 = 600;
@@ -630,25 +632,25 @@ impl Overview {
     /// An agent wrote the notes meanwhile, and they have no History: one of the two texts is chosen.
     fn ask(&self, app: &A, theirs: String, mine: String) {
         self.asking.set(true);
-        let begins: String = theirs.chars().take(120).collect();
-        let dialog = gtk::AlertDialog::builder()
-            .message("The brief changed while you were typing")
-            .detail(format!("The other text begins with “{begins}”."))
-            .buttons(["Use the other", "Keep mine"])
-            .default_button(1)
-            .cancel_button(1)
-            .modal(true)
-            .build();
-        let (a, pid) = (app.clone(), self.pid.clone());
-        dialog.choose(Some(&app.win), gio::Cancellable::NONE, move |choice| {
-            let text = if choice == Ok(0) { theirs } else { mine };
+        let (a, pid, texts) = (app.clone(), self.pid.clone(), (mine.clone(), theirs.clone()));
+        let done = move |own: bool| {
+            let text = if own { &texts.0 } else { &texts.1 };
             write(&a, &pid, text.clone());
             let page = a.overview.borrow().clone().filter(|page| page.pid == pid);
             page.inspect(|page| {
                 page.asking.set(false);
-                page.load(&text);
+                page.load(text);
             });
-        });
+        };
+        let clash = dialogs::Clash {
+            title: "The brief changed while you typed".into(),
+            help: "Both versions are kept until you pick one.".into(),
+            mine,
+            theirs,
+            who: "The other one".into(),
+            done: Box::new(done),
+        };
+        dialogs::pick_text(app, clash);
     }
 
     /// Whether a part has to be made again; it is empty then, and the answer is the name of what had the

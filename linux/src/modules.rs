@@ -13,7 +13,7 @@ use serde_json::json;
 use tavlane_core::{Lane, Module, PinKind, Priority, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph, Item};
-use crate::{A, Filter, State, View, board, dialogs, home, motion, new_task, pages, picks, wrap};
+use crate::{A, Filter, State, View, board, home, motion, new_task, pages, picks, states, toasts, wrap};
 
 /// How many open tasks a card shows.
 const SHOWN: usize = 5;
@@ -240,22 +240,12 @@ pub fn fill(app: &A, s: &State, page: &Rc<Modules>) {
 }
 
 fn none(app: &A) -> gtk::Box {
-    let body = ui::vbox(8);
-    body.set_halign(gtk::Align::Center);
-    body.set_margin_top(96);
-    for (text, class) in
-        [("No modules yet", "strong"), ("A module is a part of the project you want to finish, such as Launch.", "dim")]
-    {
-        let words = ui::wrapped(text, class, 60);
-        words.set_halign(gtk::Align::Center);
-        body.append(&words);
-    }
     let a = app.clone();
-    let add = ui::text_button("New module", "pill primary", move || new(&a));
+    let add = states::action("plus", "New module", "pill primary", move || new(&a));
     add.set_widget_name("modules-empty-new");
-    add.set_halign(gtk::Align::Center);
-    add.set_margin_top(6);
-    body.append(&add);
+    let help = "A module is a part of the project you want to finish, such as Launch.";
+    let body = states::empty("layers", "No modules yet", help, &[add]);
+    body.set_margin_top(96);
     body
 }
 
@@ -452,12 +442,13 @@ pub fn items(app: &A, id: &str) -> Vec<Item> {
     let pin = if pinned { "Unpin" } else { "Pin to sidebar" };
     items.push(ui::item(pin, move || a.toggle_pin(PinKind::Module, &own, pinned)));
     let a = app.clone();
-    items.push(ui::item("Delete…", move || {
-        let (b, id) = (a.clone(), module.id.clone());
-        let title = format!("Delete the module “{}”?", module.name);
-        dialogs::confirm(&a, &title, "Its tasks stay, without a module.", "Delete", move || {
-            b.act(b.store.delete_module(id.clone()));
-        });
+    items.push(ui::item("Delete", move || {
+        let Some(removed) = a.act(a.store.remove_module(module.id.clone())) else { return };
+        let b = a.clone();
+        let undo = move || {
+            b.act(b.store.restore_module(removed.clone()));
+        };
+        toasts::show(&a, &format!("{} deleted, its tasks stay", module.name), Some(Box::new(undo)));
     }));
     items
 }

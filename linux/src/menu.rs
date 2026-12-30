@@ -6,7 +6,9 @@ use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
 use crate::project_settings::{self, Section};
-use crate::{A, Layout, State, View, board, dialogs, new_project, new_task, pages, palette, picks, settings, ui};
+use crate::{
+    A, Layout, State, View, archive, board, dialogs, new_project, new_task, pages, palette, picks, settings, ui,
+};
 
 pub struct Command {
     pub id: &'static str,
@@ -150,7 +152,7 @@ pub const COMMANDS: &[Command] = &[
         crate::design::step_page(a, -1)
     }),
     command(Menu::Go, "next-page", "Next page", &["<Ctrl>Page_Down"], design, |a| crate::design::step_page(a, 1)),
-    command(Menu::Go, "archive", "Archive", &[], project, |a| a.go(View::Archived)),
+    command(Menu::Go, "archive", "Archive", &[], always, |a| archive::open(a, archive::Show::Everything)),
     command(Menu::Go, "next-project", "Next project", &["<Ctrl>Tab", "<Ctrl><Alt>Right"], project, |a| {
         a.step_project(1)
     }),
@@ -295,11 +297,13 @@ pub fn digit(app: &A, code: u32, mods: gdk::ModifierType) -> bool {
 /// What can run now: the others are not in the menu, and their keys do nothing.
 pub fn update(app: &A) {
     // Under New task or Search nothing else runs.
-    let over = crate::layer::is_open(app);
+    let (over, firm) = (crate::layer::is_open(app), crate::layer::is_firm(app));
     let s = app.st.borrow();
     for command in COMMANDS {
         if let Some(action) = app.win.lookup_action(command.id).and_downcast::<gio::SimpleAction>() {
-            action.set_enabled(can(&s, command) && (!over || matches!(command.id, "new-task" | "search" | "commands")));
+            action.set_enabled(
+                can(&s, command) && (!over || !firm && matches!(command.id, "new-task" | "search" | "commands")),
+            );
         }
     }
 }

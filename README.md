@@ -42,6 +42,9 @@ anywhere, and run `Tavlane.exe`. Either way there is nothing else to install: th
 curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz | tar -xz && Tavlane/install.sh
 ```
 
+Prototypes open inside the app when WebKitGTK is there (`sudo apt install libwebkitgtk-6.0-4`); everything
+else works without it.
+
 **macOS** (15 or later): there is no download yet. [Build it from source](#build-from-source).
 
 Tavlane updates itself from this repository's releases, after asking. Want to look around first?

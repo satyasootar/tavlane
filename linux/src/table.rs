@@ -17,7 +17,7 @@ use crate::pen::Line;
 use crate::picks::Pick;
 use crate::spreadsheet::{self, Choices, Column, Names};
 use crate::ui::{self, Glyph};
-use crate::{A, State, board, motion, pages, picks, toasts};
+use crate::{A, State, board, motion, pages, picks};
 
 const HEAD: i32 = 34;
 /// Behind the last column: the header's plus, and the scroll bar.
@@ -632,7 +632,7 @@ impl Table {
             let (Some(table), Ok(Some(text))) = (own.upgrade(), text) else { return };
             match table.pasted(&a, &spreadsheet::block(&text)) {
                 Ok(cells) => table.save(&a, cells, "pasted"),
-                Err(why) => toasts::show(&a, &format!("Nothing was changed. {why}"), None),
+                Err(why) => a.error(&format!("Nothing was changed. {why}")),
             }
         });
     }
@@ -697,7 +697,7 @@ impl Table {
             Ok(())
         };
         if let Err(why) = { read }() {
-            return toasts::show(app, &format!("Nothing was changed. {why}"), None);
+            return app.error(&format!("Nothing was changed. {why}"));
         }
         if !edits.is_empty() {
             picks::save(app, edits, (changed > 1).then(|| format!("{changed} cells {what}")));

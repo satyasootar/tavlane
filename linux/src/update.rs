@@ -6,7 +6,7 @@
 //! binary: every desktop this runs on has them.
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use gtk::prelude::*;
@@ -14,7 +14,8 @@ use gtk::{gio, glib};
 use gtk4 as gtk;
 use tavlane_core::update::{AppUpdate, latest_release_url, newer_release};
 
-use crate::{A, dialogs, ui};
+use crate::toasts::{self, Look, Toast};
+use crate::{A, ui};
 
 /// The version a release build stamps in (`TAVLANE_VERSION`, set by `release.yml`).
 const STAMPED: Option<&str> = option_env!("TAVLANE_VERSION");
@@ -32,56 +33,122 @@ pub fn due(app: &A) -> bool {
     STAMPED.is_some() && s.updates && s.checked != ui::today() && std::env::var_os("TAVLANE_STORE").is_none()
 }
 
-/// Looks for a newer release and offers it. `quiet` says nothing when there is none or the check fails.
+/// How far the newer release is, on the card in the sidebar.
+#[derive(Clone, Debug)]
+pub enum News {
+    Found(AppUpdate),
+    Loading,
+    /// It is in this program's place, which it starts from.
+    Ready(String, PathBuf),
+    Failed(AppUpdate, String),
+}
+
+fn set(app: &A, news: Option<News>) {
+    app.update.replace(news);
+    app.refresh();
+}
+
+/// Looks for a newer release. `quiet` says nothing when there is none or the check fails.
 pub fn check(app: &A, quiet: bool) {
+    // What the card says stands until it is answered.
+    if matches!(*app.update.borrow(), Some(News::Loading | News::Ready(..))) {
+        return;
+    }
     let a = app.clone();
     glib::spawn_future_local(async move {
         let found = gio::spawn_blocking(latest).await.unwrap_or_else(|_| Err("The check stopped.".into()));
         a.st.borrow_mut().checked = ui::today();
         a.save_settings();
         match found {
-            Ok(Some(update)) => offer(&a, update),
-            Ok(None) if !quiet => notice(&a, "Tavlane is up to date", &format!("You have version {}.", version())),
-            Err(error) if !quiet => notice(&a, "Couldn't check for updates", &error),
+            Ok(Some(update)) => set(&a, Some(News::Found(update))),
+            Ok(None) if !quiet => {
+                toasts::show(&a, &format!("Tavlane is up to date. You have version {}.", version()), None);
+            }
+            Err(error) if !quiet => {
+                let text = "Could not check for updates.".into();
+                toasts::say(
+                    &a,
+                    Toast { id: "update", look: Look::Error, text, details: error, stays: 0, ..Toast::default() },
+                );
+            }
             _ => {}
         }
     });
 }
 
-fn notice(app: &A, message: &str, detail: &str) {
-    gtk::AlertDialog::builder().message(message).detail(detail).modal(true).build().show(Some(&app.win));
+fn load(app: &A, update: AppUpdate) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    set(app, Some(News::Loading));
+    let a = app.clone();
+    glib::spawn_future_local(async move {
+        let (version, target, from) = (update.version.clone(), exe.clone(), update.clone());
+        let done = gio::spawn_blocking(move || install(&from, &target)).await;
+        let news = match done.unwrap_or_else(|_| Err("The install stopped.".into())) {
+            Ok(()) => News::Ready(version, exe),
+            Err(error) => News::Failed(update, error),
+        };
+        set(&a, Some(news));
+    });
 }
 
-fn offer(app: &A, update: AppUpdate) {
-    let Ok(exe) = std::env::current_exe() else { return };
-    let detail = format!(
-        "You have version {}. Tavlane downloads the new one, checks it, replaces {}, and starts again. Your data isn't touched.",
-        version(),
-        exe.display()
-    );
-    let a = app.clone();
-    dialogs::confirm(
-        app,
-        &format!("Tavlane {} is available", update.version),
-        &detail,
-        "Install and Restart",
-        move || {
-            let (a, update, exe) = (a.clone(), update.clone(), exe.clone());
-            // ponytail: no progress bar; the archive is a few megabytes. Add one if the download grows.
-            glib::spawn_future_local(async move {
-                let (page, target) = (update.page_url.clone(), exe.clone());
-                let done = gio::spawn_blocking(move || install(&update, &target)).await;
-                match done.unwrap_or_else(|_| Err("The install stopped.".into())) {
-                    Ok(()) => restart(&a, &exe),
-                    Err(error) => notice(
-                        &a,
-                        "Couldn't install the update",
-                        &format!("{error}\n\nYou can download it from {page}"),
-                    ),
+/// The card over the sidebar's bottom icons: a newer version, its download, and Restart. It is the only
+/// place that speaks of an update, and nothing is stopped by it.
+pub fn card(app: &A) -> Option<gtk::Box> {
+    let news = app.update.borrow().clone()?;
+    let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+    card.set_accessible_role(gtk::AccessibleRole::Status);
+    card.add_css_class("ob-live-card");
+    card.set_widget_name("update-available");
+    let says = |title: &str, about: &str| {
+        card.append(&ui::wrapped(title, "medium", 1));
+        if !about.is_empty() {
+            card.append(&ui::wrapped(about, "faint small", 1));
+        }
+    };
+    let row = ui::hbox(4);
+    let button = |text: &str, class: &str, name: &str, run: Box<dyn Fn(&A)>| {
+        let a = app.clone();
+        let button = ui::text_button(text, class, move || run(&a));
+        button.set_widget_name(name);
+        row.append(&button);
+    };
+    let later = |a: &A| set(a, None);
+    match news {
+        News::Found(update) => {
+            says(&format!("Version {} is out", update.version), "Your data is not touched.");
+            button("Download", "pill", "update-install", Box::new(move |a| load(a, update.clone())));
+            button("Later", "bare", "update-later", Box::new(later));
+        }
+        News::Loading => {
+            says("Downloading the update", "");
+            // ponytail: the line only moves; curl says no size. Read it from the release once downloads grow.
+            let line = gtk::ProgressBar::new();
+            line.add_css_class("ob-thin");
+            let weak = line.downgrade();
+            glib::timeout_add_local(std::time::Duration::from_millis(120), move || match weak.upgrade() {
+                Some(line) => {
+                    line.pulse();
+                    glib::ControlFlow::Continue
                 }
+                None => glib::ControlFlow::Break,
             });
-        },
-    );
+            card.append(&line);
+        }
+        News::Ready(version, exe) => {
+            says(&format!("Version {version} is ready"), "Restart when you are ready.");
+            button("Restart", "pill", "update-restart", Box::new(move |a| restart(a, &exe)));
+            button("Later", "bare", "update-later", Box::new(later));
+        }
+        News::Failed(update, why) => {
+            says("The update did not install", &format!("{why} You can download it from {}", update.page_url));
+            button("Try again", "pill", "update-retry", Box::new(move |a| load(a, update.clone())));
+            button("Later", "bare", "update-later", Box::new(later));
+        }
+    }
+    if row.first_child().is_some() {
+        card.append(&row);
+    }
+    Some(card)
 }
 
 /// Starts the new program once this one has gone (a second copy would only wake this one), and quits.
@@ -89,9 +156,10 @@ fn restart(app: &A, exe: &Path) {
     let wait = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2""#;
     let started = Command::new("sh").args(["-c", wait, "sh", &std::process::id().to_string()]).arg(exe).spawn();
     if started.is_err() {
-        notice(app, "The update is installed", "Start Tavlane again to use it.");
-    } else if let Some(application) = app.win.application() {
-        application.quit();
+        toasts::show(app, "The update is installed. Start Tavlane again to use it.", None);
+    } else {
+        // As closing it does: texts are saved and what was deleted goes.
+        app.win.close();
     }
 }
 

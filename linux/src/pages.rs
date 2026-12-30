@@ -6,12 +6,12 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
-use tavlane_core::{AgentSession, Lane, PinKind, Priority, Project, TaskItem, TaskStatus};
+use tavlane_core::{AgentSession, Lane, PinKind, Priority, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph, Item};
 use crate::{
-    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, design, dialogs, handoff, home, insights, list,
-    modules, overview, picks, prototype, table, task_view, timeline,
+    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, design, handoff, home, insights, list, modules,
+    overview, picks, prototype, states, table, task_view, timeline,
 };
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
@@ -22,6 +22,8 @@ pub struct Bar {
     says: gtk::Label,
     /// The view, or the words that nothing fits the filter.
     stack: gtk::Stack,
+    /// Over the view while the project has no task.
+    none: gtk::Box,
 }
 
 /// Everything the page shows, but the tasks of a Board or List: those are brought up to date one by one.
@@ -58,12 +60,7 @@ fn key(app: &A) -> String {
         return format!("home {looks:?}{}", home::key(app, &s));
     }
     key += &format!("{:?}{:?}{:?}{:?}{:?}", s.modules_list, s.filter, s.show, s.done_days, s.pins);
-    match s.view {
-        View::Archived => {
-            key += &format!("{:?}{:?}{:?}", s.projects, app.project(), app.store.archived_tasks(s.pid.clone()))
-        }
-        _ => key += &format!("{:?}{:?}{:?}", app.project(), s.tasks, s.selected),
-    }
+    key += &format!("{:?}{:?}{:?}", app.project(), s.tasks, s.selected);
     key
 }
 
@@ -118,6 +115,8 @@ fn fill(app: &A, s: &State) {
     let count: usize = s.lanes.iter().map(|lane| shown(s, lane).len()).sum();
     bar.says.set_text(&format!("{count} of {} tasks", s.tasks.len()));
     bar.stack.set_visible_child_name(if count == 0 && s.filter.active() { "nothing" } else { "view" });
+    // A calendar without tasks is still a calendar.
+    bar.none.set_visible(s.tasks.is_empty() && s.layout != Layout::Calendar);
 }
 
 pub fn build(app: &A) {
@@ -193,14 +192,19 @@ pub fn build(app: &A) {
                 }
             };
             let stack = gtk::Stack::new();
-            stack.add_named(&body, Some("view"));
-            stack.add_named(&nothing(app), Some("nothing"));
+            let none = states::no_tasks(app);
+            let over = gtk::Overlay::new();
+            over.set_child(Some(&body));
+            over.add_overlay(&none);
+            stack.add_named(&over, Some("view"));
+            stack.add_named(&states::no_match(app), Some("nothing"));
             let holder = ui::vbox(0);
             app.bar.replace(Some(Bar {
                 holder: holder.clone(),
                 key: String::new(),
                 says: ui::lbl("", "dim small"),
                 stack: stack.clone(),
+                none,
             }));
             shell(&page, Some(holder), stack.upcast());
         }
@@ -219,11 +223,6 @@ pub fn build(app: &A) {
             let body = insights::build(app, &s, !before.starts_with("insights"));
             shell(&page, Some(insights::bar(app, &s)), scrolled(app, "insights", &body));
         }
-        (View::Archived, Some(p)) => {
-            let (bar, _) =
-                bar("archive", "Archive", app.store.archived_tasks(p.id.clone()).map_or(0, |t| t.len()), vec![]);
-            shell(&page, Some(bar), archived(app, p))
-        }
     }
     app.page.append(&page);
     fill(app, &s);
@@ -240,20 +239,6 @@ fn shell(page: &gtk::Box, toolbar: Option<gtk::Box>, body: gtk::Widget) {
     }
     body.set_vexpand(true);
     page.append(&body);
-}
-
-fn bar(icon: &'static str, title: &str, count: usize, trailing: Vec<gtk::Widget>) -> (gtk::Box, gtk::Label) {
-    let bar = ui::hbox(10);
-    bar.add_css_class("ob-page-head");
-    bar.append(&ui::icon(icon));
-    bar.append(&ui::lbl(title, "strong"));
-    let number = ui::lbl(&count.to_string(), "count");
-    bar.append(&number);
-    bar.append(&ui::spacer());
-    for widget in trailing {
-        bar.append(&widget);
-    }
-    (bar, number)
 }
 
 /// One of a toolbar's choices, like Kanban or List: its icon, and its title where there is room.
@@ -367,21 +352,6 @@ pub fn says(s: &State, key: &str, task: &TaskItem) -> String {
         words.push(format!("{} {}", task.agent, if stuck { "needs you" } else { "is working" }));
     }
     words.join(", ")
-}
-
-/// Nothing fits the filter.
-fn nothing(app: &A) -> gtk::Box {
-    let body = ui::vbox(8);
-    body.set_halign(gtk::Align::Center);
-    body.set_valign(gtk::Align::Center);
-    let title = ui::lbl("No task fits the filters", "title");
-    title.set_halign(gtk::Align::Center);
-    body.append(&title);
-    let a = app.clone();
-    let clear = ui::text_button("Clear filters", "pill", move || set_filter(&a, Filter::default()));
-    clear.set_halign(gtk::Align::Center);
-    body.append(&clear);
-    body
 }
 
 fn set_filter(app: &A, filter: Filter) {
@@ -700,58 +670,4 @@ fn items_bar(app: &A, s: &State) -> gtk::Box {
         bar.append(&button);
     }
     bar
-}
-
-fn padded() -> gtk::Box {
-    let body = ui::vbox(14);
-    body.set_margin_top(18);
-    body.set_margin_bottom(18);
-    body.set_margin_start(18);
-    body.set_margin_end(18);
-    body
-}
-
-fn archived(app: &A, project: &Project) -> gtk::Widget {
-    let body = padded();
-    let tasks = app.store.archived_tasks(project.id.clone()).unwrap_or_default();
-    if tasks.is_empty() {
-        body.append(&ui::lbl("No archived work items.", "dim"));
-    }
-    for task in &tasks {
-        let row = ui::hbox(10);
-        row.add_css_class("ob-lrow");
-        row.append(&ui::glyph(Glyph::Kind(task.kind), 16));
-        row.append(&ui::lbl(&task_id(&project.key, task), "dim"));
-        let title = ui::lbl(&task.title, "");
-        title.set_hexpand(true);
-        row.append(&title);
-        let (a, id) = (app.clone(), task.id.clone());
-        row.append(&ui::text_button("Restore", "pill", move || {
-            a.act(a.store.restore_task(id.clone()));
-        }));
-        let (a, id, name) = (app.clone(), task.id.clone(), task.title.clone());
-        row.append(&ui::text_button("Delete…", "pill", move || {
-            let (b, id) = (a.clone(), id.clone());
-            dialogs::confirm(&a, &format!("Delete “{name}”?"), "This can't be undone.", "Delete", move || {
-                b.act(b.store.delete_task(id.clone()));
-            });
-        }));
-        body.append(&row);
-    }
-    let projects = app.store.projects(true).unwrap_or_default();
-    for project in projects.into_iter().filter(|project| project.archived) {
-        let row = ui::hbox(10);
-        row.add_css_class("ob-lrow");
-        row.append(&ui::project_tile(&project, 16));
-        let name = ui::lbl(&project.name, "");
-        name.set_hexpand(true);
-        row.append(&name);
-        row.append(&ui::lbl("Project", "faint small"));
-        let a = app.clone();
-        row.append(&ui::text_button("Restore", "pill", move || {
-            a.act(a.store.set_project_archived(project.id.clone(), false));
-        }));
-        body.append(&row);
-    }
-    scrolled(app, "archived", &body)
 }

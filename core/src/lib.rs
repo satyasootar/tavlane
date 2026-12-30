@@ -33,6 +33,7 @@ pub mod update;
 pub use analytics::{
     Analytics, AnalyticsMaker, AnalyticsModule, AnalyticsPeriod, AnalyticsProgressPart, AnalyticsSlice,
 };
+pub use archive::{ArchivedItem, ArchivedKind, ArchivedRef};
 pub use attachments::Attachment;
 pub use error::CoreError;
 pub use git::{CommitDetails, GitCommit};
@@ -41,7 +42,7 @@ pub use model::{
     AgentSession, Cycle, ItemLink, Lane, LinkKind, Module, NewProject, OutsideLink, Pin, PinKind, Priority, Project,
     SwimlaneMove, TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, ThemeMode,
 };
-pub use project_settings::ProjectAgent;
+pub use project_settings::{ProjectAgent, RemovedModule};
 pub use prototype::{NewFile, Prototype, PrototypeComment, PrototypeFile, PrototypeVersion, VersionChange};
 pub use search::SearchResults;
 pub use store::ProjectStore;

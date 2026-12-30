@@ -13,6 +13,7 @@ mkdir -p "$out"
 export TAVLANE_STORE="$work/store.sqlite" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache"
 # The app makes the store; the command only opens one that is there.
 xvfb-run -a sh -c '"$1" & p=$!; for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TAVLANE_STORE" ] && break; sleep 0.5; done; sleep 0.5; kill $p' - "$app" >/dev/null 2>&1 || true
+mkdir "$work/none" && cp "$TAVLANE_STORE"* "$work/none/"
 "$app" import ../samples/sample-data.json >/dev/null
 # One task with everything a task can have, and one an agent finished.
 export TAVLANE_ACTOR=claude
@@ -100,13 +101,17 @@ echo ".about { text-align: center; }" >>"$work/about/css/site.css"
 - Every rule gets a test in the core first.
 - No server, no sign-in, no telemetry.
 - Run \`cargo test\` before you move a task to Review." >/dev/null
+# Something in the archive: tasks, a design page, a prototype, and a project of its own.
+for id in OB-1 OB-2 WEB-1; do "$app" archive $id >/dev/null; done
+"$app" canvas-archive "$("$app" canvas-add OB "Old map" | grep -o 'OB-C[0-9]*' | head -1)" >/dev/null
+"$app" project-add "Trip planner" --key TRIP >/dev/null && "$app" add TRIP "Book the train" >/dev/null
 unset TAVLANE_ACTOR
 if command -v git >/dev/null; then
   mkdir -p "$work/tavlane" && git -C "$work/tavlane" init -q && "$app" repository OB "$work/tavlane" >/dev/null
 fi
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: overview-edit: overview-folder: items:kanban items:list items:table items:gantt modules: modules-new: modules-list: insights: insights-more: overview-access: project-details: project-columns: project-columns-delete: project-labels: project-labels-edit: project-repository: project-agents: project-danger: project-danger-ask: new-project: first-start: archived: task:kanban page:kanban review:kanban search:kanban search-find:kanban search-nothing:kanban settings: settings-general: settings-tasks: settings-agents: settings-data: settings-about: new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
+pages="home: overview: overview-edit: overview-folder: items:kanban items:list items:table items:gantt modules: modules-new: modules-list: insights: insights-more: overview-access: project-details: project-columns: project-columns-delete: project-labels: project-labels-edit: project-repository: project-agents: project-danger: project-danger-ask: new-project: first-start: archive: archive-open: archive-empty: no-tasks:kanban no-tasks:list confirm:kanban conflict: error:kanban update: broken: task:kanban page:kanban review:kanban search:kanban search-find:kanban search-nothing:kanban settings: settings-general: settings-tasks: settings-agents: settings-data: settings-about: new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout
@@ -116,6 +121,16 @@ shoot() { # appearance page layout
   # The first start has a store without a project.
   store="$TAVLANE_STORE"
   [ "$2" = first-start ] && store="$work/$name/store.sqlite"
+  case "$2" in archive-empty|no-tasks)
+    store="$work/$name/store.sqlite"
+    cp "$work/none/"* "$work/$name/"
+    "$app" --store "$store" project-add "Field notes" >/dev/null ;;
+  esac
+  if [ "$2" = broken ]; then
+    store="$work/$name/store.sqlite"
+    echo "this is no store, only text that is long enough to be read as one" >"$store"
+    mkdir -p "$work/$name/Backups" && echo '{}' >"$work/$name/Backups/Tavlane 2026-12-29.json"
+  fi
   TAVLANE_STORE="$store" XDG_CONFIG_HOME="$work/$name" TAVLANE_PAGE="$2" OUT="$out/$name.png" APP="$app" \
     xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- sh -c \
     '"$APP" & p=$!; sleep "${WAIT:-3}"; import -window root "$OUT"; kill $p' >"$work/$name.log" 2>&1 || true

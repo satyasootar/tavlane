@@ -6,6 +6,7 @@
 //! executable is the `tavlane` agent command and never opens a display.
 
 mod agents;
+mod archive;
 mod assets;
 mod board;
 mod calendar;
@@ -45,6 +46,7 @@ mod prototype;
 mod settings;
 mod sidebar;
 mod spreadsheet;
+mod states;
 mod syntax;
 mod table;
 mod task_page;
@@ -69,8 +71,11 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use tavlane_core::{
-    CoreError, Lane, Module, Pin, PinKind, Priority, Project, ProjectStore, TaskItem, TaskKind, TaskLabel, TaskStatus,
+    AgentSession, CoreError, Lane, Module, Pin, PinKind, Priority, Project, ProjectStore, TaskItem, TaskKind,
+    TaskLabel, TaskStatus,
 };
+
+use crate::toasts::{Look, Toast};
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum View {
@@ -80,7 +85,6 @@ pub enum View {
     Items,
     Design,
     Modules,
-    Archived,
     /// In place of Tasks, which it is opened from and goes back to.
     Insights,
 }
@@ -92,6 +96,7 @@ pub enum Over {
     /// The open project's own.
     Project(project_settings::Section),
     NewProject,
+    Archive,
 }
 
 /// How the Work items page lays its items out.
@@ -263,6 +268,8 @@ pub struct State {
     pub swipe: bool,
     /// An export beside the store once a day.
     pub backups: bool,
+    /// A question comes before a task is deleted.
+    pub ask_deletes: bool,
     /// The new project whose Overview offers to set up an AI, and the one whose tile grows in.
     pub access_card: String,
     pub arrived: String,
@@ -326,6 +333,12 @@ pub struct App {
     pub settings: RefCell<Option<Rc<settings::Page>>>,
     pub project_page: RefCell<Option<Rc<project_settings::Page>>>,
     pub new_project: RefCell<Option<Rc<new_project::Page>>>,
+    pub archive: RefCell<Option<Rc<archive::Page>>>,
+    /// What the Archive shows as it opens.
+    pub archive_show: Cell<archive::Show>,
+    /// Texts two changed at once that wait for an answer.
+    pub clashes: RefCell<std::collections::VecDeque<dialogs::Clash>>,
+    pub update: RefCell<Option<update::News>>,
     over_shown: Cell<Option<std::mem::Discriminant<Over>>>,
     pub st: RefCell<State>,
     /// Scroll positions by name, so a rebuilt board stays where it was.
@@ -442,8 +455,32 @@ impl App {
         self.scroll.borrow_mut().entry(name.to_string()).or_default().clone()
     }
 
-    pub fn error(&self, message: &str) {
-        gtk::AlertDialog::builder().message(message).modal(true).build().show(Some(&self.win));
+    /// Says what went wrong; it stays until it is closed.
+    pub fn error(self: &Rc<Self>, message: &str) {
+        // A message of the page would be under what is open.
+        if layer::is_open(self) {
+            return gtk::AlertDialog::builder().message(message).modal(true).build().show(Some(&self.win));
+        }
+        toasts::say(self, Toast { id: "error", look: Look::Error, text: message.into(), stays: 0, ..Toast::default() });
+    }
+
+    /// The same for an error of the core. When the data itself can't be reached, what is loaded stays.
+    pub fn fail(self: &Rc<Self>, error: CoreError) {
+        let CoreError::Storage { message } = error else { return self.error(&error.to_string()) };
+        let a = self.clone();
+        let again: Box<dyn Fn()> = Box::new(move || a.refresh());
+        toasts::say(
+            self,
+            Toast {
+                id: STORE_FAILED,
+                look: Look::Error,
+                text: "Could not reach your data. The page shows it as it was last read.".into(),
+                details: message,
+                actions: vec![("Try again".into(), again)],
+                stays: 0,
+                ..Toast::default()
+            },
+        );
     }
 
     /// Shows a failed store call, or redraws after one that worked.
@@ -454,7 +491,7 @@ impl App {
                 Some(value)
             }
             Err(error) => {
-                self.error(&error.to_string());
+                self.fail(error);
                 None
             }
         }
@@ -470,30 +507,55 @@ impl App {
         glib::idle_add_local_once(move || app.rebuild());
     }
 
-    fn reload(&self) {
-        let mut s = self.st.borrow_mut();
-        s.projects = self.store.projects(false).unwrap_or_default();
-        if !s.projects.iter().any(|p| p.id == s.pid) {
-            s.pid = s.projects.first().map(|p| p.id.clone()).unwrap_or_default();
+    fn reload(self: &Rc<Self>) {
+        let news = match self.read() {
+            Ok(news) => news,
+            Err(error) => {
+                // The check once a second reads again as soon as the store answers.
+                self.st.borrow_mut().version = 0;
+                return self.fail(error);
+            }
+        };
+        toasts::dismiss(self, STORE_FAILED);
+        if let Some((text, id)) = news {
+            let a = self.clone();
+            let review: Box<dyn Fn()> = Box::new(move || a.open_page(&id));
+            let actions = vec![("Review".into(), review)];
+            toasts::say(self, Toast { id: "agent-finished", look: Look::Agent, text, actions, ..Toast::default() });
         }
-        let pid = s.pid.clone();
-        s.lanes = self.store.lanes(pid.clone()).unwrap_or_default();
-        s.tasks = self.store.tasks(pid.clone()).unwrap_or_default();
+    }
+
+    /// Reads the open project, whole or not at all. What an agent finished meanwhile is the answer: the
+    /// words for it, and the task.
+    fn read(&self) -> Result<Option<(String, String)>, CoreError> {
+        let projects = self.store.projects(false)?;
+        let version = self.store.data_version()?;
+        let was = self.st.borrow().pid.clone();
+        let pid = projects.iter().find(|p| p.id == was).or(projects.first()).map(|p| p.id.clone()).unwrap_or_default();
+        let (lanes, tasks) = (self.store.lanes(pid.clone())?, self.store.tasks(pid.clone())?);
+        let mut s = self.st.borrow_mut();
+        s.projects = projects;
+        s.pid = pid.clone();
+        s.lanes = lanes;
+        let before = std::mem::replace(&mut s.tasks, tasks);
         s.labels = self.store.labels(pid.clone()).unwrap_or_default();
         s.modules = self.store.modules(pid.clone()).unwrap_or_default();
         s.pins = self.store.pins(pid.clone()).unwrap_or_default();
         s.pages = canvas_edit::pages(&self.store, &pid);
         prototype::still_there(self, &mut s);
-        s.blocked = self.store.blocked_task_ids(Some(pid)).unwrap_or_default();
-        s.version = self.store.data_version().unwrap_or(0);
+        s.blocked = self.store.blocked_task_ids(Some(pid.clone())).unwrap_or_default();
+        let wrote = std::mem::replace(&mut s.version, version) != version;
         if let Some(id) = &s.selected
             && !s.tasks.iter().any(|t| &t.id == id)
         {
             s.selected = None;
         }
+        // Only what another program wrote: what is moved here is no news.
+        let news = (was == pid && wrote).then(|| finished(&before, &s)).flatten();
         let State { tasks, chosen, focused, .. } = &mut *s;
         chosen.retain(|id| tasks.iter().any(|t| &t.id == id));
         focused.take_if(|id| !tasks.iter().any(|t| &t.id == id));
+        Ok(news)
     }
 
     fn rebuild(self: &Rc<Self>) {
@@ -551,6 +613,7 @@ impl App {
             project_settings::save(self);
             self.settings.take();
             self.project_page.take();
+            self.archive.take();
             ui::clear(&self.over_page);
             if self.preview.take().is_some() {
                 self.restyle();
@@ -566,6 +629,7 @@ impl App {
             Some(Over::Settings) => settings::build(self),
             Some(Over::Project(_)) => project_settings::build(self),
             Some(Over::NewProject) => new_project::build(self),
+            Some(Over::Archive) => archive::build(self),
             None if changes => {
                 self.over_page.set_visible(false);
                 match self.before_over.take().and_then(|w| w.upgrade()).filter(|w| w.is_mapped()) {
@@ -579,6 +643,7 @@ impl App {
             self.over_page.set_visible(true);
             match over {
                 Some(Over::NewProject) => new_project::focus(self),
+                Some(Over::Archive) => archive::focus(self),
                 _ => settings::focus(self),
             }
         }
@@ -686,6 +751,7 @@ impl App {
             let page = match s.view {
                 _ if s.over == Some(Over::NewProject) => "New project",
                 _ if s.over == Some(Over::Settings) => "Settings",
+                _ if s.over == Some(Over::Archive) => "Archive",
                 _ if s.over.is_some() => "Project settings",
                 View::Home => "Home",
                 _ if project.is_none() => "Tavlane",
@@ -693,7 +759,6 @@ impl App {
                 View::Items => "Tasks",
                 View::Design => "Design",
                 View::Modules => "Modules",
-                View::Archived => "Archive",
                 View::Insights => "Insights",
             };
             (project, page, task)
@@ -753,7 +818,7 @@ impl App {
         );
         text += &format!("pinnedDesigns={}\n", s.pinned_designs.join(","));
         text += &format!(
-            "settingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\naccessCard={}\n",
+            "settingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\naccessCard={}\nconfirmDeletes={}\n",
             settings::PANES.iter().find(|(pane, ..)| *pane == s.settings_pane).map_or("", |(_, id, ..)| id),
             s.recent.join(","),
             s.done_shows,
@@ -761,7 +826,8 @@ impl App {
             s.launch_home,
             s.swipe,
             s.backups,
-            s.access_card
+            s.access_card,
+            s.ask_deletes
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -798,7 +864,7 @@ impl App {
             if std::mem::take(&mut s.full) {
                 s.selected = None;
             }
-            if matches!(s.view, View::Archived | View::Home | View::Insights) {
+            if matches!(s.view, View::Home | View::Insights) {
                 s.view = View::Items;
             }
         }
@@ -933,6 +999,9 @@ impl App {
         if layer::is_open(self) {
             return;
         }
+        if self.st.borrow().over == Some(Over::Archive) {
+            return archive::focus(self);
+        }
         let Some(id) = self.st.borrow().focused.clone() else { return };
         if gtk::prelude::RootExt::focus(&self.win).is_some_and(|w| w.is_ancestor(&self.page) && w.is_mapped()) {
             return;
@@ -1039,10 +1108,35 @@ impl App {
     }
 }
 
+const STORE_FAILED: &str = "store-failed";
+
+/// What agents held and is finished now: in a Done lane, or in the last of several In Progress lanes, where
+/// it waits for a look.
+fn finished(before: &[TaskItem], s: &State) -> Option<(String, String)> {
+    let holds = |task: &TaskItem| matches!(task.agent_session, AgentSession::Working | AgentSession::Blocked);
+    let doing: Vec<&Lane> = s.lanes.iter().filter(|lane| lane.status == TaskStatus::Doing).collect();
+    let review = doing.last().filter(|_| doing.len() > 1).map(|lane| &lane.id);
+    let done: Vec<(&TaskItem, &TaskItem)> = before
+        .iter()
+        .filter(|was| holds(was))
+        .filter_map(|was| Some((was, s.tasks.iter().find(|now| now.id == was.id)?)))
+        .filter(|(was, now)| !holds(now) && now.lane_id != was.lane_id)
+        .filter(|(_, now)| now.status == TaskStatus::Done || Some(&now.lane_id) == review)
+        .collect();
+    let (was, now) = done.first()?;
+    let key = s.projects.iter().find(|project| project.id == s.pid).map_or("", |project| project.key.as_str());
+    let text = match done.len() {
+        1 => format!("{} finished {}", was.agent, pages::task_id(key, now)),
+        count => format!("{count} tasks are finished"),
+    };
+    Some((text, now.id.clone()))
+}
+
 fn load_settings(state: &mut State) {
     state.sidebar = true;
     state.accent = "project".into();
     state.animations = true;
+    state.ask_deletes = true;
     state.insights_archived = true;
     state.planning = true;
     state.up_next = true;
@@ -1107,6 +1201,7 @@ fn load_settings(state: &mut State) {
             "newOnTop" => state.new_on_top = value == "true",
             "launchHome" => state.launch_home = value == "true",
             "swipe" => state.swipe = value != "false",
+            "confirmDeletes" => state.ask_deletes = value != "false",
             "accessCard" => state.access_card = value.into(),
             "backups" => state.backups = value != "false",
             "planning" => state.planning = value != "false",
@@ -1138,7 +1233,6 @@ fn test_page(app: &A) -> Option<String> {
         page if page.starts_with("overview") || page.starts_with("project-") => View::Overview,
         page if page.starts_with("modules") => View::Modules,
         page if page.starts_with("insights") => View::Insights,
-        "archived" => View::Archived,
         page if page.starts_with("design") || page.starts_with("diagram") || page.starts_with("prototype") => {
             View::Design
         }
@@ -1192,8 +1286,7 @@ fn build(application: &gtk::Application) {
         Ok(store) => store,
         Err(error) => {
             eprintln!("tavlane: {store_path}: {error}");
-            application.quit();
-            return;
+            return states::failed(application, &store_path, &error.to_string());
         }
     };
 
@@ -1298,6 +1391,10 @@ fn build(application: &gtk::Application) {
         settings: RefCell::default(),
         project_page: RefCell::default(),
         new_project: RefCell::default(),
+        archive: RefCell::default(),
+        archive_show: Cell::default(),
+        clashes: RefCell::default(),
+        update: RefCell::default(),
         over_shown: Cell::new(None),
         st: RefCell::new(state),
         scroll: RefCell::default(),
@@ -1402,10 +1499,16 @@ fn build(application: &gtk::Application) {
     let a = app.clone();
     // Escape alone: every other key is a command's (menu.rs). A field or a popover has it first.
     keys.connect_key_pressed(move |_, key, code, mods| {
+        if key == gdk::Key::F6 && toasts::focus(&a) {
+            return glib::Propagation::Stop;
+        }
         if key != gdk::Key::Escape {
             return if menu::digit(&a, code, mods) { glib::Propagation::Stop } else { glib::Propagation::Proceed };
         }
         // On the first start there is nothing under the page.
+        if archive::back(&a) {
+            return glib::Propagation::Stop;
+        }
         if a.st.borrow().over.is_some() {
             a.close_over();
             return glib::Propagation::Stop;
@@ -1452,8 +1555,15 @@ fn build(application: &gtk::Application) {
     });
     win.add_controller(back);
     let a = app.clone();
+    let asked = Cell::new(false);
     win.connect_close_request(move |_| {
         a.save_texts();
+        // Something typed waits for an answer or could not be saved: the first time the window stays.
+        let waits = layer::is_firm(&a) || toasts::has(&a, task_view::SAVE_FAILED);
+        if waits && !asked.replace(true) {
+            return glib::Propagation::Stop;
+        }
+        toasts::finish(&a);
         a.save_settings();
         pictures::forget();
         glib::Propagation::Proceed
@@ -1516,6 +1626,33 @@ fn build(application: &gtk::Application) {
             });
         }
         Some("new-project") => new_project::open(&app),
+        Some(state) if state.starts_with("archive") => {
+            archive::open(&app, archive::Show::Everything);
+            if state == "archive-open" {
+                let a = app.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || archive::test_open(&a));
+            }
+        }
+        Some("confirm") => {
+            let id = app.st.borrow().tasks.first().map(|task| task.id.clone());
+            id.inspect(|id| board::delete_task(&app, id));
+        }
+        Some("conflict") => {
+            let clash = dialogs::Clash {
+                title: "claude changed this while you typed".into(),
+                help: "Description of OB-7. Both versions are kept until you pick one.".into(),
+                mine: "Short bio and a photo.".into(),
+                theirs: "Short bio, photo, and links to past work.".into(),
+                who: "claude, 1 minute ago".into(),
+                done: Box::new(|_| {}),
+            };
+            dialogs::pick_text(&app, clash);
+        }
+        Some("error") => app.fail(CoreError::Storage { message: "disk I/O error".into() }),
+        Some("update") => {
+            app.update.replace(Some(update::News::Ready("1.2.0".into(), "tavlane".into())));
+            app.refresh();
+        }
         Some(state) if state.starts_with("new-task") => {
             new_task::open(&app, None);
             let (a, state) = (app.clone(), state.to_string());

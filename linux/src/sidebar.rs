@@ -8,7 +8,7 @@ use gtk4 as gtk;
 use tavlane_core::{AgentSession, PinKind, Priority, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph};
-use crate::{A, Filter, Over, State, View, dialogs, motion, progress, project_settings};
+use crate::{A, Filter, Over, State, View, dialogs, motion, progress, project_settings, update};
 
 const PAGES: [(View, &str, &str); 4] = [
     (View::Overview, "grid", "Overview"),
@@ -77,8 +77,13 @@ fn key(app: &A) -> String {
     let shows = (looks, s.over, s.view, &s.pid, &s.filter, counts(&s), next);
     let designs = (&s.pages, &s.pinned_designs, app.designs.borrow().editor.page.clone(), &s.prototype);
     format!(
-        "{shows:?}{designs:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}",
-        s.projects, s.lanes, s.modules, s.labels, s.pins
+        "{shows:?}{designs:?}{:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}",
+        app.update.borrow(),
+        s.projects,
+        s.lanes,
+        s.modules,
+        s.labels,
+        s.pins
     )
 }
 
@@ -211,6 +216,7 @@ fn whole(app: &A) {
     {
         bar.append(&card(app, task, live));
     }
+    update::card(app).inspect(|card| bar.append(card));
 
     let bottom = ui::hbox(2);
     bottom.set_margin_top(8);
@@ -231,7 +237,7 @@ fn whole(app: &A) {
 type AppIcon = (&'static str, &'static str, &'static str, fn(&A));
 const APP_ICONS: [AppIcon; 2] = [
     ("gear", "Settings (Ctrl ,)", "sidebar-settings", crate::settings::toggle),
-    ("archive", "Archive", "sidebar-archive", |a| a.go(View::Archived)),
+    ("archive", "Archive", "sidebar-archive", |a| crate::archive::open(a, crate::archive::Show::Everything)),
 ];
 
 /// `claude is working`, or Up next, with the task's title; a click opens it.
@@ -441,6 +447,9 @@ fn strip(app: &A) {
         dot.set_tooltip_text(Some(&format!("{} is working on {}", task.agent, task.title)));
         motion::live(&dot);
         bar.append(&dot);
+    }
+    if app.update.borrow().is_some() {
+        bar.append(&button("refresh", "An update is there", "sidebar-update", false, Box::new(|a| a.toggle_sidebar())));
     }
     for (icon, tip, name, run) in APP_ICONS {
         bar.append(&button(icon, tip, name, false, Box::new(run)));
