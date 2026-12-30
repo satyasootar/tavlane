@@ -91,6 +91,7 @@ struct WorkItemsView: View {
         case .kanban: BoardView(model: model)
         case .list: ListLayoutView(model: model)
         case .spreadsheet: TableLayoutView(model: model)
+        case .calendar: CalendarLayoutView(model: model)
         case .gantt: GanttView(model: model)
         }
     }

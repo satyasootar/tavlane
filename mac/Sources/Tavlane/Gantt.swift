@@ -10,10 +10,13 @@ struct GanttBar: Identifiable {
     var id: String { task.id }
 }
 
-/// A module's dated work items; `module` is nil for the items without one.
+/// A module's dated tasks, the first to start on top; `module` is nil for the ones without one. `done` of
+/// `total` counts all of its tasks, also the ones without a date.
 struct GanttGroup: Identifiable {
     let module: Module?
     let bars: [GanttBar]
+    let done: Int
+    let total: Int
 
     var id: String { module?.id ?? "" }
 }
@@ -46,10 +49,42 @@ enum Gantt {
         calendar.date(byAdding: .day, value: days, to: date) ?? date
     }
 
+    /// The ISO week a day is in: weeks start on Monday and week 1 holds the year's first Thursday.
+    static func week(_ day: Date) -> Int { iso.component(.weekOfYear, from: day) }
+
+    private static let iso = Calendar(identifier: .iso8601)
+
+    /// The days from the start date to the due date, counting both. Empty unless the task has both in order.
+    static func duration(_ task: TaskItem) -> String {
+        guard let start = Day.date(from: task.startDate), let due = Day.date(from: task.dueDate), due >= start else { return "" }
+        let days = days(from: start, to: due) + 1
+        return days == 1 ? "1 day" : "\(days) days"
+    }
+
+    /// The dates after a bar, or one of its ends, is dragged by whole days. A task with only a start date
+    /// keeps having only that one.
+    static func moved(_ bar: GanttBar, _ part: CalendarDrag.Part, by days: Int) -> CalendarPlanner.Dates {
+        guard let due = Day.date(from: bar.task.dueDate) else {
+            let to = Day.string(from: day(bar.start, plus: days))
+            return part == .due ? (bar.task.startDate, max(to, bar.task.startDate ?? to)) : (to, "")
+        }
+        guard days != 0 else { return (bar.task.startDate, bar.task.dueDate ?? "") }
+        switch part {
+        case .whole: return CalendarPlanner.drop(bar.task, grabbed: due, on: day(due, plus: days))
+        case .start: return CalendarPlanner.resize(bar.task, start: true, to: day(bar.start, plus: days))
+        case .due: return CalendarPlanner.resize(bar.task, start: false, to: day(due, plus: days))
+        }
+    }
+
+    /// How many days to draw: the chart's own, and at least enough to fill `room` right of `left`.
+    static func daysToDraw(_ chartDays: Int, left: Double, room: Double, dayWidth: Double) -> Int {
+        max(chartDays, Int(((left + room) / dayWidth).rounded(.up)))
+    }
+
     /// Lays out `tasks` (in board order, already filtered) on a timeline. A bar runs from the start
     /// date to the due date; an item with one of the two is a one-day mark on it; an item with
-    /// neither is unscheduled. The timeline starts on a Monday at least a week before the first
-    /// bar and today, and ends three weeks after the last.
+    /// neither is unscheduled, and left out once it is done. The timeline starts on a Monday at least a
+    /// week before the first bar and four before today, and ends three weeks after the last.
     static func plan(_ tasks: [TaskItem], modules: [Module], today: Date) -> GanttChart {
         var bars: [GanttBar] = []
         var unscheduled: [TaskItem] = []
@@ -57,7 +92,7 @@ enum Gantt {
             let start = Day.date(from: task.startDate)
             let due = Day.date(from: task.dueDate)
             guard let first = start ?? due else {
-                unscheduled.append(task)
+                if task.status != .done { unscheduled.append(task) }
                 continue
             }
             let last = due ?? first
@@ -66,17 +101,20 @@ enum Gantt {
             bars.append(GanttBar(task: task, start: min(first, last), end: last))
         }
         let now = calendar.startOfDay(for: today)
-        var from = day((bars.map(\.start) + [now]).min() ?? now, plus: -7)
+        var from = day((bars.map(\.start) + [day(now, plus: -21)]).min() ?? now, plus: -7)
         // Back to the Monday of that week (weekday 1 is Sunday).
         from = day(from, plus: -((calendar.component(.weekday, from: from) + 5) % 7))
         let to = day((bars.map(\.end) + [now]).max() ?? now, plus: 21)
-        var groups = modules.map { module in
-            GanttGroup(module: module, bars: bars.filter { $0.task.moduleId == module.id })
+        let known = Set(modules.map(\.id))
+        let groups = (modules.map(Optional.some) + [nil]).map { module in
+            func isOwn(_ task: TaskItem) -> Bool {
+                module.map { task.moduleId == $0.id } ?? !(task.moduleId.map(known.contains) ?? false)
+            }
+            let own = tasks.filter(isOwn)
+            let first = bars.enumerated().filter { isOwn($0.element.task) }
+                .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }.map(\.element)
+            return GanttGroup(module: module, bars: first, done: own.count(where: { $0.status == .done }), total: own.count)
         }
-        let moduleIDs = Set(modules.map(\.id))
-        groups.append(GanttGroup(module: nil, bars: bars.filter { bar in
-            bar.task.moduleId.map { !moduleIDs.contains($0) } ?? true
-        }))
         return GanttChart(from: from, to: to, groups: groups.filter { !$0.bars.isEmpty }, unscheduled: unscheduled)
     }
 }

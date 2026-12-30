@@ -22,6 +22,10 @@ enum SettingKey {
     static let doneDisplay = "doneDisplay"
     static let laneFolds = "foldedLanes"
     static let showKind = "showKind"
+    static let calendarLayout = "calendarLayout"
+    static let calendarFirstDay = "calendarFirstDay"
+    static let calendarNoDateFolded = "calendarNoDateFolded"
+    static let ganttScale = "ganttScale"
     static let showStartDate = "showStartDate"
     static let showCreatedBy = "showCreatedBy"
     static let swimlanes = "swimlanes"
@@ -225,7 +229,7 @@ enum LaunchPage: String, CaseIterable, Identifiable {
 
 enum WorkLayout: String, CaseIterable, Identifiable {
     /// The names are the stored ones; `title` is what the app says.
-    case kanban, list, spreadsheet, gantt
+    case kanban, list, spreadsheet, calendar, gantt
 
     var id: Self { self }
 
@@ -234,6 +238,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         case .kanban: "Board"
         case .list: "List"
         case .spreadsheet: "Table"
+        case .calendar: "Calendar"
         case .gantt: "Timeline"
         }
     }
@@ -243,6 +248,7 @@ enum WorkLayout: String, CaseIterable, Identifiable {
         case .kanban: "rectangle.split.3x1"
         case .list: "list.bullet"
         case .spreadsheet: "tablecells"
+        case .calendar: "calendar"
         case .gantt: "calendar.day.timeline.left"
         }
     }

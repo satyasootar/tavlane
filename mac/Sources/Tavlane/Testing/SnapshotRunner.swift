@@ -67,6 +67,7 @@ enum SnapshotRunner {
                 SnapshotPage(name: "kanban-filtered", destination: destination, priorities: [.urgent, .high]),
                 SnapshotPage(name: "list", destination: destination, layout: .list),
                 SnapshotPage(name: "table", destination: destination, layout: .spreadsheet),
+                SnapshotPage(name: "calendar", destination: destination, layout: .calendar),
                 SnapshotPage(name: "timeline", destination: destination, layout: .gantt),
                 SnapshotPage(name: "labels", destination: destination, tab: .labels),
                 SnapshotPage(name: "modules", destination: destination, tab: .modules),

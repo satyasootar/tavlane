@@ -40,12 +40,39 @@ final class GanttTests: XCTestCase {
         XCTAssertEqual(try span("due only"), "2026-12-15..2026-12-15")
         XCTAssertEqual(try span("start only"), "2026-12-09..2026-12-09")
 
-        // The first bar is Monday 7 December; a week before it, still a Monday. Three weeks after the last.
-        XCTAssertEqual(Day.string(from: chart.from), "2026-11-30")
+        // Four weeks before today, back to a Monday. Three weeks after the last.
+        XCTAssertEqual(Day.string(from: chart.from), "2026-11-09")
         XCTAssertEqual(Day.string(from: chart.to), "2027-01-05")
         let firstBarDay = try XCTUnwrap(Day.date(from: "2026-12-07"))
-        XCTAssertEqual(chart.offset(firstBarDay), 7)
-        XCTAssertEqual(chart.days, 37)
+        XCTAssertEqual(chart.offset(firstBarDay), 28)
+        XCTAssertEqual(chart.days, 58)
+    }
+
+    @MainActor func testWeeksAreIsoWeeksAndADurationCountsBothEnds() throws {
+        for (day, week) in ["2026-12-28": 53, "2027-01-03": 53, "2027-01-04": 1, "2024-12-30": 1, "2021-01-03": 53, "2026-12-21": 52] {
+            XCTAssertEqual(Gantt.week(try XCTUnwrap(Day.date(from: day))), week, day)
+        }
+        XCTAssertEqual(Gantt.duration(Fixture.task("a", ["start_date": "2026-12-10", "due_date": "2026-12-10"])), "1 day")
+        XCTAssertEqual(Gantt.duration(Fixture.task("a", ["start_date": "2026-12-30", "due_date": "2028-01-01"])), "368 days")
+        XCTAssertEqual(Gantt.duration(Fixture.task("a", ["due_date": "2026-12-16"])), "")
+        XCTAssertEqual(Gantt.daysToDraw(40, left: 880, room: 2000, dayWidth: 44), 66)
+    }
+
+    @MainActor func testADraggedBarMovesByWholeDaysAcrossAMonthEnd() throws {
+        func bar(_ start: String?, _ due: String?) throws -> GanttBar {
+            var fields: [String: Any] = [:]
+            fields["start_date"] = start
+            fields["due_date"] = due
+            let first = try XCTUnwrap(Day.date(from: start ?? due)), last = try XCTUnwrap(Day.date(from: due ?? start))
+            return GanttBar(task: Fixture.task("a", fields), start: first, end: last)
+        }
+        // Over the end of March, where the clocks change.
+        let march = try bar("2027-03-26", "2027-03-30")
+        XCTAssertTrue(Gantt.moved(march, .whole, by: 3) == ("2027-03-29", "2027-04-02"))
+        XCTAssertTrue(Gantt.moved(march, .due, by: 2) == ("2027-03-26", "2027-04-01"))
+        XCTAssertTrue(Gantt.moved(march, .start, by: 6) == ("2027-04-01", "2027-04-01"))
+        XCTAssertTrue(Gantt.moved(try bar("2027-03-26", nil), .whole, by: 1) == ("2027-03-27", ""))
+        XCTAssertTrue(Gantt.moved(try bar(nil, "2027-03-26"), .whole, by: -1) == (nil, "2027-03-25"))
     }
 
     @MainActor func testProgressRingCountsDoneThenInProgressAndLeavesTheRestNotStarted() async throws {

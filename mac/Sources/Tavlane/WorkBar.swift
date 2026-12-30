@@ -190,6 +190,9 @@ struct DisplayMenu: View {
     @AppStorage(SettingKey.doneDisplay) private var doneDisplay: DoneDisplay = .collapsed
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
     @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
+    @AppStorage(SettingKey.calendarLayout) private var calendar: CalendarLayout = .month
+    @AppStorage(SettingKey.calendarFirstDay) private var firstDay = ""
+    @AppStorage(SettingKey.ganttScale) private var scale: GanttZoom = .weeks
 
     var body: some View {
         Menu {
@@ -222,7 +225,23 @@ struct DisplayMenu: View {
                 Divider()
                 done("Done tasks")
                 densities
+            case .calendar:
+                Picker("Shows", selection: $calendar) {
+                    ForEach(CalendarLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+                Picker("First day of the week", selection: $firstDay) {
+                    Text("From the region").tag("")
+                    Text("Monday").tag("monday")
+                    Text("Sunday").tag("sunday")
+                    Text("Saturday").tag("saturday")
+                }
+                Toggle("Done tasks", isOn: Binding(
+                    get: { doneDisplay != .hidden }, set: { model.setDoneDisplay($0 ? .expanded : .hidden) }))
             case .gantt:
+                Picker("Scale", selection: $scale) {
+                    ForEach(GanttZoom.allCases) { Text($0.title).tag($0) }
+                }
                 done("Done tasks")
             }
         } label: {
