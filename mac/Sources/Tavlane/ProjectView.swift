@@ -8,7 +8,7 @@ struct ProjectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ProjectHeader(model: model, project: project)
+            if model.projectTab == .workItems { WorkBar(model: model) } else { ProjectHeader(model: model, project: project) }
             Group {
                 switch model.projectTab {
                 case .overview: OverviewView(model: model, project: project)
@@ -25,20 +25,10 @@ struct ProjectView: View {
 private struct ProjectHeader: View {
     @Bindable var model: AppModel
     let project: Project
-    @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
-    @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
 
     var body: some View {
         HStack(spacing: 14) {
             Text(model.projectTab.title).font(Typo.strong)
-            if model.projectTab == .workItems {
-                ActiveScopeChips(model: model)
-                if layout == .kanban && swimlanes != .none {
-                    SwimlaneScopeChip(swimlanes: swimlanes) {
-                        swimlanes = .none
-                    }
-                }
-            }
             Spacer()
             TabActions(model: model, project: project)
         }
@@ -47,12 +37,10 @@ private struct ProjectHeader: View {
     }
 }
 
-/// The open tab's actions, on the right of the header: the board's layout, filters, display, and Add
-/// work item; New Module; Edit Labels; Edit Project. (The project menu is a right-click in the sidebar.)
+/// The open tab's actions, on the right of the bar: New Module; Edit Labels; Edit Project. (The project menu is a right-click in the sidebar.)
 private struct TabActions: View {
     @Bindable var model: AppModel
     let project: Project
-    @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
     @AppStorage(SettingKey.modulesView) private var modulesLayout: ModulesLayout = .cards
 
     var body: some View {
@@ -61,23 +49,7 @@ private struct TabActions: View {
             Button("Edit Project…") { model.projectBeingEdited = project }
                 .glassButton()
         case .workItems:
-            FlowLayout(spacing: 10) {
-                Menu {
-                    Picker("Layout", selection: $layout) {
-                        ForEach(WorkLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label(layout.title, systemImage: layout.symbol)
-                }
-                .glassMenu()
-                .help("Layout")
-                FilterControls(model: model)
-                DisplayMenu()
-                Button("Add work item") { model.beginNewTask() }
-                    .glassButton(prominent: true)
-                    .help("Add work item (⌘N)")
-            }
+            EmptyView()
         case .modules:
             HStack(spacing: 10) {
                 Menu {
@@ -100,230 +72,25 @@ private struct TabActions: View {
     }
 }
 
-/// The work items as a board, a list, or a timeline; their controls sit in the project header (`TabActions`).
+/// The work items as a board, a list, or a timeline; their controls sit in `WorkBar`.
 struct WorkItemsView: View {
     @Bindable var model: AppModel
     @AppStorage(SettingKey.workLayout) private var layout: WorkLayout = .kanban
 
     var body: some View {
+        if model.hasActiveFilters && !model.tasks.contains(where: model.matchesFilters) {
+            NoMatches(model: model)
+        } else {
+            view
+        }
+    }
+
+    @ViewBuilder
+    private var view: some View {
         switch layout {
         case .kanban: BoardView(model: model)
         case .list: ListLayoutView(model: model)
         case .gantt: GanttView(model: model)
-        }
-    }
-}
-
-/// Shows the module or label the work items are narrowed to, with a button to clear it.
-private struct ActiveScopeChips: View {
-    let model: AppModel
-
-    var body: some View {
-        if let id = model.moduleFilter, let module = model.modules.first(where: { $0.id == id }) {
-            scope("shippingbox", module.name) { model.moduleFilter = nil }
-        }
-    }
-
-    private func scope(_ symbol: String, _ name: String, clear: @escaping () -> Void) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol)
-            Text(name).lineLimit(1)
-            Button(action: clear) {
-                Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Show all work items")
-        }
-        .font(.caption.weight(.medium))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(.quaternary.opacity(0.7)))
-    }
-}
-
-private struct SwimlaneScopeChip: View {
-    let swimlanes: SwimlaneGroup
-    let clear: () -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text("Swimlanes: \(swimlanes.title)")
-                .lineLimit(1)
-            Button(action: clear) {
-                Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help("Turn off swimlanes")
-        }
-        .font(.caption.weight(.medium))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(.quaternary.opacity(0.7)))
-    }
-}
-
-private struct FilterControls: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 0) {
-            filter("Type", symbol: "square.grid.2x2", isActive: !model.kindFilter.isEmpty, clear: {
-                model.kindFilter = []
-            }) {
-                ForEach(TaskKind.all, id: \.self) { kind in
-                    Toggle(kind.title, isOn: membership(\.kindFilter, kind))
-                }
-            }
-            separator
-            filter("Priority", symbol: "cellularbars", isActive: !model.priorityFilter.isEmpty, clear: {
-                model.priorityFilter = []
-            }) {
-                ForEach(Priority.all, id: \.self) { priority in
-                    Toggle(priority.title, isOn: membership(\.priorityFilter, priority))
-                }
-            }
-            separator
-            filter("Labels", symbol: "tag", isActive: !model.labelFilter.isEmpty, clear: {
-                model.labelFilter = []
-            }) {
-                ForEach(model.labels, id: \.id) { label in
-                    Toggle(label.name, isOn: membership(\.labelFilter, label.id))
-                }
-            }
-            .disabled(model.labels.isEmpty)
-            separator
-            filter("Module", symbol: "shippingbox", isActive: model.moduleFilter != nil, clear: {
-                model.moduleFilter = nil
-            }) {
-                Picker("Module", selection: $model.moduleFilter) {
-                    Text("Any").tag(String?.none)
-                    ForEach(model.modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .pickerStyle(.inline)
-            }
-            .disabled(model.modules.isEmpty)
-        }
-        .padding(.horizontal, 3)
-        .liquidGlass(in: Capsule(), interactive: true)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filters")
-    }
-
-    private var separator: some View {
-        Divider().frame(height: 14)
-    }
-
-    private func filter<Options: View>(
-        _ title: String, symbol: String, isActive: Bool, clear: @escaping () -> Void,
-        @ViewBuilder options: () -> Options
-    ) -> some View {
-        Menu {
-            options()
-            Divider()
-            Button("Clear filter", action: clear)
-                .disabled(!isActive)
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(Tone.text))
-                .frame(width: 30, height: 24)
-                .background(isActive ? Tone.selected : Color.clear, in: Capsule())
-                .frame(height: 28)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .accessibilityLabel("\(title) filter")
-        .help("Filter by \(title.lowercased())")
-    }
-
-    private func membership<Value: Hashable>(_ keyPath: ReferenceWritableKeyPath<AppModel, Set<Value>>, _ value: Value) -> Binding<Bool> {
-        Binding(
-            get: { model[keyPath: keyPath].contains(value) },
-            set: { isOn in
-                if isOn { model[keyPath: keyPath].insert(value) } else { model[keyPath: keyPath].remove(value) }
-            }
-        )
-    }
-}
-
-struct DisplayMenu: View {
-    @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
-    @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
-    @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
-    @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
-
-    var body: some View {
-        Menu {
-            Section("Show on cards") {
-                CardPropertyToggles()
-            }
-            Toggle("Backlog column", isOn: $showsBacklog)
-            Picker("Swimlanes", selection: $swimlanes) {
-                ForEach(SwimlaneGroup.allCases) { Text($0.title).tag($0) }
-            }
-            Picker("Density", selection: $density) {
-                ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
-            }
-            Picker("Done lanes show", selection: $doneWindow) {
-                ForEach(DoneWindow.allCases) { Text($0.title).tag($0) }
-            }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-        }
-        .glassMenu(circle: true)
-        .help("Display options")
-    }
-}
-
-/// The list layout: one section per lane, one row per work item.
-struct ListLayoutView: View {
-    @Bindable var model: AppModel
-    @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
-
-    var body: some View {
-        List(selection: $model.selectedTaskID) {
-            ForEach(model.lanes, id: \.id) { lane in
-                let tasks = model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis)
-                Section {
-                    ForEach(tasks, id: \.id) { task in
-                        WorkItemRow(model: model, task: task)
-                            .tag(task.id)
-                            .contextMenu { TaskMenu(model: model, task: task) }
-                    }
-                } header: {
-                    HStack(spacing: 8) {
-                        StatusIcon(status: lane.status)
-                        Text(lane.name)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        Text("\(tasks.count)")
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button {
-                            model.beginNewTask(in: lane)
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .glassButton(circle: true)
-                        .controlSize(.small)
-                        .help("Add a work item to \(lane.name)")
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-        }
-        .listStyle(.inset)
-        // The page card shows through, as behind the Kanban lanes; the list's own background is
-        // the system's control color, much darker than the page in dark mode.
-        .scrollContentBackground(.hidden)
-        .background(UnpinnedListHeaders())
-        .onDeleteCommand {
-            if let task = model.selectedTask { model.requestDelete(task) }
         }
     }
 }

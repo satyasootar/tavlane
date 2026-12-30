@@ -2,8 +2,11 @@ import TavlaneCore
 import SwiftUI
 
 enum Board {
-    static let laneWidth: CGFloat = 300
-    static let minLaneWidth: CGFloat = 240
+    static let laneWidth: CGFloat = 268
+    /// Under swimlanes the columns share the page's width, down to this.
+    static let minLaneWidth: CGFloat = 200
+    /// A folded lane.
+    static let stripWidth: CGFloat = 40
     static let laneSpacing: CGFloat = 12
     static let cardCorner: CGFloat = 8
     static let laneCorner: CGFloat = 12
@@ -127,13 +130,15 @@ struct BlockedChip: View {
     }
 }
 
-/// A board card: id, title, then a row of property chips. Which properties show is a display setting.
+/// A board card, four things at most: its id with a bug mark and the priority; the title; one line of
+/// first label, module, and due date; and under a line who is working on it. What shows is a setting.
 struct TaskCard: View {
     let task: TaskItem
     let identifier: String
     let labels: [TaskLabel]
     var module: Module?
     let isSelected: Bool
+    var isFocused = false
     var isBlocked = false
     /// In-place rename: the card shows a text field while `isRenaming`; a click on the title calls
     /// `onTitleClick`, and the field reports the new title (or `nil` for Escape) to `onRename`.
@@ -146,6 +151,9 @@ struct TaskCard: View {
     @AppStorage(SettingKey.showDueDate) private var showsDueDate = true
     @AppStorage(SettingKey.showLabels) private var showsLabels = true
     @AppStorage(SettingKey.showModule) private var showsModule = true
+    @AppStorage(SettingKey.showKind) private var showsKind = false
+    @AppStorage(SettingKey.showStartDate) private var showsStart = false
+    @AppStorage(SettingKey.showCreatedBy) private var showsMaker = false
     @AppStorage(SettingKey.cardStyle) private var style: SurfaceStyle = .solid
     @ViewState private var isHovered = false
 
@@ -157,89 +165,110 @@ struct TaskCard: View {
         #endif
     }
 
-    private var isDone: Bool {
-        task.status == .done
-    }
+    private var isDone: Bool { task.status == .done }
+    private var showsKindIcon: Bool { showsKind || task.kind == .bug }
+    private var priorityShown: Bool { showsPriority && task.priority != .noPriority }
+    private var hasTop: Bool { showsID || showsKindIcon || priorityShown || isBlocked }
 
-    private var priorityShown: Bool {
-        showsPriority && task.priority != .noPriority
-    }
-
-    private var hasProperties: Bool {
-        isBlocked
-            || priorityShown
-            || (showsDueDate && task.dueDate != nil)
-            || (showsLabels && !labels.isEmpty)
-            || (showsModule && module != nil)
-            || task.agentSession.holds
+    private var hasFacts: Bool {
+        (showsLabels && !labels.isEmpty) || (showsModule && module != nil) || (showsDueDate && task.dueDate != nil)
+            || (showsStart && task.startDate != nil) || (showsMaker && !task.createdBy.isEmpty)
     }
 
     var body: some View {
         #if TEST_TOOLS
         let _ = { if DragProfile.active { DragProfile.taskBodies += 1 } }()
         #endif
-        VStack(alignment: .leading, spacing: density.spacing) {
-            if showsID {
-                HStack(spacing: 6) {
-                    KindIcon(kind: task.kind)
-                    Text(identifier)
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
+        VStack(alignment: .leading, spacing: density == .compact ? 4 : 6) {
+            if hasTop { top }
             if isRenaming, let onRename {
-                TitleField(title: task.title, font: .system(size: 13, weight: .medium), commit: onRename)
+                TitleField(title: task.title, font: .system(size: 13.5, weight: .medium), commit: onRename)
             } else {
                 Text(task.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(isDone ? .secondary : .primary)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .lineSpacing(2)
+                    .foregroundStyle(isDone ? Tone.text2 : Tone.text)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { onTitleClick?() }
                     .allowsHitTesting(onTitleClick != nil)
             }
-            if hasProperties {
-                FlowLayout(spacing: 4) {
-                    if isBlocked {
-                        BlockedChip()
-                    }
-                    if priorityShown {
-                        Chip { PriorityIcon(priority: task.priority) }
-                    }
-                    if showsLabels {
-                        if labels.count > 2 {
-                            Chip {
-                                Circle().fill(Palette.color(labels[0].color)).frame(width: 7, height: 7)
-                                Text("\(labels.count) labels").foregroundStyle(.secondary)
-                            }
-                            .help(labels.map(\.name).joined(separator: ", "))
-                        } else {
-                            ForEach(labels, id: \.id) { LabelChip(label: $0) }
-                        }
-                    }
-                    if showsModule, let module {
-                        Chip {
-                            Image(systemName: "shippingbox").foregroundStyle(.secondary)
-                            Text(module.name).lineLimit(1).foregroundStyle(.secondary)
-                        }
-                        .help("Module: \(module.name)")
-                    }
-                    if showsDueDate, let dueDate = task.dueDate {
-                        DueChip(dueDate: dueDate, isDone: isDone)
-                    }
-                    if task.agentSession.holds {
-                        AgentChip(task: task)
-                    }
-                }
-            }
+            if hasFacts { facts }
+            if task.agentSession.holds { agent }
         }
-        .padding(density.padding)
+        .padding(.horizontal, 12)
+        .padding(.vertical, density == .compact ? 7 : 10)
         .modifier(CardContentCompositing(isEditing: isRenaming || style != .glass || !compositesGlassContent))
-        .modifier(CardSurface(style: style, isSelected: isSelected, isHovered: isHovered))
-        .modifier(CardContentCompositing(isEditing: isRenaming || style == .glass))
+        .modifier(CardSurface(style: style, isSelected: isSelected, isFocused: isFocused, isHovered: isHovered))
+        .modifier(CardContentCompositing(isEditing: isRenaming || style == .glass || task.agentSession.holds))
         .contentShape(RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous))
         .onHover { isHovered = $0 }
+    }
+
+    private var top: some View {
+        HStack(spacing: 6) {
+            if showsID {
+                Text(identifier).font(Typo.small.monospacedDigit()).foregroundStyle(Tone.text3)
+            }
+            if isBlocked {
+                Text("Blocked")
+                    .font(Typo.small.weight(.medium))
+                    .foregroundStyle(Tone.late)
+                    .help("Waits for an unfinished task")
+            }
+            Spacer(minLength: 4)
+            if showsKindIcon { KindIcon(kind: task.kind, size: 14) }
+            if priorityShown { PriorityIcon(priority: task.priority) }
+        }
+        .frame(height: 16)
+    }
+
+    private var facts: some View {
+        HStack(spacing: 8) {
+            if showsLabels, let first = labels.first {
+                HStack(spacing: 5) {
+                    Circle().fill(Palette.color(first.color)).frame(width: 7, height: 7)
+                    Text(first.name).lineLimit(1)
+                    if labels.count > 1 { Text("+\(labels.count - 1)").foregroundStyle(Tone.text3) }
+                }
+                .help(labels.map(\.name).joined(separator: ", "))
+            }
+            if showsModule, let module {
+                Text(module.name).lineLimit(1).help("Module: \(module.name)")
+            }
+            if showsMaker, !task.createdBy.isEmpty {
+                Text("by \(task.createdBy)").lineLimit(1).foregroundStyle(Tone.text3)
+            }
+            Spacer(minLength: 4)
+            if showsStart, let start = task.startDate {
+                Text("from \(Day.label(for: start))").foregroundStyle(Tone.text3).fixedSize()
+            }
+            if showsDueDate, let due = task.dueDate {
+                let tone = DueTone(task)
+                Text(Day.label(for: due))
+                    .fontWeight(tone.isLoud ? .semibold : .regular)
+                    .foregroundStyle(tone.color)
+                    .fixedSize()
+            }
+        }
+        .font(Typo.small)
+        .foregroundStyle(Tone.text2)
+    }
+
+    private var agent: some View {
+        let isStuck = task.agentSession == .blocked
+        return VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(Tone.line).frame(height: 1).padding(.horizontal, -12)
+            HStack(spacing: 6) {
+                LiveDot(isStuck: isStuck)
+                Text(isStuck ? "\(task.agent) needs you" : "\(task.agent) is working")
+                    .lineLimit(1)
+                    .foregroundStyle(isStuck ? AnyShapeStyle(Tone.inProgress) : AnyShapeStyle(.tint))
+            }
+            .font(Typo.small.weight(.medium))
+        }
+        .padding(.top, 2)
     }
 }
 
@@ -277,7 +306,7 @@ struct TaskMenu: View {
         Picker("Status", selection: Binding(
             get: { task.laneId },
             set: { laneID in
-                if let lane = lanes.first(where: { $0.id == laneID }) { model.moveTask(task.id, to: lane, at: 0) }
+                if let lane = lanes.first(where: { $0.id == laneID }) { model.move(task, to: lane, at: 0) }
             }
         )) {
             ForEach(lanes, id: \.id) { lane in
@@ -364,6 +393,7 @@ struct NewTaskField: View {
 private struct CardSurface: ViewModifier {
     let style: SurfaceStyle
     let isSelected: Bool
+    var isFocused = false
     let isHovered: Bool
 
     func body(content: Content) -> some View {
@@ -377,15 +407,15 @@ private struct CardSurface: ViewModifier {
                 )
                 .overlay(
                     shape.strokeBorder(
-                        isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(isHovered ? Tone.strongLine : Tone.line),
-                        lineWidth: isSelected ? 1.5 : 1
+                        isSelected || isFocused ? AnyShapeStyle(.tint) : AnyShapeStyle(isHovered ? Tone.strongLine : Tone.line),
+                        lineWidth: isSelected || isFocused ? 2 : 1
                     )
                 )
         case .glass:
             content
                 .liquidGlass(in: shape, interactive: true, style: .glass)
                 .overlay {
-                    if isSelected { shape.strokeBorder(.tint, lineWidth: 1.5) }
+                    if isSelected || isFocused { shape.strokeBorder(.tint, lineWidth: 2) }
                 }
         }
     }

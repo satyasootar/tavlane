@@ -30,7 +30,9 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(300))
         logLights(window, "at launch")
         if ProcessInfo.processInfo.environment["APP_DRAG_DROP_TEST"] == "1" {
-            await checkDrops(model: model, window: window, output: output)
+            // The checks drop into every lane, Done included.
+        model.defaults.set(DoneDisplay.expanded.rawValue, forKey: SettingKey.doneDisplay)
+        await checkDrops(model: model, window: window, output: output)
             NSApp.terminate(nil)
             return
         }
@@ -88,7 +90,9 @@ enum SnapshotRunner {
             model.clearFilters()
             model.dragging = nil
             model.selectedTaskID = nil
-            await checkDrops(model: model, window: window, output: output)
+            // The checks drop into every lane, Done included.
+        model.defaults.set(DoneDisplay.expanded.rawValue, forKey: SettingKey.doneDisplay)
+        await checkDrops(model: model, window: window, output: output)
             if model.defaults.choice(SettingKey.swimlanes, default: SwimlaneGroup.none) == .none {
                 await checkVerticalDrag(model: model, window: window, output: output)
             }
@@ -106,6 +110,8 @@ enum SnapshotRunner {
         await checkNewProject(model: model, window: window, output: output)
         await checkSearch(model: model, window: window, output: output)
         model.defaults.set(WorkLayout.kanban.rawValue, forKey: SettingKey.workLayout)
+        // The checks drop into every lane, Done included.
+        model.defaults.set(DoneDisplay.expanded.rawValue, forKey: SettingKey.doneDisplay)
         await checkDrops(model: model, window: window, output: output)
         await checkShortcuts(model: model, window: window)
         await checkProjectMenu(model: model, window: window, output: output)
@@ -1336,6 +1342,8 @@ enum SnapshotRunner {
         model.reloadTasks()
         _ = drag.scrollLaneBy[lane.id]?(-100_000)
         try? await Task.sleep(for: .milliseconds(500))
+        // The checks drop into every lane, Done included.
+        model.defaults.set(DoneDisplay.expanded.rawValue, forKey: SettingKey.doneDisplay)
         await checkDrops(model: model, window: window, output: output)
         exit(model.dragging == nil && drag.pointer.task == nil ? 0 : 1)
     }

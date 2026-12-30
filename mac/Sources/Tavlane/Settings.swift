@@ -19,6 +19,11 @@ enum SettingKey {
     static let workLayout = "workLayout"
     static let modulesView = "modulesView"
     static let doneWindow = "doneWindow"
+    static let doneDisplay = "doneDisplay"
+    static let laneFolds = "foldedLanes"
+    static let showKind = "showKind"
+    static let showStartDate = "showStartDate"
+    static let showCreatedBy = "showCreatedBy"
     static let swimlanes = "swimlanes"
     static let launchPage = "launchPage"
     static let lastProjectID = "lastProjectID"
@@ -62,9 +67,10 @@ enum SettingKey {
             workLayout: WorkLayout.kanban.rawValue,
             modulesView: ModulesLayout.cards.rawValue,
             doneWindow: DoneWindow.month.rawValue,
+            doneDisplay: DoneDisplay.collapsed.rawValue,
             swimlanes: SwimlaneGroup.none.rawValue,
             launchPage: LaunchPage.lastProject.rawValue,
-            newTaskPosition: NewTaskPosition.bottom.rawValue,
+            newTaskPosition: NewTaskPosition.top.rawValue,
             confirmDeletes: true,
             automaticBackups: true,
             checkForUpdates: true,
@@ -189,6 +195,21 @@ enum DoneWindow: String, CaseIterable, Identifiable {
     }
 }
 
+/// How Done lanes start; each then folds and opens on its own.
+enum DoneDisplay: String, CaseIterable, Identifiable {
+    case expanded, collapsed, hidden
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .expanded: "Open"
+        case .collapsed: "Folded"
+        case .hidden: "Hidden"
+        }
+    }
+}
+
 enum LaunchPage: String, CaseIterable, Identifiable {
     case home, lastProject
 
@@ -209,9 +230,9 @@ enum WorkLayout: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .kanban: "Kanban"
+        case .kanban: "Board"
         case .list: "List"
-        case .gantt: "Gantt"
+        case .gantt: "Timeline"
         }
     }
 

@@ -19,7 +19,7 @@ struct AppCommands: Commands {
     // press, so they are current whenever a shortcut fires.
 
     private var selectedTask: TaskItem? {
-        model?.selectedTask
+        model?.commandTask
     }
 
     private var hasProject: Bool {
@@ -174,6 +174,7 @@ struct AppCommands: Commands {
                     let selected = model?.defaults.choice(SettingKey.workLayout, default: WorkLayout.kanban) == layout
                     Button {
                         model?.defaults.set(layout.rawValue, forKey: SettingKey.workLayout)
+                        if hasProject { model?.projectTab = .workItems }
                     } label: {
                         if selected {
                             Label(layout.title, systemImage: "checkmark")
@@ -181,9 +182,17 @@ struct AppCommands: Commands {
                             Text(layout.title)
                         }
                     }
+                    .keyboardShortcut(KeyEquivalent(Character("\((WorkLayout.allCases.firstIndex(of: layout) ?? 0) + 1)")), modifiers: [.command, .option])
                 }
             }
             .disabled(model == nil)
+            Button("Fold or Open the Done Columns") {
+                guard let model else { return }
+                let isOpen = model.lanes.contains { $0.status == .done && !model.isFolded($0) }
+                withAnimation(Motion.panelIn) { model.setDoneDisplay(isOpen ? .collapsed : .expanded) }
+            }
+            .keyboardShortcut("d", modifiers: [.command, .shift])
+            .disabled(!hasProject)
             Menu("Modules View") {
                 ForEach(ModulesLayout.allCases) { layout in
                     let selected = model?.defaults.choice(SettingKey.modulesView, default: ModulesLayout.cards) == layout
@@ -230,7 +239,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("[")
                 .disabled(!canMoveSelectedTask(by: -1))
             Button("Mark as Done") {
-                if let model, let selectedTask { model.setStatus(.done, of: selectedTask) }
+                if let model, let selectedTask { model.finish(selectedTask) }
             }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(selectedTask == nil || selectedTask?.status == .done)

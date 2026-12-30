@@ -271,8 +271,10 @@ final class BoardDrag: NSObject {
                       let lastIndex = all.firstIndex(where: { $0.id == last.id }) {
                 index = lastIndex + 1
             } else {
-                index = all.count
+                // The strip of a folded lane shows no cards: the task goes to the top.
+                index = target.swimlaneKey == nil && model.isFolded(lane) ? 0 : all.count
             }
+            let place = model.place(of: task)
             let swimlaneChange = Self.swimlaneChange(from: dragging.sourceSwimlaneKey, to: target.swimlaneKey)
             let token = session
             let revision = model.taskRevision
@@ -310,6 +312,7 @@ final class BoardDrag: NSObject {
                     #endif
                     model.settle(task.id)
                     withAnimation(Board.motion) { model.acceptBoardMove(saved, ifUnchangedSince: revision) }
+                    if task.laneId != lane.id || place != index || swimlaneChange != nil { model.sayMoved(task, from: place, to: lane) }
                 }
                 completion.result = result
                 completion.finishIfReady()
@@ -352,6 +355,7 @@ final class BoardDrag: NSObject {
         pointer.grabOffset = CGSize(width: start.x - frame.minX, height: start.y - frame.minY)
         pointer.isLifted = false
         model.selectedTaskID = nil
+        model.focusedTaskID = nil
         withAnimation(Board.motion) {
             model.dragging = DraggedTask(
                 taskID: task.id,

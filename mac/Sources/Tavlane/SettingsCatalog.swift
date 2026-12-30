@@ -145,7 +145,7 @@ extension SettingEntry {
         id: SettingKey.cardStyle, pane: .board, title: "Cards",
         keywords: "card style glass solid transparent " + options(SurfaceStyle.self, \.title))
     static let showTaskID = SettingEntry(
-        id: SettingKey.showTaskID, pane: .board, title: "Type and ID", section: showOnCardsSection,
+        id: SettingKey.showTaskID, pane: .board, title: "ID", section: showOnCardsSection,
         keywords: "card identifier kind")
     static let showPriority = SettingEntry(
         id: SettingKey.showPriority, pane: .board, title: "Priority", section: showOnCardsSection, keywords: "card")
@@ -157,11 +157,20 @@ extension SettingEntry {
     static let showModule = SettingEntry(
         id: SettingKey.showModule, pane: .board, title: "Module", section: showOnCardsSection, keywords: "card")
     static let showBacklogColumn = SettingEntry(
-        id: SettingKey.showBacklogColumn, pane: .board, title: "Show the Backlog as the first Kanban column",
+        id: SettingKey.showBacklogColumn, pane: .board, title: "Show the Backlog as the first column of the Board",
         keywords: "lane hide")
     static let doneWindow = SettingEntry(
         id: SettingKey.doneWindow, pane: .board, title: "Done lanes show",
         keywords: "finished completed hide old " + options(DoneWindow.self, \.title))
+    static let doneDisplay = SettingEntry(
+        id: SettingKey.doneDisplay, pane: .board, title: "Done columns start",
+        keywords: "fold collapse finished hide " + options(DoneDisplay.self, \.title))
+    static let showKind = SettingEntry(
+        id: SettingKey.showKind, pane: .board, title: "Type", section: showOnCardsSection, keywords: "card kind bug feature")
+    static let showStartDate = SettingEntry(
+        id: SettingKey.showStartDate, pane: .board, title: "Start date", section: showOnCardsSection, keywords: "card begin")
+    static let showCreatedBy = SettingEntry(
+        id: SettingKey.showCreatedBy, pane: .board, title: "Made by", section: showOnCardsSection, keywords: "card created agent")
     static let swimlanes = SettingEntry(
         id: SettingKey.swimlanes, pane: .board, title: "Swimlanes",
         keywords: "group row kanban " + options(SwimlaneGroup.self, \.title))
@@ -204,7 +213,8 @@ extension SettingEntry {
         launchPage, newTaskPosition, commitDestination, confirmDeletes, checkForUpdates,
         appearance, accent, interfaceStyle, animations, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsUpNext, sidebarShowsPlanning,
-        cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
+        cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showKind, showStartDate,
+        showCreatedBy, showBacklogColumn, swimlanes, doneDisplay, doneWindow,
         dataFile, automaticBackups, lastBackup, transfer,
         appIconLook, appIcon,
     ]

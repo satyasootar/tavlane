@@ -264,6 +264,7 @@ private struct PageCard: View {
                 }
             }
             .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
+            .overlay(alignment: .bottom) { ToastHost(queue: model.toasts) }
             .background(Tone.page)
             .clipShape(card)
             .overlay {

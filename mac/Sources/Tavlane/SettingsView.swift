@@ -118,7 +118,7 @@ struct SettingsView: View {
         case .general: GeneralSettings()
         case .appearance: AppearanceSettings()
         case .sidebar: SidebarSettings()
-        case .board: BoardSettings()
+        case .board: BoardSettings(model: model)
         case .data: DataSettings(model: model)
         case .connectors: ConnectorsSettings(model: model)
         case .icon: IconSettings()
@@ -413,8 +413,26 @@ struct CardPropertyToggles: View {
     }
 }
 
+/// What a card says only when asked to.
+struct CardExtraToggles: View {
+    @AppStorage(SettingKey.showKind) private var showsKind = false
+    @AppStorage(SettingKey.showStartDate) private var showsStart = false
+    @AppStorage(SettingKey.showCreatedBy) private var showsMaker = false
+
+    var body: some View {
+        Toggle(SettingEntry.showKind.title, isOn: $showsKind)
+            .settingAnchor(.showKind)
+        Toggle(SettingEntry.showStartDate.title, isOn: $showsStart)
+            .settingAnchor(.showStartDate)
+        Toggle(SettingEntry.showCreatedBy.title, isOn: $showsMaker)
+            .settingAnchor(.showCreatedBy)
+    }
+}
+
 private struct BoardSettings: View {
+    let model: AppModel?
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
+    @AppStorage(SettingKey.doneDisplay) private var doneDisplay: DoneDisplay = .collapsed
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
     @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
     @AppStorage(SettingKey.cardStyle) private var cardStyle: SurfaceStyle = .solid
@@ -436,6 +454,7 @@ private struct BoardSettings: View {
             }
             Section(SettingEntry.showOnCardsSection) {
                 CardPropertyToggles()
+                CardExtraToggles()
             }
             Section {
                 Toggle(SettingEntry.showBacklogColumn.title, isOn: $showsBacklog)
@@ -446,6 +465,12 @@ private struct BoardSettings: View {
                 .settingAnchor(.swimlanes)
             }
             Section {
+                Picker(SettingEntry.doneDisplay.title, selection: Binding(
+                    get: { doneDisplay }, set: { model?.setDoneDisplay($0) }
+                )) {
+                    ForEach(DoneDisplay.allCases) { Text($0.title).tag($0) }
+                }
+                .settingAnchor(.doneDisplay)
                 Picker(SettingEntry.doneWindow.title, selection: $doneWindow) {
                     ForEach(DoneWindow.allCases) { Text($0.title).tag($0) }
                 }

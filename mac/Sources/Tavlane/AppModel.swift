@@ -113,7 +113,9 @@ final class AppModel {
         didSet {
             guard destination != oldValue else { return }
             selectedTaskID = nil
+            focusedTaskID = nil
             addingTaskInLaneID = nil
+            isAddingLane = false
             clearFilters()
             if case .project(let id) = destination {
                 defaults.set(id, forKey: SettingKey.lastProjectID)
@@ -136,6 +138,17 @@ final class AppModel {
     var renamingTaskID: String?
     var addingTaskInLaneID: String?
     var dragging: DraggedTask?
+    /// The card or row the keyboard is on (in the List, `band-<lane>` for a group's band).
+    var focusedTaskID: String?
+    /// The row whose ring already shows a tick; the task is in Done a moment later.
+    var finishingTaskID: String?
+    /// Counts tasks that came into Done, so its ring plays the tick.
+    var doneTicks = 0
+    /// The name field after the last lane is open.
+    var isAddingLane = false
+    /// Lanes folded or opened by hand, kept on this Mac.
+    private(set) var laneFolds: [String: Bool] = [:]
+    let toasts = ToastQueue()
     /// The task that was just dropped; its card skips the move animation for a moment.
     var settlingTaskID: String?
     @ObservationIgnored let boardDrag = BoardDrag()
@@ -147,7 +160,11 @@ final class AppModel {
     var priorityFilter: Set<Priority> = []
     var labelFilter: Set<String> = []
     var kindFilter: Set<TaskKind> = []
+    /// A module's id, or empty for the tasks without one.
     var moduleFilter: String?
+    var laneFilter: Set<String> = []
+    var overdueFilter = false
+    var textFilter = ""
 
     var isSidebarVisible = true
     /// The window is too narrow for the whole sidebar, which shows as its strip of icons then.
@@ -240,6 +257,7 @@ final class AppModel {
         connectorHub = ConnectorHub(store: store, storePath: storePath)
         projects = attempt { try store.projects(includeArchived: false) } ?? []
         lastSpaceID = defaults.string(forKey: SettingKey.lastProjectID)
+        laneFolds = defaults.dictionary(forKey: SettingKey.laneFolds) as? [String: Bool] ?? [:]
         if defaults.choice(SettingKey.launchPage, default: LaunchPage.lastProject) == .lastProject,
            let lastProject = defaults.string(forKey: SettingKey.lastProjectID),
            projects.contains(where: { $0.id == lastProject }) {
@@ -474,7 +492,8 @@ final class AppModel {
             blockedTaskIDs = Set(attempt { try store.blockedTaskIds(projectId: nil) } ?? [])
         }
         labelFilter = labelFilter.filter { id in labels.contains { $0.id == id } }
-        if let moduleFilter, !modules.contains(where: { $0.id == moduleFilter }) { self.moduleFilter = nil }
+        laneFilter = laneFilter.filter { id in lanes.contains { $0.id == id } }
+        if let moduleFilter, !moduleFilter.isEmpty, !modules.contains(where: { $0.id == moduleFilter }) { self.moduleFilter = nil }
         tasksByLane = Dictionary(grouping: tasks, by: \.laneId)
         if let selectedTaskID, !tasks.contains(where: { $0.id == selectedTaskID }) {
             self.selectedTaskID = nil
@@ -493,6 +512,7 @@ final class AppModel {
 
     var hasActiveFilters: Bool {
         !priorityFilter.isEmpty || !labelFilter.isEmpty || !kindFilter.isEmpty || moduleFilter != nil
+            || !laneFilter.isEmpty || overdueFilter || !textFilter.isEmpty
     }
 
     func clearFilters() {
@@ -500,14 +520,55 @@ final class AppModel {
         labelFilter = []
         kindFilter = []
         moduleFilter = nil
+        laneFilter = []
+        overdueFilter = false
+        textFilter = ""
     }
 
     func matchesFilters(_ task: TaskItem) -> Bool {
         if !priorityFilter.isEmpty, !priorityFilter.contains(task.priority) { return false }
         if !labelFilter.isEmpty, labelFilter.isDisjoint(with: task.labelIds) { return false }
         if !kindFilter.isEmpty, !kindFilter.contains(task.kind) { return false }
-        if let moduleFilter, task.moduleId != moduleFilter { return false }
+        if let moduleFilter, (task.moduleId ?? "") != moduleFilter { return false }
+        if !laneFilter.isEmpty, !laneFilter.contains(task.laneId) { return false }
+        if overdueFilter, task.status == .done || task.dueDate.map(Day.isOverdue) != true { return false }
+        if !textFilter.isEmpty {
+            let text = "\(identifier(of: task)) \(task.title) \(task.notes)".lowercased()
+            return textFilter.lowercased().split(separator: " ").allSatisfy { text.contains($0) }
+        }
         return true
+    }
+
+    /// The module new tasks go into while the page shows only one.
+    var filteredModuleID: String? { moduleFilter?.isEmpty == false ? moduleFilter : nil }
+
+    /// What a task command works on: the open task, or the one the keyboard is on.
+    var commandTask: TaskItem? {
+        selectedTask ?? tasks.first { $0.id == focusedTaskID }
+    }
+
+    // MARK: Folded lanes
+
+    /// The Board and the List share it. A Done lane starts as the setting says.
+    func isFolded(_ lane: Lane) -> Bool {
+        laneFolds[lane.id] ?? (lane.status == .done && defaults.choice(SettingKey.doneDisplay, default: DoneDisplay.collapsed) == .collapsed)
+    }
+
+    func setFolded(_ lane: Lane, _ isFolded: Bool) {
+        laneFolds[lane.id] = isFolded
+        defaults.set(laneFolds, forKey: SettingKey.laneFolds)
+    }
+
+    /// Chosen for all Done lanes, so what was folded by hand is forgotten.
+    func setDoneDisplay(_ display: DoneDisplay) {
+        for lane in lanes where lane.status == .done { laneFolds[lane.id] = nil }
+        defaults.set(laneFolds, forKey: SettingKey.laneFolds)
+        defaults.set(display.rawValue, forKey: SettingKey.doneDisplay)
+    }
+
+    /// Opens the task whole, over the page.
+    func openFull(_ task: TaskItem) {
+        openInSheet(task)
     }
 
     /// Shows the work items of one module or label.

@@ -7,7 +7,7 @@ extension AppModel {
     // MARK: Tasks
 
     var newTasksGoOnTop: Bool {
-        defaults.choice(SettingKey.newTaskPosition, default: NewTaskPosition.bottom) == .top
+        defaults.choice(SettingKey.newTaskPosition, default: NewTaskPosition.top) == .top
     }
 
     /// Opens the "New work item" sheet for `lane`, or the first To Do lane of the project on screen
@@ -23,7 +23,7 @@ extension AppModel {
         guard let target else { return }
         var draft = TaskDraft(projectID: projectID, laneID: target.id)
         if projectID == selectedProject?.id {
-            draft.moduleID = moduleFilter
+            draft.moduleID = filteredModuleID
         }
         taskDraft = draft
     }
@@ -114,8 +114,8 @@ extension AppModel {
     func addTask(titled title: String, in lane: Lane) -> Bool {
         guard var task = attempt({ try store.createTask(laneId: lane.id, title: title, atTop: newTasksGoOnTop) })
         else { return false }
-        if moduleFilter != nil {
-            task.moduleId = moduleFilter
+        if let module = filteredModuleID {
+            task.moduleId = module
             attempt { try store.updateTask(task: task) }
         }
         reloadTasks()
@@ -139,7 +139,7 @@ extension AppModel {
         guard let index = order.firstIndex(where: { $0.id == task.laneId }),
               order.indices.contains(index + offset)
         else { return }
-        moveTask(task.id, to: order[index + offset], at: 0)
+        move(task, to: order[index + offset], at: 0)
     }
 
     func setStatus(_ status: TaskStatus, of task: TaskItem) {
@@ -209,10 +209,7 @@ extension AppModel {
 
     /// Hides the task from the board; it waits in the project's archive until restored.
     func archiveTask(_ task: TaskItem) {
-        if selectedTaskID == task.id { selectedTaskID = nil }
-        attempt { try store.archiveTask(id: task.id) }
-        reloadTasks()
-        reloadPins()
+        archiveTasks([task.id])
     }
 
     /// Hands a task an agent holds back, so another agent can claim it. The app never claims.

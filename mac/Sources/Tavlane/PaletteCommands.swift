@@ -75,7 +75,7 @@ struct PaletteCommand: Identifiable {
                 })
             }
             for layout in WorkLayout.allCases {
-                commands.append(PaletteCommand(id: "layout-\(layout)", title: "Show Work Items as \(layout.title)",
+                commands.append(PaletteCommand(id: "layout-\(layout)", title: "Show Tasks as \(layout.title)",
                                                symbol: layout.symbol,
                                                keywords: layout == .gantt ? "board view layout timeline chart" : "board view layout") { model in
                     model.defaults.set(layout.rawValue, forKey: SettingKey.workLayout)

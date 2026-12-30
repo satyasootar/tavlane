@@ -6,6 +6,8 @@ struct BoardView: View {
     @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
+    @AppStorage(SettingKey.doneDisplay) private var doneDisplay: DoneDisplay = .collapsed
+    @FocusState private var hasKeyboard: Bool
     @ViewState private var scrollPosition = ScrollPosition(edge: .leading)
     @ViewState private var scrollMetrics = BoardScrollMetrics()
     @ViewState private var viewportWidth: CGFloat = 0
@@ -17,14 +19,16 @@ struct BoardView: View {
     }
 
     private var columns: [Lane] {
-        showsBacklog ? model.lanes : model.boardLanes
+        (showsBacklog ? model.lanes : model.boardLanes).filter { $0.status != .done || doneDisplay != .hidden }
     }
 
-    /// Lanes shrink a little (to `Board.minLaneWidth`) before the board scrolls sideways.
+    /// Lanes keep one width and the board scrolls; under swimlanes the open ones share the page.
     private var laneWidth: CGFloat {
-        let count = CGFloat(max(1, columns.count))
-        let room = viewportWidth - 32 - Board.laneSpacing * count - AddLaneColumn.collapsedWidth
-        return (room / count).clamped(to: Board.minLaneWidth...Board.laneWidth)
+        guard swimlanes != .none else { return Board.laneWidth }
+        let folded = CGFloat(columns.count(where: model.isFolded))
+        let count = CGFloat(columns.count)
+        let room = viewportWidth - 32 - Board.laneSpacing * (count - 1) - Board.stripWidth * folded
+        return (room / max(1, count - folded)).clamped(to: Board.minLaneWidth...Board.laneWidth)
     }
 
     var body: some View {
@@ -33,10 +37,17 @@ struct BoardView: View {
                 if swimlanes == .none {
                     HStack(alignment: .top, spacing: Board.laneSpacing) {
                         ForEach(columns, id: \.id) { lane in
-                            LaneColumn(model: model, lane: lane, drag: drag, dragging: dragState(for: lane))
-                                .equatable()
+                            if model.isFolded(lane) {
+                                LaneStrip(model: model, lane: lane, drag: drag, isOver: model.dragging?.target?.laneID == lane.id)
+                                    .id(lane.id)
+                            } else {
+                                LaneColumn(model: model, lane: lane, drag: drag, dragging: dragState(for: lane))
+                                    .equatable()
+                                    .id(lane.id)
+                                    .transition(.opacity)
+                            }
                         }
-                        AddLaneColumn(model: model)
+                        if model.isAddingLane { AddLaneColumn(model: model) }
                     }
                     .padding(16)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -75,11 +86,15 @@ struct BoardView: View {
         .onAppear { drag.scrollBy = scrollHorizontally(by:) }
         .onDisappear { drag.detach(model: model) }
         .contentShape(Rectangle())
-        .onTapGesture { model.selectedTaskID = nil }
+        .onTapGesture {
+            model.selectedTaskID = nil
+            model.focusedTaskID = nil
+            hasKeyboard = true
+        }
         // Lazy rows may disappear while edge scrolling. The persistent board must own
         // pointer updates and release, including after the original card is recycled.
         .gesture(
-            DragGesture(minimumDistance: 4, coordinateSpace: .named(Board.space))
+            DragGesture(minimumDistance: 5, coordinateSpace: .named(Board.space))
                 .updating($isDragging) { _, active, _ in active = true }
                 .onChanged { drag.update(location: $0.location, start: $0.startLocation, model: model) }
                 .onEnded { _ in
@@ -92,10 +107,110 @@ struct BoardView: View {
         }
         .focusable()
         .focusEffectDisabled()
+        .focused($hasKeyboard)
+        .onKeyPress(phases: [.down, .repeat], action: key)
         .onDeleteCommand {
-            if let task = model.selectedTask { model.requestDelete(task) }
+            if let task = model.commandTask { model.requestDelete(task) }
         }
-        .onExitCommand { model.selectedTaskID = nil }
+        .onExitCommand {
+            if model.dragging != nil && drag.pointer.task == nil { putBack() } else { model.selectedTaskID = nil }
+        }
+        .onChange(of: model.focusedTaskID) {
+            if let task = focused { scrollPosition.scrollTo(id: task.laneId) }
+        }
+    }
+
+    // MARK: The board by keyboard
+
+    private var focused: TaskItem? {
+        model.tasks.first { $0.id == model.focusedTaskID }
+    }
+
+    private func shown(in lane: Lane) -> [TaskItem] {
+        model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis)
+    }
+
+    /// Arrows go between cards and lanes, Return opens, Space picks a card up; then arrows move it, Space
+    /// drops it, and Escape puts it back.
+    private func key(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        let step: (x: Int, y: Int)? = switch press.key {
+        case .leftArrow: (-1, 0)
+        case .rightArrow: (1, 0)
+        case .upArrow: (0, -1)
+        case .downArrow: (0, 1)
+        default: nil
+        }
+        if model.dragging != nil {
+            guard drag.pointer.task == nil else { return .ignored }
+            if let step { carry(step.x, step.y) } else if press.key == .space || press.key == .return { putDown() } else { return .ignored }
+            return .handled
+        }
+        if let step { return go(step.x, step.y) }
+        guard let task = focused ?? model.selectedTask else { return .ignored }
+        switch press.key {
+        case .return:
+            model.selectedTaskID = task.id
+            return .handled
+        case .space:
+            guard swimlanes == .none, let lane = model.lanes.first(where: { $0.id == task.laneId }) else { return .ignored }
+            let slot = shown(in: lane).firstIndex { $0.id == task.id } ?? 0
+            withAnimation(Board.motion) {
+                model.dragging = DraggedTask(
+                    taskID: task.id, height: drag.geometry.cards[task.id]?.height ?? 72,
+                    target: DropTarget(laneID: lane.id, slot: slot))
+            }
+            AppModel.announce("\(model.identifier(of: task)) picked up. Arrows move it, Space drops it, Escape puts it back.")
+            return .handled
+        default: return .ignored
+        }
+    }
+
+    private func go(_ x: Int, _ y: Int) -> KeyPress.Result {
+        let open = columns.filter { !model.isFolded($0) && !shown(in: $0).isEmpty }
+        guard !open.isEmpty else { return .ignored }
+        guard let task = focused ?? model.selectedTask, let lane = open.firstIndex(where: { $0.id == task.laneId }) else {
+            model.focusedTaskID = shown(in: open[0]).first?.id
+            return .handled
+        }
+        let row = shown(in: open[lane]).firstIndex { $0.id == task.id } ?? 0
+        let cards = shown(in: open[min(max(lane + x, 0), open.count - 1)])
+        model.focusedTaskID = cards[min(max(row + y, 0), cards.count - 1)].id
+        return .handled
+    }
+
+    private func carry(_ x: Int, _ y: Int) {
+        guard let dragging = model.dragging, let target = dragging.target,
+              let index = columns.firstIndex(where: { $0.id == target.laneID }) else { return }
+        let lane = columns[min(max(index + x, 0), columns.count - 1)]
+        let count = model.isFolded(lane) ? 0 : shown(in: lane).count(where: { $0.id != dragging.taskID })
+        let slot = min(max(target.slot + y, 0), count)
+        withAnimation(Board.motion) { model.dragging?.target = DropTarget(laneID: lane.id, slot: slot) }
+        scrollPosition.scrollTo(id: lane.id)
+        AppModel.announce(model.isFolded(lane) ? lane.name : "\(lane.name), place \(slot + 1) of \(count + 1)")
+    }
+
+    private func putDown() {
+        guard let dragging = model.dragging, let target = dragging.target, let task = model.findTask(byID: dragging.taskID),
+              let lane = model.lanes.first(where: { $0.id == target.laneID }) else { return putBack() }
+        let others = shown(in: lane).filter { $0.id != task.id }
+        // Counted among all of the lane's tasks, so ones a filter hides keep their place.
+        let all = model.tasks(in: lane).filter { $0.id != task.id }
+        let index: Int
+        if model.isFolded(lane) || others.isEmpty {
+            index = model.isFolded(lane) ? 0 : all.count
+        } else if target.slot < others.count {
+            index = all.firstIndex { $0.id == others[target.slot].id } ?? all.count
+        } else {
+            index = (all.firstIndex { $0.id == others[others.count - 1].id } ?? all.count - 1) + 1
+        }
+        withAnimation(Board.motion) { model.endDrag() }
+        model.move(task, to: lane, at: index)
+    }
+
+    private func putBack() {
+        withAnimation(Board.motion) { model.endDrag() }
+        AppModel.announce("Put back.")
     }
 
     /// A target change in another lane does not change this lane's rendered drag state.
@@ -126,7 +241,6 @@ private struct LaneColumn: View, @MainActor Equatable {
             && lhs.dragging == rhs.dragging
     }
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
-    @AppStorage(SettingKey.newTaskPosition) private var newTaskPosition: NewTaskPosition = .bottom
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
     @Namespace private var placeholderSpace
     @Environment(\.laneWidth) private var laneWidth
@@ -153,9 +267,8 @@ private struct LaneColumn: View, @MainActor Equatable {
         let hiddenDoneCount = lane.status == .done
             ? model.tasks(in: lane).filter(model.matchesFilters).count - tasks.count : 0
         VStack(alignment: .leading, spacing: 0) {
-            LaneHeader(model: model, lane: lane, count: tasks.count)
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
+            LaneHeader(model: model, lane: lane, count: count(of: tasks))
+                .padding(.horizontal, 8)
                 .padding(.bottom, 8)
 
             LaneScrollView(model: model, laneID: lane.id, drag: drag,
@@ -165,7 +278,7 @@ private struct LaneColumn: View, @MainActor Equatable {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous)
-                .fill(.quaternary.opacity(dropSlot == nil ? 0.3 : 0.5))
+                .fill(dropSlot == nil ? Color.clear : Tone.sunk)
         )
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Board.space)) } action: {
             drag.geometry.lanes[lane.id] = $0
@@ -178,6 +291,13 @@ private struct LaneColumn: View, @MainActor Equatable {
         }
     }
 
+    /// While a card is in the air the lanes say what they would have after the drop.
+    private func count(of tasks: [TaskItem]) -> Int {
+        guard let dragging, dragging.sourceSwimlaneKey == nil else { return tasks.count }
+        let isHome = tasks.contains { $0.id == dragging.taskID }
+        return tasks.count + (dropSlot != nil && !isHome ? 1 : 0) - (dropSlot == nil && isHome && model.dragging?.target != nil ? 1 : 0)
+    }
+
     /// Each item carries its own gap below it instead of using stack spacing, so a dragged card that
     /// collapses to nothing leaves no gap. Stack spacing would keep one, and the cards under it would
     /// jump by that gap when the card lands.
@@ -185,7 +305,7 @@ private struct LaneColumn: View, @MainActor Equatable {
         let draggedIndex = tasks.firstIndex { $0.id == dragging?.taskID }
         let otherCount = tasks.count - (draggedIndex == nil ? 0 : 1)
         return LazyVStack(spacing: 0) {
-            if isAdding && newTaskPosition == .top {
+            if isAdding {
                 spaced(NewTaskField(model: model, lane: lane))
             }
             ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
@@ -203,19 +323,13 @@ private struct LaneColumn: View, @MainActor Equatable {
             if let dropSlot, dropSlot >= otherCount {
                 spaced(placeholder(slot: dropSlot))
             }
-            if isAdding && newTaskPosition == .bottom {
-                spaced(NewTaskField(model: model, lane: lane))
-            }
             if tasks.isEmpty && !isAdding && dropSlot == nil {
                 spaced(emptyHint)
             }
-            if !isAdding {
-                spaced(newTaskButton)
-            }
             if hiddenDoneCount > 0 {
                 Text("\(hiddenDoneCount) older hidden · \(doneWindow.title.lowercased()) shown")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .font(Typo.small)
+                    .foregroundStyle(Tone.text3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
             }
@@ -235,21 +349,6 @@ private struct LaneColumn: View, @MainActor Equatable {
                 RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
                     .strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             )
-    }
-
-    private var newTaskButton: some View {
-        Button {
-            model.addingTaskInLaneID = lane.id
-        } label: {
-            Label("New task", systemImage: "plus")
-                .font(.system(size: 12, weight: .medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
     }
 
     private func placeholder(slot: Int) -> some View {
@@ -345,6 +444,15 @@ private struct LaneScrollView<Content: View>: View {
     @ViewState private var scrollMetrics = BoardScrollMetrics()
 
     var body: some View {
+        ScrollViewReader { proxy in
+            scroller
+                .onChange(of: model.focusedTaskID) {
+                    if let id = model.focusedTaskID, model.tasks.contains(where: { $0.id == id && $0.laneId == laneID }) { proxy.scrollTo(id) }
+                }
+        }
+    }
+
+    private var scroller: some View {
         ScrollView(.vertical) {
             content
                 .coordinateSpace(name: laneID)
@@ -419,6 +527,7 @@ private struct BoardCard: View, @MainActor Equatable {
             labels: model.labels(of: task),
             module: model.module(of: task),
             isSelected: model.selectedTaskID == task.id,
+            isFocused: model.focusedTaskID == task.id && model.selectedTaskID != task.id,
             isBlocked: model.isBlocked(task.id),
             isRenaming: model.renamingTaskID == task.id,
             onTitleClick: { model.clickTitle(of: task) },
@@ -439,7 +548,11 @@ private struct BoardCard: View, @MainActor Equatable {
         }
         .frame(height: isCollapsed ? 0 : nil, alignment: .top)
         .clipped()
-        .onTapGesture { model.selectedTaskID = task.id }
+        .onTapGesture {
+            model.selectedTaskID = task.id
+            model.focusedTaskID = task.id
+        }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.openFull(task) })
         .contextMenu { TaskMenu(model: model, task: task) }
         .transaction { transaction in
             // The dropped card takes the lifted card's place at once; only the cards around it animate.
@@ -456,11 +569,8 @@ struct DropPlaceholder: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
-            .fill(isOrigin ? AnyShapeStyle(.clear) : AnyShapeStyle(.tint.opacity(0.08)))
-            .strokeBorder(
-                isOrigin ? AnyShapeStyle(.secondary.opacity(0.6)) : AnyShapeStyle(.tint.opacity(0.7)),
-                style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
-            )
+            .fill(isOrigin ? Color.clear : Tone.selected)
+            .strokeBorder(Tone.strongLine, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
             .frame(height: isOrigin ? nil : Self.height(for: height))
             .transition(.asymmetric(insertion: .opacity, removal: .identity))
     }
@@ -474,45 +584,89 @@ private struct LaneHeader: View {
     let model: AppModel
     let lane: Lane
     let count: Int
-    var onAdd: (() -> Void)? = nil
+    var onAdd: (() -> Void)?
+    @ViewState private var isHovered = false
 
     var body: some View {
         HStack(spacing: 8) {
-            StatusIcon(status: lane.status)
+            LaneIcon(model: model, lane: lane)
+                .phaseAnimator([1, 1.3, 1], trigger: lane.status == .done ? model.doneTicks : 0) { icon, scale in
+                    icon.scaleEffect(scale)
+                } animation: { _ in Motion.curve(0.16) }
             Text(lane.name)
-                .font(.system(size: 13, weight: .semibold))
+                .font(Typo.textStrong)
                 .lineLimit(1)
-            Text("\(count)")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .frame(minWidth: 20, minHeight: 18)
-                .background(Capsule().fill(.quaternary.opacity(0.8)))
+                .onTapGesture(count: 2) { model.laneBeingRenamed = lane }
+                .help("Double-click to rename")
+            Text("\(count)").font(Typo.small.monospacedDigit()).foregroundStyle(Tone.text3)
             Spacer(minLength: 4)
-            Group {
+            HStack(spacing: 0) {
+                Menu { LaneMenu(model: model, lane: lane) } label: { Image(systemName: "ellipsis") }
+                    .menuControl(.quiet, icon: true)
+                    .help("More for \(lane.name)")
+                    .opacity(isHovered ? 1 : 0)
                 Button {
-                    if let onAdd {
-                        onAdd()
-                    } else {
-                        model.addingTaskInLaneID = lane.id
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .glassButton(circle: true)
-                .help("Add a task to \(lane.name)")
-                Menu {
-                    LaneMenu(model: model, lane: lane)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .glassMenu(circle: true)
-                .help("Lane options")
+                    withAnimation(Motion.panelIn) { model.setFolded(lane, true) }
+                } label: { Image(systemName: "arrow.right.and.line.vertical.and.arrow.left") }
+                    .iconControl("Collapse \(lane.name)")
+                Button {
+                    if let onAdd { onAdd() } else { model.addingTaskInLaneID = lane.id }
+                } label: { Image(systemName: "plus") }
+                    .iconControl("New task in \(lane.name)")
             }
             .controlSize(.small)
-            .foregroundStyle(.secondary)
         }
+        .frame(height: 32)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
         .contextMenu { LaneMenu(model: model, lane: lane) }
+    }
+}
+
+/// A folded lane: a strip that opens on a click and still takes a dropped card, at the top.
+private struct LaneStrip: View {
+    let model: AppModel
+    let lane: Lane
+    let drag: BoardDrag
+    let isOver: Bool
+    /// In a swimlane board's head: only as tall as the head.
+    var isHead = false
+    @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
+
+    var body: some View {
+        let count = model.visibleTasks(in: lane, doneCutoff: doneWindow.cutoffMillis).count + (isOver ? 1 : 0)
+        Button {
+            withAnimation(Motion.panelIn) { model.setFolded(lane, false) }
+        } label: {
+            VStack(spacing: 8) {
+                LaneIcon(model: model, lane: lane)
+                if !isHead {
+                    Text("\(count)").font(Typo.small.monospacedDigit()).foregroundStyle(Tone.text3)
+                    Text(lane.name)
+                        .font(Typo.textStrong)
+                        .fixedSize()
+                        .rotationEffect(.degrees(90), anchor: .center)
+                        .frame(width: 20, height: 120, alignment: .center)
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.top, 8)
+            .frame(width: Board.stripWidth)
+            .frame(maxHeight: isHead ? 32 : .infinity, alignment: .top)
+            .surface(isOver ? Tone.selected : Tone.sunk, corner: 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { LaneMenu(model: model, lane: lane) }
+        .help("Open \(lane.name)")
+        .accessibilityLabel("Open \(lane.name), \(count) tasks")
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Board.space)) } action: { frame in
+            guard !isHead else { return }
+            drag.geometry.lanes[lane.id] = frame
+            drag.geometry.viewports[lane.id] = frame
+            drag.geometry.orders[lane.id] = BoardDropLayout()
+        }
+        .onDisappear { if !isHead { drag.removedLane(lane.id, model: model) } }
     }
 }
 
@@ -521,6 +675,11 @@ struct LaneMenu: View {
     let lane: Lane
 
     var body: some View {
+        Button("New task") { model.addingTaskInLaneID = lane.id }
+        Button(model.isFolded(lane) ? "Open" : "Collapse") {
+            withAnimation(Motion.panelIn) { model.setFolded(lane, !model.isFolded(lane)) }
+        }
+        Divider()
         Button("Rename…") { model.laneBeingRenamed = lane }
         if lane.status != .backlog {
             Menu("Counts As") {
@@ -532,7 +691,7 @@ struct LaneMenu: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
                 Divider()
-                Text("Tasks in this lane count as this status in")
+                Text("Tasks in this column count as this status in")
                 Text("progress, Home, and completion dates.")
             }
             Divider()
@@ -541,59 +700,35 @@ struct LaneMenu: View {
             Button("Move Right") { model.move(lane, by: 1) }
                 .disabled(!model.canMove(lane, by: 1))
             Divider()
-            Button("Delete Lane…", role: .destructive) { model.lanePendingDeletion = lane }
+            Button("Add a column") { model.isAddingLane = true }
+            Divider()
+            Button("Delete column…", role: .destructive) { model.lanePendingDeletion = lane }
         }
     }
 }
 
-/// A round + after the last lane; it opens into a name field.
+/// The name field of a new column, after the last one.
 private struct AddLaneColumn: View {
     let model: AppModel
-    @ViewState private var isEditing = false
     @ViewState private var name = ""
     @FocusState private var isFocused: Bool
     @Environment(\.laneWidth) private var laneWidth
 
-    static let collapsedWidth: CGFloat = 36
-
     var body: some View {
-        if isEditing {
-            TextField("Lane name", text: $name)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .semibold))
-                .focused($isFocused)
-                .onAppear { isFocused = true }
-                .onSubmit {
-                    model.createLane(named: name)
-                    close()
-                }
-                .onExitCommand { close() }
-                .onChange(of: isFocused) { if !isFocused { close() } }
-                .padding(.horizontal, 12)
-                .frame(width: laneWidth, height: 44, alignment: .leading)
-                .liquidGlass(in: RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous))
-        } else {
-            Button {
-                isEditing = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: Self.collapsedWidth, height: Self.collapsedWidth)
-                    .contentShape(Circle())
-                    .liquidGlass(in: Circle(), interactive: true)
+        TextField("Column name", text: $name)
+            .textFieldStyle(.plain)
+            .font(Typo.textStrong)
+            .focused($isFocused)
+            .onAppear { isFocused = true }
+            .onSubmit {
+                model.createLane(named: name)
+                model.isAddingLane = false
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .focusEffectDisabled()
-            .help("Add Lane")
-            .accessibilityLabel("Add Lane")
-            .padding(.top, 4)
-        }
-    }
-
-    private func close() {
-        name = ""
-        isEditing = false
+            .onExitCommand { model.isAddingLane = false }
+            .onChange(of: isFocused) { if !isFocused { model.isAddingLane = false } }
+            .padding(.horizontal, 10)
+            .frame(width: laneWidth, height: 32, alignment: .leading)
+            .fieldFrame(isFocused: true)
     }
 }
 
@@ -703,18 +838,17 @@ private struct SwimlanesBoardView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: Board.laneSpacing) {
                 ForEach(columns, id: \.id) { lane in
-                    LaneHeader(model: model, lane: lane, count: tasksByLane[lane.id]?.count ?? 0) {
-                        model.beginNewTask(in: lane)
-                    }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                    if model.isFolded(lane) {
+                        LaneStrip(model: model, lane: lane, drag: drag, isOver: false, isHead: true)
+                    } else {
+                        LaneHeader(model: model, lane: lane, count: tasksByLane[lane.id]?.count ?? 0) {
+                            model.beginNewTask(in: lane)
+                        }
+                        .padding(.horizontal, 8)
                         .frame(width: laneWidth)
-                        .background(
-                            RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous)
-                                .fill(.quaternary.opacity(0.35))
-                        )
+                    }
                 }
-                AddLaneColumn(model: model)
+                if model.isAddingLane { AddLaneColumn(model: model) }
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
@@ -740,7 +874,7 @@ private struct SwimlanesBoardView: View {
                     }
                 }
                 .background { BoardLaneScrollProbe(driver: nativeScroll) }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.never)
@@ -800,50 +934,45 @@ private struct SwimlaneSection: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(totalCount == 1 ? "1 item" : "\(totalCount) items")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 7)
-                        .frame(minWidth: 20, minHeight: 18)
-                        .background(Capsule().fill(.quaternary.opacity(0.8)))
+                    Text("\(totalCount)").font(Typo.small.monospacedDigit()).foregroundStyle(Tone.text3)
                     Spacer()
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 8)
+                .frame(height: 32)
+                .surface(Tone.sunk, corner: 6)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if !isCollapsed {
-                Divider().opacity(0.5)
                 HStack(alignment: .top, spacing: Board.laneSpacing) {
                     ForEach(columns, id: \.id) { lane in
                         let cellTasks = (tasksByLane[lane.id] ?? []).filter { row.matches($0) }
-                        SwimlaneCell(
-                            model: model,
-                            lane: lane,
-                            row: row,
-                            tasks: cellTasks,
-                            spacing: spacing,
-                            drag: drag,
-                            dragging: dragState(for: lane)
-                        )
-                        .equatable()
+                        if model.isFolded(lane) {
+                            Text(cellTasks.isEmpty ? "" : "\(cellTasks.count)")
+                                .font(Typo.small.monospacedDigit())
+                                .foregroundStyle(Tone.text3)
+                                .padding(.top, 8)
+                                .frame(width: Board.stripWidth)
+                                .frame(minHeight: 48, maxHeight: .infinity, alignment: .top)
+                                .surface(Tone.sunk, corner: 8)
+                        } else {
+                            SwimlaneCell(
+                                model: model,
+                                lane: lane,
+                                row: row,
+                                tasks: cellTasks,
+                                spacing: spacing,
+                                drag: drag,
+                                dragging: dragState(for: lane)
+                            )
+                            .equatable()
+                        }
                     }
-                    Spacer()
-                        .frame(width: AddLaneColumn.collapsedWidth)
                 }
-                .padding(10)
+                .padding(.vertical, 8)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous)
-                .fill(.quaternary.opacity(0.22))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous)
-                .strokeBorder(.separator.opacity(0.45))
-        )
     }
 
     @ViewBuilder
