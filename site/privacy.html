@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <title>Privacy: Tavlane</title>
+    <meta name="description" content="Tavlane collects nothing about you. Your projects stay on your own computer." />
+    <!-- The text is PRIVACY.md's, word for word: change both together. -->
+    <link rel="stylesheet" href="/src/privacy.css" />
+  </head>
+  <body>
+    <main>
+      <a class="back" href="./">Tavlane</a>
+      <h1>Privacy</h1>
+      <p>Last changed: 30 December 2026</p>
+      <p>Tavlane collects nothing about you. There is no account, no analytics, no advertising, and no crash reporting. Your projects stay in files on your own computer. This text covers the Tavlane apps, the <code>tavlane</code> command, and the website.</p>
+      <h2>What Tavlane keeps, and where</h2>
+      <p>Your projects, tasks, designs, prototypes, images, settings, and daily backups are in one folder on your computer:</p>
+      <table>
+      <tr><th>App</th><th>Folder</th></tr>
+      <tr><td>Windows, from GitHub</td><td><code>%APPDATA%\Tavlane</code></td></tr>
+      <tr><td>Windows, from the Microsoft Store</td><td><code>%USERPROFILE%\Tavlane</code> (or <code>Tavlane Data</code>)</td></tr>
+      <tr><td>Linux</td><td><code>~/.local/share/Tavlane</code></td></tr>
+      <tr><td>macOS</td><td><code>~/Library/Application Support/Tavlane</code></td></tr>
+      </table>
+      <p>With both Windows versions installed, both use the Microsoft Store version's folder. On Windows, what prototype pages store while they run and small pictures of them are kept apart, in <code>%LOCALAPPDATA%\Tavlane</code>. A secret you give to a connector is kept in your system's own password store.</p>
+      <p>The files are not encrypted by Tavlane. Whoever can open files under your user account can read them.</p>
+      <h2>When Tavlane goes online</h2>
+      <ul>
+      <li><strong>Updates.</strong> The versions from GitHub ask GitHub whether there is a newer release: shortly after the start, and on Windows every hour while the app is open. GitHub sees your IP address, as with any visit, and the name of the app. Nothing about your projects is sent. You can turn this off in Settings. The Microsoft Store version doesn't ask: the Store updates it.</li>
+      <li><strong>Connectors.</strong> A connector runs only after you add it and turn it on. It contacts the services you set it up for, with the permissions you saw when you added it. The macOS app and the command run connectors.</li>
+      <li><strong>Links.</strong> A link you click opens in your browser.</li>
+      </ul>
+      <p>Prototype pages can't reach the internet from inside the app. On Windows they are drawn with Microsoft Edge WebView2, a part of Windows with <a href="https://privacy.microsoft.com/privacystatement">Microsoft's own privacy statement</a>.</p>
+      <h2>AI tools</h2>
+      <p>Tavlane contains no AI and sends nothing to one. If you connect a tool such as Claude Code, Codex, or Cursor, that tool can read and change your projects through the <code>tavlane</code> command, and what it reads goes to that tool's provider under its own terms. Hand off puts text on your clipboard; where you paste it is up to you.</p>
+      <h2>Deleting your data</h2>
+      <p>Delete a project or a task in the app, or delete the folder above to remove everything. Uninstalling Tavlane leaves the folder where it is, so your projects are still there if you install it again.</p>
+      <h2>The website</h2>
+      <p>The website sets no cookies, uses no browser storage, and has no analytics. Its fonts and scripts come from the site itself. The company that hosts it (Vercel) and GitHub, where the downloads are, see your IP address when you visit, as every web server does.</p>
+      <h2>Children</h2>
+      <p>Tavlane collects no personal information from anyone, children included.</p>
+      <h2>Changes and questions</h2>
+      <p>A change to this text is a change in the <a href="https://github.com/satyasootar/tavlane/commits/main/PRIVACY.md">public repository</a>, with its date. Ask a question by <a href="https://github.com/satyasootar/tavlane/issues">opening an issue</a>; issues are public.</p>
+    </main>
+  </body>
+</html>

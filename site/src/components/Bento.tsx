@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, ChevronLeft, Copy, FileJson, FileSpreadsheet, Minus, Send, Square, UserRound, X } from 'lucide-react'
+import { Check, ChevronLeft, Copy, FileJson, FileSpreadsheet, Minus, Send, Square, X } from 'lucide-react'
 import { Button } from '@/stageshow/controls/Button'
 import { Connector } from '@/stageshow/motion/Connector'
 import { Count } from '@/stageshow/motion/Count'
@@ -15,10 +15,10 @@ import { Mark } from './Mark'
 //
 //   Tile      Kind        The one thing                      Moves
 //   Review    Hero UI     you approve what an agent did      a cursor approves, then undoes
-//   Backups   Object      14 daily copies, one behind other  they fan out once; one lifts under the pointer
+//   Claims    Component   two agents, a task each            both want the first; one moves on to the next
 //   Import    Diagram     three files run into one board     the lines draw, and tasks land
 //   Finished  Chart       a block for each finished task     the blocks stack; a week reads out
-//   Hand off  Component   the parts, and their word total    the boxes tick, then it is copied
+//   Hand off  Component   what an agent will read            the boxes tick, then it is copied
 //
 // The app's window is drawn once, and only the first tile loops.
 
@@ -45,12 +45,10 @@ const after = (place: number) => async (a: Act<On>) => {
   await a.set({ done: true })
 }
 
-function Tile({ area, lead, text, children }: { area: string; lead: string; text: string; children: ReactNode }) {
+function Tile({ area, lead, children }: { area: string; lead: string; children: ReactNode }) {
   return (
     <article className={`bn-tile bn-${area}`}>
-      <p>
-        <b>{lead}</b> {text}
-      </p>
+      <h3>{lead}</h3>
       {children}
     </article>
   )
@@ -104,7 +102,6 @@ function ReviewWindow({ done, narrow }: { done: boolean; narrow: boolean }) {
         <div className="bn-text">
           <small>WEB-21</small>
           <strong>Shorten the signup form</strong>
-          <span className="bn-note">Ask for an email and a password. The rest can wait until the first project.</span>
           <em>How to test</em>
           {['Signing up takes two fields', 'An old invite link still works', 'The form fits on a phone'].map((step) => (
             <span key={step} className="bn-step">
@@ -149,8 +146,6 @@ function ReviewWindow({ done, narrow }: { done: boolean; narrow: boolean }) {
             </dd>
             <dt>Due</dt>
             <dd>Friday</dd>
-            <dt>Module</dt>
-            <dd>Accounts</dd>
           </dl>
         </div>
       </div>
@@ -174,9 +169,9 @@ function ReviewWindow({ done, narrow }: { done: boolean; narrow: boolean }) {
 function Review() {
   const [ref, width] = useWidth()
   const narrow = width < 640
-  const height = narrow ? 456 : 350
+  const height = narrow ? 440 : 372
   return (
-    <Tile area="review" lead="The last word is yours." text="When an agent finishes, its task waits for you. Approve it, or send it back and say what is missing.">
+    <Tile area="review" lead="The last word is yours.">
       <div
         ref={ref}
         className="bn-picture"
@@ -204,23 +199,25 @@ function Review() {
   )
 }
 
-/* ---------- Backups ---------- */
+/* ---------- Claims ---------- */
 
-const DAY = (year: number, month: number, day: number) => new Date(year, month, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const CLAIMS = [
+  ['claude', 'Compress the photos'],
+  ['codex', 'Write the changelog'],
+] as const
 
-// The oldest is painted first, so each newer copy lies in front of it.
-const copies = ({ on }: On) => (
-  <div className="bn-copies" data-on={on || undefined}>
-    {Array.from({ length: 14 }, (_, i) => 13 - i).map((age) => (
-      <span key={age} className="bn-copy" style={{ '--age': age } as CSSProperties}>
-        <span>
-          <small>{DAY(2026, 11, 28 - age)}</small>
-          {age === 0 && (
-            <span className="bn-number">
-              <Count value={on ? 14 : 1} duration={1100} /> <em>days</em>
-            </span>
-          )}
-        </span>
+// Both agents are at the first task. Claude has it, so Codex goes on to the next.
+const claims = ({ on }: On) => (
+  <div className="bn-claims" data-on={on || undefined}>
+    {CLAIMS.map(([agent, title], i) => (
+      <span key={agent} className="bn-claim" style={{ '--i': i } as CSSProperties}>
+        <strong>{title}</strong>
+        <span>{agent} is working</span>
+      </span>
+    ))}
+    {CLAIMS.map(([agent], i) => (
+      <span key={agent} className="bn-agent" style={{ '--i': i } as CSSProperties}>
+        <AgentIcon name={agent} size={26} />
       </span>
     ))}
   </div>
@@ -233,13 +230,11 @@ const FILES = [
   ['linear.csv', FileSpreadsheet],
   ['github.json', FileJson],
 ] as const
-const FILE = { left: 28, top: 52, width: 134, height: 46, step: 66 }
+const FILE = { left: 28, top: 52, width: 134, height: 48, step: 78 }
 const LANDED = [
   ['todo', 'Dark mode'],
   ['doing', 'Sign-up bug'],
   ['todo', 'New icons'],
-  ['done', ''],
-  ['todo', ''],
   ['done', ''],
 ] as const
 
@@ -250,7 +245,7 @@ const importing = ({ on }: On, width: number) => {
     <>
       <div className="bn-board" data-on={on || undefined} style={{ left }}>
         <strong>
-          <Mark size={18} />
+          <Mark size={20} />
           <span>
             <Count value={on ? 128 : 0} duration={1400} /> tasks
           </span>
@@ -283,7 +278,8 @@ const importing = ({ on }: On, width: number) => {
 
 /* ---------- Finished ---------- */
 
-// Twelve weeks from Monday 12 October, and who finished what they add up to.
+// Twelve weeks from Monday 12 October.
+const DAY = (day: number) => new Date(2026, 9, 12 + day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const WEEKS = [2, 3, 1, 4, 3, 5, 2, 4, 3, 5, 4, 6]
 const GAP = 5
 
@@ -294,7 +290,7 @@ function Finished({ on, width }: { on: boolean; width: number }) {
   return (
     <div className="bn-weeks" data-on={on || undefined} style={{ '--cell': `${cell}px`, '--gap': `${GAP}px` } as CSSProperties}>
       <span className="bn-now">
-        <b>{WEEKS[week]}</b> {week === WEEKS.length - 1 ? 'this week' : `in the week of ${DAY(2026, 9, 12 + week * 7)}`}
+        <b>{WEEKS[week]}</b> {week === WEEKS.length - 1 ? 'this week' : `from ${DAY(week * 7)}`}
       </span>
       <div className="bn-columns" onPointerLeave={() => setWeek(WEEKS.length - 1)}>
         {WEEKS.map((count, i) => (
@@ -310,52 +306,28 @@ function Finished({ on, width }: { on: boolean; width: number }) {
         <span>Nov</span>
         <span>Dec</span>
       </div>
-      <div className="bn-makers">
-        <span>
-          <AgentIcon name="claude" size={16} /> 18
-        </span>
-        <span>
-          <AgentIcon name="codex" size={16} /> 11
-        </span>
-        <span>
-          <UserRound size={16} /> 13
-        </span>
-      </div>
     </div>
   )
 }
 
 /* ---------- Hand off ---------- */
 
-const PARTS: [string, number][] = [
-  ['Task and checklist', 212],
-  ['Project brief', 340],
-  ['How to test', 48],
-  ['Linked designs', 548],
-]
+const PARTS = ['Task and checklist', 'Project brief', 'How to test', 'Linked designs']
 
 const handOff = ({ on, done }: On) => (
   <div className="bn-hand" data-on={on || undefined}>
-    <strong>Hand off WEB-9</strong>
-    {PARTS.map(([name, words], i) => (
+    {PARTS.map((name, i) => (
       <span key={name} className="bn-part" style={{ '--i': i } as CSSProperties}>
         <i>
-          <Check size={11} strokeWidth={3} />
+          <Check size={12} strokeWidth={3} />
         </i>
         {name}
-        <small>{words} words</small>
       </span>
     ))}
     <span className="bn-total">
-      <span>
-        <Count value={on ? PARTS.reduce((sum, [, words]) => sum + words, 0) : 0} duration={1100} /> words
-      </span>
-      <Button variant="primary" icon={done ? <Check strokeWidth={2.4} /> : <Copy />} style={{ minWidth: 128 }}>
+      <Button variant="primary" icon={done ? <Check strokeWidth={2.4} /> : <Copy />}>
         {done ? 'Copied' : 'Copy context'}
       </Button>
-    </span>
-    <span className="bn-markdown">
-      # WEB-9 Write the pricing page
     </span>
   </div>
 )
@@ -365,17 +337,17 @@ export function Bento() {
     <div className="bn">
       <div className="bn-grid">
         <Review />
-        <Tile area="backups" lead="Backed up every day." text="The newest copies stay beside your data, as plain JSON.">
-          <Picture height={340} place={1} label="14 daily backups, one behind the other" draw={copies} />
+        <Tile area="claims" lead="Two agents never take the same task.">
+          <Picture height={372} place={1} label="Claude and Codex both reach for one task. Claude has it, so Codex takes the next one." draw={claims} />
         </Tile>
-        <Tile area="import" lead="Bring your backlog." text="Start from a CSV out of Jira or Linear, or JSON from GitHub.">
-          <Picture height={300} place={2} label="Three files, from Jira, Linear, and GitHub, become 128 tasks on one board" draw={importing} />
+        <Tile area="import" lead="Bring your backlog.">
+          <Picture height={316} place={2} label="Three files, from Jira, Linear, and GitHub, become 128 tasks on one board" draw={importing} />
         </Tile>
-        <Tile area="finished" lead="See what got done." text="Insights counts the finished tasks, week by week, and who finished them.">
-          <Picture height={300} place={3} label="42 finished tasks in twelve weeks, 6 of them this week: 18 by Claude, 11 by Codex, and 13 by you" draw={(s, width) => <Finished on={s.on} width={width} />} />
+        <Tile area="finished" lead="See what got done.">
+          <Picture height={316} place={3} label="Finished tasks in each of twelve weeks, 6 of them this week" draw={(s, width) => <Finished on={s.on} width={width} />} />
         </Tile>
-        <Tile area="handoff" lead="Pass a task on." text="Pick what an agent should read, and copy it as one text.">
-          <Picture height={300} place={4} label="The Hand off window: four parts, 1,148 words, copied" draw={handOff} />
+        <Tile area="handoff" lead="Hand a task to an agent.">
+          <Picture height={316} place={4} label="A task, its brief, its tests, and its designs, copied as one text" draw={handOff} />
         </Tile>
       </div>
     </div>

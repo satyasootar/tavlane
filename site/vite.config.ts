@@ -7,6 +7,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+  build: { rollupOptions: { input: ['index.html', 'privacy.html'] } },
   // The README's pictures in ../assets are the site's pictures too.
   server: { fs: { allow: ['..'] } },
 })

@@ -277,7 +277,6 @@ export function CanvasStage() {
             </div>
           </div>
 
-          <p className="cv-hint">Drag anything. The arrows follow.</p>
           <div className="cv-tools">
             {view > 0 && (
               <button

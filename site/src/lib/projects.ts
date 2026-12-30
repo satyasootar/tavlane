@@ -74,7 +74,7 @@ export const PROJECTS: Project[] = [
   {
     name: 'Allotment',
     icon: Sprout,
-    colors: ['#0E8F6E', '#3FD0C9', '#E8F26B', '#8FE3B8'],
+    colors: ['#3F6A8F', '#7FA6C4', '#D5DFE8', '#A8CBE6'],
     cards: [
       { id: 'PLOT-3', title: 'Find a tap for the water butt', label: ['Repair', RED], module: 'Water', due: 'Dec 26', level: 3 },
       { id: 'PLOT-8', title: 'Plan the spring beds around the new greenhouse', label: ['Beds', GREEN], module: 'Spring', due: 'Jan 9', level: 2 },
@@ -110,7 +110,7 @@ export const PROJECTS: Project[] = [
   {
     name: 'Zine',
     icon: BookOpen,
-    colors: ['#C2456B', '#FF7A59', '#FFD36B', '#FFB86B'],
+    colors: ['#9A6B3F', '#C99A6B', '#EBD9C2', '#E6C79C'],
     cards: [
       { id: 'ZINE-9', title: 'Fix the page order', label: ['Print', RED], module: 'Issue 4', due: 'Dec 26', level: 3, bug: true },
       { id: 'ZINE-11', title: 'Write interview questions for the print shop', label: ['Words', CYAN], module: 'Issue 4', due: 'Jan 2', level: 3 },

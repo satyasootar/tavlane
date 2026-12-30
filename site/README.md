@@ -15,15 +15,15 @@ npm run build    # writes dist/, with relative paths, so it can be served from a
 - `src/lib/board.ts` has every rule of that window without any drawing: what a move, a claim, or an approval does, and what an agent
   does next. Check it with `node --experimental-strip-types src/lib/board.test.ts`. The projects, with their tasks and themes, are in
   `src/lib/projects.ts`. Nothing is saved: a reload starts over.
-- `src/components/Shader.tsx` draws the flowing glass (WebGL) of the theme section, and a cloud (look 2) that no section uses now; `Figure.tsx` draws 3D figures (three.js) that no section uses now either, so neither is in the build.
+- `src/components/Figure.tsx` draws 3D figures (three.js) that no section uses now, so it is not in the build.
 - `src/components/CanvasStage.tsx` is the canvas with a flow, an ER diagram, and a prototype to drag around.
-- `src/components/ThemeStage.tsx` is the app's theme editor over a scene of glass; it sets the page's colors (`src/lib/color.ts`).
-- `src/components/Lifecycle.tsx` is one ticket from written to done.
+- `src/components/ThemeStage.tsx` is the three projects' windows, each in its theme, and the app's theme editor; it sets the page's colors (`src/lib/color.ts`).
 - `src/components/Bento.tsx` is the grid of five tiles. It is built with the parts of the Stageshow kit it needs
   (`src/stageshow/`, MIT, copied as they are: change the tiles, not the kit).
 - `src/components/Looks.tsx` is the Home, task, and Design pages of A look around.
-- `src/components/DataStack.tsx` is the data file, opened into what it holds.
 - `src/components/AgentIcon.tsx` has the marks of Claude, OpenAI, and Gemini.
 
-The page says what the app's README says. When one changes (a download's name, a requirement, a command),
+The footer's marks are in `SOCIAL` in `src/App.tsx`: one without an address is drawn and is no link.
+
+The page says what the app's README says, in fewer words: a heading and a picture, no text under the boxes. When one changes (a download's name, a requirement, a command),
 change the other.

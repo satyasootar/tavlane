@@ -1,16 +1,23 @@
+import { Home, Layers, LayoutGrid, SquareCheck, Workflow } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { Shader } from './Shader'
 import { toHex, toHsb } from '@/lib/color'
-import type { Colors } from '@/lib/projects'
+import { PROJECTS, type Colors } from '@/lib/projects'
 
 // How far from the field's middle its strongest colors are, in parts of its size.
 const REACH = 0.44
 
-// The app's theme editor over a scene in the theme. The field is the app's: the
-// angle is the hue, the distance from the middle how strong it is. What is set
-// here is the whole page's.
-export function ThemeStage({ themes, colors, change }: { themes: { name: string; colors: Colors }[]; colors: Colors; change: (colors: Colors) => void }) {
-  const chosen = themes.findIndex((theme) => theme.colors.join() === colors.join())
+const ROWS = [
+  ['Home', Home],
+  ['Overview', LayoutGrid],
+  ['Tasks', SquareCheck],
+  ['Design', Workflow],
+  ['Modules', Layers],
+] as const
+
+// The three projects' windows, each in its theme, and the app's theme editor for
+// the one that is chosen. The field is the app's: the angle is the hue, the
+// distance from the middle how strong it is. What is set here is the whole page's.
+export function ThemeStage({ project, pick, colors, change }: { project: number; pick: (project: number) => void; colors: Colors; change: (colors: Colors) => void }) {
   const [held, setHeld] = useState(0)
   const [grain, setGrain] = useState(9)
   const field = useRef<HTMLDivElement>(null)
@@ -59,14 +66,43 @@ export function ThemeStage({ themes, colors, change }: { themes: { name: string;
   }
 
   return (
-    <div className="ts slab">
-      <Shader className="ts-glass" colors={glass as [string, string, string]} look={1} />
-      <div className="ts-words">
-        <h2>A theme for every project.</h2>
-        <p>Up to three colors and a little grain, so you know where you are before you read a word. Drag one: this page follows.</p>
-      </div>
+    <div className="ts">
+      {PROJECTS.map(({ name, icon: Icon, colors: own, black }, i) => {
+        const [t1, t2, , t3] = i === project ? colors : own
+        return (
+          <button
+            key={name}
+            type="button"
+            className="ts-window"
+            aria-pressed={i === project}
+            aria-label={`Theme of ${name}`}
+            data-black={(black && (i !== project || colors === own)) || undefined}
+            style={{ '--t1': t1, '--t2': t2, '--t3': t3 } as CSSProperties}
+            onClick={() => pick(i)}
+          >
+            <span className="ts-side">
+              <b>
+                <Icon size={15} /> {name}
+              </b>
+              {ROWS.map(([row, RowIcon]) => (
+                <span key={row} data-on={row === 'Tasks' || undefined}>
+                  <RowIcon size={15} /> {row}
+                </span>
+              ))}
+            </span>
+            <span className="ts-page">
+              {[64, 44, 56, 38, 60].map((width) => (
+                <span key={width}>
+                  <i style={{ width }} />
+                  <i />
+                </span>
+              ))}
+            </span>
+          </button>
+        )
+      })}
       <div className="ts-editor" role="group" aria-label="Theme editor">
-        <h3>Theme of {chosen < 0 ? 'your own' : themes[chosen].name}</h3>
+        <h3>Theme of {PROJECTS[project].name}</h3>
         <div
           ref={field}
           className="ts-field"

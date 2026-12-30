@@ -189,7 +189,7 @@ function Front({
           className={`lb-window slab${narrow ? ' lb-narrow' : ''}`}
           role="group"
           aria-label="Tavlane, a working demo"
-          data-black={project.black}
+          data-black={(project.black && colors === project.colors) || undefined}
           data-side={sided || undefined}
           data-small={small || undefined}
           style={{ width, zoom, height: small ? 41 : narrow ? 480 / zoom : 740 }}
