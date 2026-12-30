@@ -1,0 +1,44 @@
+name: Something doesn't work
+description: A bug in the app, the tavlane command, or the website
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out real project names, paths, and data. A security problem goes to [the private form](https://github.com/satyasootar/tavlane/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect? A picture or a short recording helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open a project's Board
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options:
+        - Windows, from GitHub
+        - Windows, from the Microsoft Store
+        - Linux
+        - macOS
+        - The tavlane command or MCP
+        - The website
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings › About shows it. Add the version of your system.
+      placeholder: Tavlane 1.2.1, Windows 11
+    validations:
+      required: true

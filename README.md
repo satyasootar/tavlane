@@ -176,7 +176,7 @@ each platform has.
 
 | Platform | Data file |
 | --- | --- |
-| Windows | `%APPDATA%\Tavlane\Tavlane.sqlite` |
+| Windows | `%APPDATA%\Tavlane\Tavlane.sqlite`, or `%USERPROFILE%\Tavlane\Tavlane.sqlite` once the Microsoft Store version was installed |
 | Linux | `~/.local/share/Tavlane/Tavlane.sqlite` |
 | macOS | `~/Library/Application Support/Tavlane/Tavlane.sqlite` |
 
@@ -220,6 +220,16 @@ mac/build.sh --open
 
 The second half of [AGENTS.md](AGENTS.md) is the map of the code and its rules, for people and agents
 changing it.
+
+## Contributing
+
+Bugs, ideas, and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how, and the
+[code of conduct](CODE_OF_CONDUCT.md) applies everywhere in the project. Report a security problem in private, as
+[SECURITY.md](SECURITY.md) says.
+
+## Privacy
+
+No account, no analytics, no tracking. [PRIVACY.md](PRIVACY.md) says what is kept where, and when the app goes online.
 
 ## License
 
