@@ -15,7 +15,7 @@ enum ProjectTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .overview: "Overview"
-        case .workItems: "Board"
+        case .workItems: "Tasks"
         case .modules: "Modules"
         case .labels: "Labels"
         }
@@ -150,6 +150,13 @@ final class AppModel {
     var moduleFilter: String?
 
     var isSidebarVisible = true
+    /// The window is too narrow for the whole sidebar, which shows as its strip of icons then.
+    var isSidebarNarrow = false
+    /// The hidden sidebar is in over the page.
+    var isSidebarPeeking = false
+    /// The last answers of `home` and `designCount` (`HomeData.swift`), with what they were read from.
+    @ObservationIgnored var homeKept: (stamp: String, data: HomeData)?
+    @ObservationIgnored var designCountsKept: (revision: UInt64, counts: [String: Int])?
 
     // Things that open over the window: the search bar, sheets, popovers, and prompts. Only one is
     // open at a time: opening one closes the rest (see `opened`), so ⌘K over the New work item sheet,
@@ -246,6 +253,15 @@ final class AppModel {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
         ) { _ in hub.stop() }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // The theme panel saves as it closes.
+                if let id = self.themeEditorProjectID { self.saveTheme(of: id) }
+            }
+        }
         // `kill`, logout, or Ctrl-C end the app without that notice: stop them on those signals too.
         for number in [SIGTERM, SIGINT, SIGHUP] {
             signal(number, SIG_IGN)

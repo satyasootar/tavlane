@@ -1,7 +1,7 @@
 import TavlaneCore
 import SwiftUI
 
-/// A project: header with its tabs, then Overview, Board, Modules, or Labels.
+/// A project's open page under its bar. Which page it is stands in the title strip and the sidebar.
 struct ProjectView: View {
     @Bindable var model: AppModel
     let project: Project
@@ -9,7 +9,6 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             ProjectHeader(model: model, project: project)
-            Divider()
             Group {
                 switch model.projectTab {
                 case .overview: OverviewView(model: model, project: project)
@@ -31,13 +30,7 @@ private struct ProjectHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ProjectTitle(model: model, project: project)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
-            Label(model.projectTab.title, systemImage: model.projectTab.symbol)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
+            Text(model.projectTab.title).font(Typo.strong)
             if model.projectTab == .workItems {
                 ActiveScopeChips(model: model)
                 if layout == .kanban && swimlanes != .none {
@@ -50,13 +43,12 @@ private struct ProjectHeader: View {
             TabActions(model: model, project: project)
         }
         .controlSize(.regular)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .pageBar()
     }
 }
 
 /// The open tab's actions, on the right of the header: the board's layout, filters, display, and Add
-/// work item; New Module; Edit Labels; Edit Project. (The project menu is a right-click on its name.)
+/// work item; New Module; Edit Labels; Edit Project. (The project menu is a right-click in the sidebar.)
 private struct TabActions: View {
     @Bindable var model: AppModel
     let project: Project
@@ -456,84 +448,5 @@ struct TaskProgress {
 
     var percent: String {
         "\(Int((fraction * 100).rounded()))%"
-    }
-}
-
-/// The project's icon and name in the page breadcrumb. Rename (⌃⌘R, or a double-click) edits the name
-/// in place; Return saves, Escape cancels. The icon opens the icon popover.
-struct ProjectTitle: View {
-    let model: AppModel
-    let project: Project
-    @ViewState private var name = ""
-    @FocusState private var isFocused: Bool
-
-    private var isRenaming: Bool {
-        model.renamingProjectID == project.id
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Button {
-                model.iconEditorProjectID = project.id
-            } label: {
-                ProjectTile(icon: project.icon, size: 24)
-            }
-            .buttonStyle(.plain)
-            .focusEffectDisabled()
-            .help("Change Icon…")
-            .appKitPopover(isPresented: isEditingIcon, arrowEdge: .bottom) {
-                IconPicker(icon: saving(\.icon))
-            }
-            if isRenaming {
-                TextField("Project name", text: $name)
-                    .textFieldStyle(.plain)
-                    .frame(minWidth: 140, maxWidth: 320)
-                    .font(.title3.weight(.semibold))
-                    .focused($isFocused)
-                    .onSubmit(save)
-                    .onExitCommand { model.renamingProjectID = nil }
-                    .onChange(of: isFocused) { if !isFocused { save() } }
-                    .task {
-                        name = project.name
-                        try? await Task.sleep(for: .milliseconds(60))
-                        isFocused = true
-                    }
-            } else {
-                Text(project.name)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .onTapGesture(count: 2) { model.beginRename(project) }
-                    .help("Double-click to rename")
-            }
-        }
-        .contextMenu { ProjectMenu(model: model, project: project) }
-    }
-
-    private var isEditingIcon: Binding<Bool> {
-        Binding(
-            get: { model.iconEditorProjectID == project.id },
-            set: { if !$0 && model.iconEditorProjectID == project.id { model.iconEditorProjectID = nil } }
-        )
-    }
-
-    /// Saves each pick right away, so the sidebar and bottom bar update while the popover is open.
-    private func saving(_ keyPath: WritableKeyPath<Project, String>) -> Binding<String> {
-        Binding(
-            get: { model.project(withID: project.id)?[keyPath: keyPath] ?? project[keyPath: keyPath] },
-            set: { value in
-                guard var current = model.project(withID: project.id) else { return }
-                current[keyPath: keyPath] = value
-                model.updateProject(current)
-            }
-        )
-    }
-
-    private func save() {
-        guard model.renamingProjectID == project.id else { return }
-        model.renamingProjectID = nil
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty && trimmed != project.name {
-            model.renameProject(project, to: trimmed)
-        }
     }
 }

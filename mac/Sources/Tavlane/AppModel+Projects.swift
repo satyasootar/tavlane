@@ -9,6 +9,7 @@ extension AppModel {
     /// Slides the sidebar to the New Project page (⇧⌘N, the + button, or a swipe past the last project).
     func beginNewProject() {
         isSidebarVisible = true
+        revealSidebar()
         guard projectDraft == nil else {
             pager.show(SpacePager.draftID, model: self)
             return
@@ -147,7 +148,7 @@ extension AppModel {
 
     /// Slides the sidebar to `project` if it isn't showing, for actions that open beside its page.
     func bringForward(_ project: Project) {
-        isSidebarVisible = true
+        revealSidebar()
         if projectDraft != nil || spaceID != project.id || destination != .project(project.id) {
             pager.show(project.id, model: self)
         }

@@ -1,19 +1,20 @@
 import TavlaneCore
 import SwiftUI
 
-/// The window: the sidebar and the page side by side on one themed background. The page sits on a
-/// rounded card with the theme showing around it (Arc's page frame), so the sidebar and the frame read
-/// as one surface. The window has no title bar; the traffic lights sit over the sidebar.
+/// The window: the sidebar at full height, and beside it a title strip over the page. There is no title
+/// bar: the traffic lights sit in the sidebar's first 44 points, and in front of the strip's path while
+/// the sidebar is its strip of icons.
 struct ContentView: View {
     @Bindable var model: AppModel
     @AppStorage(SettingKey.sidebarWidth) private var sidebarWidth = Sidebar.defaultWidth
-    @AppStorage(SettingKey.pageFrame) private var showsFrame = true
+    @AppStorage(SettingKey.pageFrame) private var showsFrame = false
     @AppStorage(SettingKey.pageFrameWidth) private var frameWidth = PageFrame.defaultWidth
     @AppStorage(SettingKey.pageCornerRadius) private var cornerRadius = PageFrame.defaultCornerRadius
     @AppStorage(SettingKey.pageFrameInFullScreen) private var inFullScreen: FullScreenFrame = .keep
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
     @ViewState private var isFullScreen = false
-    @ViewState private var isPeeking = false
+    /// Where the page still is on its way after the sidebar changed its width, which it does at once.
+    @ViewState private var slide: CGFloat = 0
 
     private var inset: CGFloat {
         guard showsFrame, !(isFullScreen && inFullScreen == .hide) else { return 0 }
@@ -26,53 +27,59 @@ struct ContentView: View {
     }
 
     var body: some View {
-        let inset = inset
+        let isFull = model.showsFullSidebar
         let width = sidebarWidth.clamped(to: Sidebar.widths)
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
-                if model.isSidebarVisible {
-                    SidebarView(model: model)
-                        .frame(width: width)
-                        .overlay(alignment: .trailing) {
-                            // On the page's left edge, where the line reads as the edge being dragged.
-                            // The handle's trailing edge starts on the sidebar's; move its middle line
-                            // past the frame onto the page's edge.
-                            SidebarResizeHandle(width: $sidebarWidth, verticalInset: inset + cornerRadius)
-                                .offset(x: inset + SidebarResizeHandle.hitWidth / 2)
-                        }
-                        .transition(.move(edge: .leading))
-                        .zIndex(1)
+                Group {
+                    if isFull {
+                        SidebarView(model: model)
+                            .overlay(alignment: .trailing) {
+                                SidebarResizeHandle(width: $sidebarWidth)
+                                    .offset(x: SidebarResizeHandle.hitWidth / 2)
+                            }
+                    } else {
+                        SidebarRail(model: model)
+                    }
                 }
-                PageCard(model: model, inset: inset, cornerRadius: cornerRadius)
-                if model.showsInspector, let task = model.selectedTask {
-                    TaskPanel(model: model, task: task)
-                        .transition(.panel)
+                .frame(width: isFull ? width : Sidebar.railWidth)
+                .zIndex(1)
+                VStack(spacing: 0) {
+                    TitleStrip(model: model, isBesideLights: !isFull && !isFullScreen)
+                    PageCard(model: model, inset: inset, cornerRadius: inset > 0 ? cornerRadius : 10)
+                }
+                .offset(x: slide)
+                // The page's color where the page isn't yet, so nothing shows behind it on its way.
+                .background(alignment: .bottomTrailing) {
+                    Tone.page.padding(.top, Sidebar.titleBarRowHeight).padding(.trailing, inset).padding(.bottom, inset)
                 }
             }
-            .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
-            if !model.isSidebarVisible && autoHides {
-                if isPeeking {
-                    PeekingSidebar(model: model, width: width, cornerRadius: cornerRadius) {
-                        isPeeking = false
-                    }
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-                    .zIndex(2)
-                } else {
+            .onChange(of: isFull) {
+                guard Motion.moves else { return }
+                let distance = width - Sidebar.railWidth
+                withTransaction(\.disablesAnimations, true) { slide = isFull ? -distance : distance }
+                Task { withAnimation(Motion.panelIn) { slide = 0 } }
+            }
+            if !isFull {
+                if model.isSidebarPeeking {
+                    PeekingSidebar(model: model, width: width)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                        .zIndex(2)
+                } else if autoHides {
                     // A thin strip along the left edge: pointing at it slides the sidebar in, like Arc.
                     Color.clear
                         .frame(width: 6)
                         .frame(maxHeight: .infinity)
                         .contentShape(Rectangle())
-                        .onHover { if $0 { isPeeking = true } }
+                        .onHover { if $0 { model.isSidebarPeeking = true } }
                 }
             }
         }
-        .animation(Motion.panelIn, value: isPeeking)
-        .onChange(of: model.isSidebarVisible) { isPeeking = false }
-        // The traffic lights belong to the sidebar: they hide with it and come back while it peeks.
-        .background(WindowControls(isHidden: !model.isSidebarVisible && !isPeeking))
+        .animation(Motion.panelIn, value: model.isSidebarPeeking)
+        .onChange(of: isFull) { model.isSidebarPeeking = false }
+        .onGeometryChange(for: Bool.self) { $0.size.width < Sidebar.railBelow } action: { model.isSidebarNarrow = $0 }
         .background(MainWindowSetup())
-        .background { WindowBackground(model: model) }
+        .background(alignment: .leading) { WindowBackground(model: model, sidebarWidth: isFull ? width : Sidebar.railWidth) }
         .ignoresSafeArea()
         .overlay {
             if model.isSearching {
@@ -81,7 +88,7 @@ struct ContentView: View {
             }
         }
         .animation(Motion.popIn, value: model.isSearching)
-        .onChange(of: accentSource, initial: true) { Accent.shared.project = accentSource.first.map(NSColor.init) }
+        .onChange(of: accentSource, initial: true) { Accent.shared.project = accentSource.first.map { NSColor($0) } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
             isFullScreen = true
         }
@@ -113,93 +120,166 @@ struct ContentView: View {
     }
 }
 
-/// The hidden sidebar, slid in over the page while the pointer is on it, with the traffic lights and
-/// its own sidebar button. Leaving it slides it out.
+/// The strip over the page, 44 pt: where you are, then room that drags the window.
+private struct TitleStrip: View {
+    let model: AppModel
+    /// The traffic lights reach past the strip of icons, so the path starts right of them.
+    let isBesideLights: Bool
+    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let scheme = tint == .window ? model.spaceScheme(tint: tint) ?? systemScheme : systemScheme
+        let ink = tint == .window ? model.sidebarInk(tint: tint, scheme: scheme, contrast: contrast) : .plain
+        HStack(spacing: 8) {
+            if let project = model.selectedProject {
+                Text(project.name)
+                    .foregroundStyle(ink.text)
+                    .contextMenu { ProjectMenu(model: model, project: project) }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(ink.faint)
+                Text(model.projectTab.title).foregroundStyle(ink.title)
+            } else {
+                Text("Home").foregroundStyle(ink.title)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(Typo.text)
+        .lineLimit(1)
+        .padding(.leading, isBesideLights ? Sidebar.trafficLightsWidth - Sidebar.railWidth + 8 : 16)
+        .padding(.trailing, 16)
+        .frame(height: Sidebar.titleBarRowHeight)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
+        .simultaneousGesture(TapGesture(count: 2).onEnded { NSApp.keyWindow?.performZoom(nil) })
+        .allowsWindowActivationEvents(true)
+        .environment(\.colorScheme, scheme)
+    }
+}
+
+/// The hidden sidebar, slid in over the page while the pointer is on it. Leaving it slides it out, unless
+/// something of it is open.
 private struct PeekingSidebar: View {
     let model: AppModel
     let width: CGFloat
-    let cornerRadius: Double
-    let dismiss: () -> Void
     @ViewState private var leaveTask: Task<Void, Never>?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: max(10, cornerRadius), style: .continuous)
         SidebarView(model: model)
             .frame(width: width)
-            .background { WindowBackground(model: model).clipShape(shape) }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(.separator.opacity(0.7), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
-            .padding(4)
+            .background(alignment: .leading) { WindowBackground(model: model, sidebarWidth: width) }
+            .clipShape(Rectangle())
+            .overlay(alignment: .trailing) { Rectangle().fill(Tone.strongLine).frame(width: 1) }
+            .shadow(color: .black.opacity(0.18), radius: 18, x: 4)
             .onHover { inside in
                 leaveTask?.cancel()
                 guard !inside else { return }
                 // A short grace period, so crossing the gap to a popover or menu doesn't close it.
                 leaveTask = Task {
-                    try? await Task.sleep(for: .milliseconds(350))
-                    if !Task.isCancelled { dismiss() }
+                    repeat { try? await Task.sleep(for: .milliseconds(350)) } while !Task.isCancelled && model.holdsSidebar
+                    if !Task.isCancelled { model.isSidebarPeeking = false }
                 }
             }
     }
 }
 
 enum Sidebar {
-    static let defaultWidth = 250.0
+    static let defaultWidth = 224.0
     /// Wide enough for long names, never so wide it crowds the board.
-    static let widths = 210.0...320.0
+    static let widths = 200.0...320.0
+    /// The hidden sidebar: a strip of icons.
+    static let railWidth = 52.0
+    /// A window narrower than this shows the strip.
+    nonisolated static let railBelow = 860.0
     /// Room for the traffic lights at the top left of the window.
     static let trafficLightsWidth = TrafficLights.center.x + TrafficLights.spacing * 2 + 7 + 12
-    /// The row at the top of the sidebar that the traffic lights and the sidebar button share.
+    /// The strip along the top of the window, which the traffic lights sit in.
     static let titleBarRowHeight = TrafficLights.center.y * 2
 }
 
-/// The sidebar's material with the current project's theme over it, behind the whole window. Empty
-/// parts of it (the frame around the page) drag the window, as a title bar would.
+/// Behind the whole window: its own color, and the project's theme over it, all of it or only the
+/// sidebar's part. Empty parts of it drag the window, as a title bar would.
 private struct WindowBackground: View {
     let model: AppModel
+    let sidebarWidth: CGFloat
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        ZStack {
-            SidebarMaterial()
-            if tint != .off {
-                PagerBackground(model: model, isWash: false)
+        ZStack(alignment: .leading) {
+            Tone.window
+            if tint != .off && contrast != .increased {
+                ZStack {
+                    Tone.window
+                    PagerBackground(model: model)
+                }
+                .environment(\.colorScheme, model.spaceScheme(tint: tint) ?? systemScheme)
+                .frame(maxWidth: tint == .sidebar ? sidebarWidth : .infinity)
             }
         }
-        .environment(\.colorScheme, model.spaceScheme(tint: tint) ?? systemScheme)
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
         .allowsWindowActivationEvents(true)
     }
 }
 
-/// The page: Home or a project, on a rounded card inset by the frame width. With the sidebar hidden the
-/// card fills the window; the sidebar peeks in from the left edge.
-private struct PageCard: View {
-    @Bindable var model: AppModel
-    let inset: CGFloat
-    let cornerRadius: Double
-    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
+/// The theme of the current project blended toward the neighbor. Its own view, so a scroll event
+/// redraws only this and the pages.
+private struct PagerBackground: View {
+    let model: AppModel
 
     var body: some View {
-        let card = RoundedRectangle(cornerRadius: inset > 0 ? cornerRadius.clamped(to: PageFrame.cornerRadii) : 0, style: .continuous)
+        let pager = model.pager
+        ThemeBackground(
+            theme: SpaceTheme(pager.currentID(model: model).flatMap(model.project(withID:))),
+            other: pager.neighborID.flatMap(model.project(withID:)).map(SpaceTheme.init),
+            progress: pager.progress
+        )
+    }
+}
+
+/// The page: Home or a project. It runs to the window's right and bottom edges with one round corner, or
+/// keeps the frame's distance from them with four. It never takes the project's theme.
+private struct PageCard: View {
+    let model: AppModel
+    let inset: CGFloat
+    let cornerRadius: Double
+
+    var body: some View {
+        let radius = cornerRadius.clamped(to: PageFrame.cornerRadii)
+        let rest = inset > 0 ? radius : 0
+        let card = UnevenRoundedRectangle(
+            topLeadingRadius: radius, bottomLeadingRadius: rest, bottomTrailingRadius: rest, topTrailingRadius: rest,
+            style: .continuous)
         page
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { cardFill }
-            .clipShape(card)
-            .overlay {
-                if inset > 0 {
-                    card.strokeBorder(.separator.opacity(0.7), lineWidth: 0.5)
-                } else if model.isSidebarVisible {
-                    HStack {
-                        Rectangle().fill(.separator).frame(width: 1)
-                        Spacer()
-                    }
+            .modifier(PageEnter(value: place))
+            .overlay(alignment: .trailing) {
+                if model.showsInspector, let task = model.selectedTask {
+                    TaskPanel(model: model, task: task)
+                        .transition(.panel)
                 }
             }
-            .shadow(color: .black.opacity(inset > 0 ? 0.12 : 0), radius: 2, y: 1)
-            .padding(inset)
+            .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
+            .background(Tone.page)
+            .clipShape(card)
+            .overlay {
+                // Without a frame the right and bottom edges lie outside the window.
+                card.strokeBorder(Tone.line)
+                    .padding(.trailing, inset > 0 ? 0 : -1)
+                    .padding(.bottom, inset > 0 ? 0 : -1)
+                    .allowsHitTesting(false)
+            }
+            .padding(.trailing, inset)
+            .padding(.bottom, inset)
+    }
+
+    /// What a page's arrival is told by.
+    private var place: String {
+        model.selectedProject.map { $0.id + model.projectTab.rawValue } ?? "home"
     }
 
     @ViewBuilder
@@ -213,14 +293,22 @@ private struct PageCard: View {
             HomeView(model: model)
         }
     }
+}
 
-    private var cardFill: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor)
-            if tint == .window {
-                PagerBackground(model: model, isWash: true)
+/// A page or a tab's content comes in: it rises 6 pt as it fades in, and is there at once for a key.
+struct PageEnter<Value: Equatable>: ViewModifier {
+    let value: Value
+    @ViewState private var isIn = true
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: isIn ? 0 : 6)
+            .opacity(isIn ? 1 : 0)
+            .onChange(of: value) {
+                guard Motion.moves else { return }
+                withTransaction(\.disablesAnimations, true) { isIn = false }
+                Task { withAnimation(Motion.enter) { isIn = true } }
             }
-        }
     }
 }
 
@@ -230,8 +318,6 @@ private struct SidebarResizeHandle: View {
     /// How wide the area that takes the drag is; the line runs down its middle.
     static let hitWidth: CGFloat = 9
     @Binding var width: Double
-    /// Keeps the line on the straight part of the page's edge, clear of its rounded corners.
-    var verticalInset: CGFloat = 12
     @ViewState private var startWidth: Double?
     @ViewState private var isHovered = false
 
@@ -241,7 +327,8 @@ private struct SidebarResizeHandle: View {
             Capsule()
                 .fill(startWidth != nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary.opacity(0.6)))
                 .frame(width: 2)
-                .padding(.vertical, max(12, verticalInset))
+                .padding(.top, Sidebar.titleBarRowHeight + 12)
+                .padding(.bottom, 12)
                 .opacity(isActive ? 1 : 0)
         }
         .frame(width: Self.hitWidth)
@@ -260,37 +347,6 @@ private struct SidebarResizeHandle: View {
         )
         .help("Drag to resize the sidebar")
     }
-}
-
-/// Shows or hides the sidebar (⌘S).
-struct SidebarToggle: View {
-    let model: AppModel
-
-    var body: some View {
-        Button {
-            model.toggleSidebar()
-        } label: {
-            Image(systemName: "sidebar.left")
-        }
-        .glassButton(circle: true)
-        .controlSize(.small)
-        .focusEffectDisabled()
-        .focusable(false)
-        .help(model.isSidebarVisible ? "Hide Sidebar (⌘S)" : "Show Sidebar (⌘S)")
-    }
-}
-
-/// The translucent material AppKit uses behind sidebars.
-private struct SidebarMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 private struct EditedProject: Identifiable {

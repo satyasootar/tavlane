@@ -125,6 +125,7 @@ private struct PinnedRow: View {
                 title: task.title,
                 symbol: task.kind.symbol,
                 detail: model.identifier(of: task),
+                status: StatusIcon(status: task.status, isLater: model.isLater(task)),
                 isSelected: isOpen && model.selectedTaskID == task.id
             ) {
                 model.open(task)
@@ -160,6 +161,7 @@ struct SidebarSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
     @AppStorage(SettingKey.foldedSidebarSections) private var folded = ""
+    @Environment(\.sidebarInk) private var ink
 
     private var isFolded: Bool {
         folded.split(separator: ",").contains { $0 == id }
@@ -178,8 +180,8 @@ struct SidebarSection<Content: View>: View {
                     .rotationEffect(.degrees(isFolded ? 0 : 90))
                 Spacer()
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .font(Typo.small.weight(.medium))
+            .foregroundStyle((ink ?? .plain).faint)
             .padding(.horizontal, 8)
             .padding(.top, 14)
             .padding(.bottom, 4)

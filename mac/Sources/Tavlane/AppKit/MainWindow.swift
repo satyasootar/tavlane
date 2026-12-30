@@ -3,24 +3,6 @@ import SwiftUI
 
 // The main window's AppKit side: its traffic lights, and its frame saved without Resume.
 
-/// Shows or hides the window's close, minimize, and zoom buttons.
-struct WindowControls: NSViewRepresentable {
-    let isHidden: Bool
-
-    func makeNSView(context: Context) -> NSView {
-        NSView()
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        let hidden = isHidden
-        DispatchQueue.main.async {
-            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-                view.window?.standardWindowButton(kind)?.isHidden = hidden
-            }
-        }
-    }
-}
-
 /// Keeps the window out of macOS's Resume: AppKit would otherwise photograph the whole window after
 /// every state change to save with it (a 19 MB image plus a 19 MB copy each time, which left the app
 /// 40 to 80 MB heavier after a while). The window's frame is saved by name instead.
@@ -52,7 +34,7 @@ struct MainWindowSetup: NSViewRepresentable {
 @MainActor
 final class TrafficLights {
     /// The close button's center, from the window's top left.
-    static let center = CGPoint(x: 22, y: 24)
+    static let center = CGPoint(x: 22, y: 22)
     /// From one button's center to the next.
     static let spacing = 22.0
 

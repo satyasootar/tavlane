@@ -20,14 +20,15 @@ enum AppIconLook: String, CaseIterable, Identifiable {
 }
 
 enum AppIconStyle: String, CaseIterable, Identifiable {
-    case columns, roadmap, checkmark, stack, cycle, forward, modules, progress, checklist, focus
+    case tavlane, columns, roadmap, checkmark, stack, cycle, forward, modules, progress, checklist, focus
 
-    static let standard = AppIconStyle.columns
+    static let standard = AppIconStyle.tavlane
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .tavlane: "Tavlane"
         case .columns: "Cards"
         case .roadmap: "Roadmap"
         case .checkmark: "Check"
@@ -58,8 +59,8 @@ struct AppIconTile: View {
             ZStack {
                 shape.fill(tileFill)
                 if hasEdge { shape.strokeBorder(edge, lineWidth: max(side * 0.008, 0.5)) }
-                AppIconGlyph(style: style, color: isDark ? .white : Color(white: 0.06))
-                    .frame(width: side * 0.58, height: side * 0.58)
+                AppIconGlyph(style: style, color: glyph)
+                    .frame(width: side * glyphShare, height: side * glyphShare)
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -67,13 +68,49 @@ struct AppIconTile: View {
         .aspectRatio(1, contentMode: .fit)
     }
 
+    /// The logo is bone and ink, as its designer drew it; the drawn styles are white and black.
+    private var glyph: Color {
+        style == .tavlane ? (isDark ? Self.bone : Self.ink) : (isDark ? .white : Color(white: 0.06))
+    }
+
+    private var glyphShare: CGFloat { style == .tavlane ? 0.69 : 0.58 }
+
+    private static let bone = Color(.sRGB, red: 0xEC / 255, green: 0xE8 / 255, blue: 0xE1 / 255)
+    private static let ink = Color(.sRGB, red: 0x07 / 255, green: 0x09 / 255, blue: 0x0E / 255)
+
     private var tileFill: LinearGradient {
-        let colors = isDark ? [Color(white: 0.16), Color(white: 0.04)] : [.white, Color(white: 0.91)]
+        let colors = style == .tavlane ? (isDark ? [Self.ink, Self.ink] : [Self.bone, Self.bone]) : isDark ? [Color(white: 0.16), Color(white: 0.04)] : [.white, Color(white: 0.91)]
         return LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
     }
 
     private var edge: Color {
         isDark ? .white.opacity(0.12) : .black.opacity(0.10)
+    }
+}
+
+/// The logo: two slanted tiles that link, the second the first turned half round. The outline is
+/// `assets/icons/Tavlane-Black.svg`'s, whose drawing is 420 by 316 around its middle.
+nonisolated struct TavlaneMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var tile = Path()
+        tile.move(to: CGPoint(x: 108, y: 0))
+        tile.addLine(to: CGPoint(x: 310, y: 0))
+        tile.addCurve(to: CGPoint(x: 328, y: 28), control1: CGPoint(x: 326, y: 0), control2: CGPoint(x: 335, y: 14))
+        tile.addLine(to: CGPoint(x: 281, y: 122))
+        tile.addQuadCurve(to: CGPoint(x: 246, y: 144), control: CGPoint(x: 270, y: 144))
+        tile.addLine(to: CGPoint(x: 180, y: 144))
+        tile.addQuadCurve(to: CGPoint(x: 129, y: 176), control: CGPoint(x: 145, y: 144))
+        tile.addLine(to: CGPoint(x: 111, y: 212))
+        tile.addLine(to: CGPoint(x: 23, y: 212))
+        tile.addCurve(to: CGPoint(x: 5, y: 181), control1: CGPoint(x: 6, y: 212), control2: CGPoint(x: -3, y: 197))
+        tile.addLine(to: CGPoint(x: 84, y: 16))
+        tile.addQuadCurve(to: CGPoint(x: 108, y: 0), control: CGPoint(x: 92, y: 0))
+        tile.closeSubpath()
+        var mark = tile
+        mark.addPath(tile, transform: CGAffineTransform(translationX: 420, y: 316).rotated(by: .pi))
+        let scale = min(rect.width, rect.height) / 420
+        return mark.applying(
+            CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: scale, y: scale).translatedBy(x: -210, y: -158))
     }
 }
 
@@ -103,8 +140,10 @@ struct AppIconGlyph: View {
         }
 
         switch style {
+        case .tavlane:
+            context.fill(TavlaneMark().path(in: CGRect(x: 0, y: 0, width: 100, height: 100)), with: full)
         case .columns:
-            // Tavlane's mark: a card moved on in front of the one behind it. The raw value stays
+            // A card moved on in front of the one behind it. The raw value stays
             // `columns`, which Settings stores.
             var tick = Path()
             tick.addLines([CGPoint(x: 49, y: 66), CGPoint(x: 59, y: 76), CGPoint(x: 78, y: 56)])

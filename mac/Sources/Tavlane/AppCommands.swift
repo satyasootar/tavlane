@@ -37,7 +37,7 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .newItem) {
-            Button("New Work Item…") { model?.beginNewTask() }
+            Button("New Task…") { model?.beginNewTask() }
                 .keyboardShortcut("n")
                 .disabled(model == nil)
             Button("New Project…") { model?.beginNewProject() }
@@ -71,7 +71,7 @@ struct AppCommands: Commands {
             Button("Export Project…") { withSpace { DataTransfer.exportProject($1, from: $0) } }
                 .keyboardShortcut("e", modifiers: [.command, .option])
                 .disabled(!hasSpace)
-            Button("Archived Work Items…") { withSpace { $0.archiveProjectID = $1.id } }
+            Button("Archived Tasks…") { withSpace { $0.archiveProjectID = $1.id } }
                 .disabled(!hasSpace)
             Button("Manage Projects…") { model?.isManagingProjects = true }
                 .keyboardShortcut("p", modifiers: [.command, .option])
@@ -105,7 +105,7 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .sidebar) {
-            Button("Search…") { model?.isSearching = true }
+            Button("Search and Commands…") { model?.isSearching = true }
                 .keyboardShortcut("k")
                 .disabled(model == nil)
             Divider()
@@ -150,7 +150,7 @@ struct AppCommands: Commands {
             Button(model?.showsPageFrame == false ? "Show Page Frame" : "Hide Page Frame") { model?.showsPageFrame.toggle() }
                 .keyboardShortcut("f", modifiers: [.command, .option])
                 .disabled(model == nil)
-            Button(model?.isSidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
+            Button(model?.showsFullSidebar == false && model?.isSidebarPeeking != true ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
             Menu("Swimlanes") {
@@ -169,7 +169,7 @@ struct AppCommands: Commands {
                 }
             }
             .disabled(model == nil)
-            Menu("Work Items Layout") {
+            Menu("Tasks View") {
                 ForEach(WorkLayout.allCases) { layout in
                     let selected = model?.defaults.choice(SettingKey.workLayout, default: WorkLayout.kanban) == layout
                     Button {

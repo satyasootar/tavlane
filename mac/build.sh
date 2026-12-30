@@ -99,7 +99,7 @@ stale=$(find Sources -name '*.swift' -newer "$bin" | head -1)
 [[ -z "$stale" ]] || { echo "build failed: binary is older than $stale"; exit 1; }
 
 # The icon style and look chosen in Settings › Icon, unless APP_ICON and APP_ICON_LOOK name them.
-icon_style=${APP_ICON:-$(defaults read com.satyasootar.tavlane appIcon 2>/dev/null || echo columns)}
+icon_style=${APP_ICON:-$(defaults read com.satyasootar.tavlane appIcon 2>/dev/null || echo tavlane)}
 icon_look=${APP_ICON_LOOK:-$(defaults read com.satyasootar.tavlane appIconLook 2>/dev/null || echo light)}
 icon_tool="$scratch/make_icon"
 if [[ ! -x "$icon_tool" || tools/make_icon.swift -nt "$icon_tool" || Sources/$name/AppIconArt.swift -nt "$icon_tool" ]]; then

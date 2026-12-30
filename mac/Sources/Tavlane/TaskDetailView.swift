@@ -7,8 +7,6 @@ struct TaskPanel: View {
     let model: AppModel
     let task: TaskItem
     @ViewState private var tab = Tab.details
-    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
-    @Environment(\.colorScheme) private var systemScheme
 
     enum Tab: String, CaseIterable {
         case details = "Details"
@@ -59,7 +57,9 @@ struct TaskPanel: View {
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
-        .environment(\.colorScheme, model.spaceScheme(tint: tint) ?? systemScheme)
+        .background(Tone.raised)
+        .overlay(alignment: .leading) { Rectangle().fill(Tone.strongLine).frame(width: 1) }
+        .shadow(color: .black.opacity(0.10), radius: 12, x: -2)
         .onExitCommand { model.selectedTaskID = nil }
         #if TEST_TOOLS
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TavlaneTestSelectHistoryTab"))) { _ in

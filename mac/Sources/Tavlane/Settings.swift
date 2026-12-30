@@ -32,6 +32,7 @@ enum SettingKey {
     static let swipeBetweenProjects = "swipeBetweenProjects"
     static let themeTint = "themeTint"
     static let sidebarShowsPlanning = "sidebarShowsPlanning"
+    static let sidebarShowsUpNext = "sidebarShowsUpNext"
     static let sidebarWidth = "sidebarWidth"
     static let foldedSidebarSections = "foldedSidebarSections"
     static let sidebarAutoHides = "sidebarAutoHides"
@@ -69,13 +70,14 @@ enum SettingKey {
             checkForUpdates: true,
             swipeBetweenProjects: true,
             themeTint: ThemeTint.window.rawValue,
-            sidebarShowsPlanning: true,
+            sidebarShowsPlanning: false,
+            sidebarShowsUpNext: true,
             sidebarWidth: Sidebar.defaultWidth,
             foldedSidebarSections: "",
             sidebarAutoHides: true,
             cardStyle: SurfaceStyle.solid.rawValue,
             interfaceStyle: SurfaceStyle.solid.rawValue,
-            pageFrame: true,
+            pageFrame: false,
             pageFrameWidth: PageFrame.defaultWidth,
             pageCornerRadius: PageFrame.defaultCornerRadius,
             pageFrameInFullScreen: FullScreenFrame.keep.rawValue,

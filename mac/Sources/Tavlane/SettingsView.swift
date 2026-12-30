@@ -188,7 +188,8 @@ private struct GeneralSettings: View {
 private struct SidebarSettings: View {
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @AppStorage(SettingKey.swipeBetweenProjects) private var swipes = true
-    @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = true
+    @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = false
+    @AppStorage(SettingKey.sidebarShowsUpNext) private var showsUpNext = true
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
 
     var body: some View {
@@ -202,6 +203,8 @@ private struct SidebarSettings: View {
                 .settingAnchor(.themeTint)
                 Toggle(SettingEntry.swipeBetweenProjects.title, isOn: $swipes)
                     .settingAnchor(.swipeBetweenProjects)
+                Toggle(SettingEntry.sidebarShowsUpNext.title, isOn: $showsUpNext)
+                    .settingAnchor(.sidebarShowsUpNext)
                 Toggle(SettingEntry.sidebarShowsPlanning.title, isOn: $showsPlanning)
                     .settingAnchor(.sidebarShowsPlanning)
             } footer: {

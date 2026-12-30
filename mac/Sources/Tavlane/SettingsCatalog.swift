@@ -133,6 +133,9 @@ extension SettingEntry {
     static let swipeBetweenProjects = SettingEntry(
         id: SettingKey.swipeBetweenProjects, pane: .sidebar, title: "Switch projects with a two-finger swipe or the mouse's back and forward buttons",
         keywords: "trackpad gesture space mouse button back forward")
+    static let sidebarShowsUpNext = SettingEntry(
+        id: SettingKey.sidebarShowsUpNext, pane: .sidebar, title: "Show what is up next",
+        keywords: "agent working card next task live")
     static let sidebarShowsPlanning = SettingEntry(
         id: SettingKey.sidebarShowsPlanning, pane: .sidebar, title: "Show modules and labels",
         keywords: "planning hide")
@@ -200,7 +203,7 @@ extension SettingEntry {
     } + [
         launchPage, newTaskPosition, commitDestination, confirmDeletes, checkForUpdates,
         appearance, accent, interfaceStyle, animations, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
-        sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
+        sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsUpNext, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
         dataFile, automaticBackups, lastBackup, transfer,
         appIconLook, appIcon,

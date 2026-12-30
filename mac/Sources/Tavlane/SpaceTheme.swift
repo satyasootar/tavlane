@@ -28,8 +28,8 @@ struct SpaceTheme: Equatable {
         }
         self.mode = mode
         switch mode {
-        case .light: (base, baseOpacity) = (Color(white: 0.965), 1)
-        case .dark: (base, baseOpacity) = (Color(white: 0.13), 1)
+        case .light: (base, baseOpacity) = (RGB(hex: "#F6F6F6").color, 1)
+        case .dark: (base, baseOpacity) = (RGB(hex: "#212121").color, 1)
         case .auto: (base, baseOpacity) = (Color(white: 0.5), 0)
         }
         self.intensity = intensity
@@ -52,7 +52,7 @@ struct SpaceTheme: Equatable {
     /// The theme colors, or the project color when none are set.
     static func colors(of project: Project) -> [Color] {
         let colors = project.themeColors.compactMap(HSB.init(hex:)).map(\.color)
-        return colors.isEmpty ? [Palette.color(project.color)] : colors
+        return colors.isEmpty ? [RGB(hex: Palette.hex(project.color)).color] : colors
     }
 
     /// The color scheme the sidebar uses for this theme; `nil` follows the system.
@@ -133,21 +133,20 @@ enum ThemeTint: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .window: "Sidebar and window"
-        case .sidebar: "Sidebar only"
+        case .window: "Window"
+        case .sidebar: "Sidebar"
         case .off: "Off"
         }
     }
 }
 
-/// The theme gradient and grain. `progress` blends `theme` toward `other` and animates, so a click on a
-/// project icon fades the colors over the same curve that slides the sidebar page.
+/// The theme behind the sidebar: the window's color, the gradient, the grain. `progress` blends `theme`
+/// toward `other` and animates, so a change of project fades the colors over the same curve that slides
+/// the sidebar's page.
 struct ThemeBackground: View, Animatable {
     var theme: SpaceTheme
     var other: SpaceTheme?
     var progress: Double
-    /// The lighter wash behind the content area instead of the full sidebar color.
-    var isWash = false
     @Environment(\.colorScheme) private var colorScheme
 
     var animatableData: Double {
@@ -157,24 +156,18 @@ struct ThemeBackground: View, Animatable {
 
     var body: some View {
         let shown = other.map { theme.mixed(with: $0, by: progress) } ?? theme
-        let isDark = (isWash ? colorScheme : shown.colorScheme ?? colorScheme) == .dark
-        // Intensity is how solid the sidebar is: at 0 the desktop shows through the sidebar material
-        // with only a light tint; at 100 it is an opaque base with the full gradient over it.
-        let strength = isWash
-            ? shown.intensity * (isDark ? 0.55 : 0.7) * 0.22
-            : (0.25 + 0.55 * shown.intensity) * (isDark ? 0.8 : 1)
+        let isDark = (shown.colorScheme ?? colorScheme) == .dark
+        let strength = shown.strength(isDark: isDark) * SpaceTheme.gradientShare
+            * shown.fit(isDark: isDark, under: SpaceTheme.under(isDark: isDark), card: isDark ? 0.08 : 0)
         ZStack {
-            if !isWash {
-                let base = shown.baseOpacity > 0 ? shown.base : Color(white: isDark ? 0.13 : 0.965)
-                base.opacity(0.92 * shown.intensity)
-            }
+            shown.base.opacity(shown.baseOpacity)
             LinearGradient(colors: shown.stops, startPoint: .topLeading, endPoint: .bottomTrailing)
                 .opacity(strength)
-            if shown.grain > 0 && strength > 0 {
+            if shown.grain > 0 {
                 Grain.image
                     .resizable(resizingMode: .tile)
                     .blendMode(isDark ? .plusLighter : .multiply)
-                    .opacity(shown.grain * (isDark ? 0.08 : 0.14) * (isWash ? 0.5 : 1))
+                    .opacity(shown.grain * (isDark ? 0.08 : 0.14))
             }
         }
         .allowsHitTesting(false)
@@ -185,7 +178,7 @@ struct ThemeBackground: View, Animatable {
 /// A small tile of fixed noise. Seeded, so snapshots stay the same between runs.
 enum Grain {
     static let image: Image = {
-        let side = 128
+        let side = 256
         var state: UInt64 = 0x9E37_79B9_7F4A_7C15
         var pixels = [UInt8](repeating: 0, count: side * side)
         for index in pixels.indices {

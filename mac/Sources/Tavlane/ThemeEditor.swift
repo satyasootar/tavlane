@@ -1,29 +1,16 @@
+import AppKit
 import TavlaneCore
 import SwiftUI
 
-/// Arc-style theme editor in a popover beside the sidebar. Nothing dims: every change shows on the
-/// sidebar and window at once, and closing the popover saves.
-///
-/// - Top: Auto, Light, or Dark sidebar.
-/// - Field: drag up to three color handles. The angle around the center picks the hue, the distance
-///   from it the saturation. The big handle turns the whole set, so the colors stay in harmony; the
-///   small ones move alone. Plus adds a matching color, minus removes the selected one.
-/// - Swatches: vivid, pastel, and neutral pages. A swatch recolors every handle and keeps their spacing.
-///   The empty ring turns the tint off.
-/// - Wave slider: how solid the sidebar is, from see-through to opaque (the wave grows with it). Dial: grain.
-/// - The editor itself turns light or dark with the chosen mode.
+/// The panel that sets a project's theme, beside the sidebar. Every change shows in the sidebar and the
+/// window at once, and closing the panel saves; Reset gives the look without a theme.
 struct ThemeEditor: View {
     let model: AppModel
     @ViewState private var draft: Project
     @ViewState private var handles: [HSB]
     @ViewState private var selected = 0
-    @ViewState private var swatchPage = 0
-    @Environment(\.colorScheme) private var systemScheme
-
-    /// Light or Dark turns the editor too; Auto follows the system.
-    private var editorScheme: ColorScheme? {
-        SpaceTheme(draft).colorScheme
-    }
+    @ViewState private var palette = ThemePalette.bright
+    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
 
     init(model: AppModel, project: Project) {
         self.model = model
@@ -32,45 +19,70 @@ struct ThemeEditor: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            VStack(spacing: 0) {
-                ModePicker(mode: $draft.themeMode)
-                    .padding(.top, 12)
-                ColorField(handles: $handles, selected: $selected)
-                AddRemoveButtons(count: handles.count, add: addHandle, remove: removeHandle)
-                    .padding(.bottom, 10)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Theme of \(draft.name.isEmpty ? "the new project" : draft.name)")
+                    .font(Typo.textStrong)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Button { close() } label: { Image(systemName: "xmark") }
+                    .iconControl("Close (Escape)")
+                    .controlSize(.small)
             }
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.quaternary.opacity(0.5)))
-
-            SwatchRow(
-                page: $swatchPage,
-                current: draft.themeIntensity == 0 ? nil : handles.first,
-                isNoColor: draft.themeIntensity == 0,
-                pick: recolor,
-                noColor: { draft.themeIntensity = 0 }
-            )
-
-            HStack(spacing: 18) {
-                WaveSlider(value: percent(\.themeIntensity))
-                    .help("Sidebar transparency: left lets the desktop show through, right is solid")
-                GrainDial(value: percent(\.themeGrain))
-                    .help("Grain")
+            GlassTabs(selection: $draft.themeMode, options: [(.auto, "Match app"), (.light, "Light"), (.dark, "Dark")])
+            VStack(spacing: 6) {
+                ColorField(handles: $handles, selected: $selected, changed: wake)
+                HStack(spacing: 2) {
+                    Text(handles.count == 1 ? "1 color" : "\(handles.count) colors").foregroundStyle(Tone.text2)
+                    Spacer()
+                    Button(action: removeHandle) { Image(systemName: "minus") }
+                        .iconControl("Remove the chosen color")
+                        .disabled(handles.count <= 1)
+                    Button(action: addHandle) { Image(systemName: "plus") }
+                        .iconControl("Add a color")
+                        .disabled(handles.count >= 3)
+                }
+                .controlSize(.small)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                GlassTabs(selection: $palette, options: ThemePalette.allCases.map { ($0, $0.title) })
+                Swatches(
+                    palette: palette, current: draft.themeIntensity == 0 ? nil : handles.first,
+                    pick: recolor, noColor: { draft.themeIntensity = 0 })
+            }
+            ThemeSlider(name: "Strength", value: $draft.themeIntensity) {
+                LinearGradient(
+                    colors: [Tone.window] + SpaceTheme(draft).stops, startPoint: .leading, endPoint: .trailing)
+            }
+            ThemeSlider(name: "Grain", value: $draft.themeGrain) {
+                Grain.image.resizable(resizingMode: .tile)
+                    .opacity(0.5)
+                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing))
+                    .background(Tone.selected)
+            }
+            HStack {
+                Text("Show in")
+                Spacer()
+                Text("all projects").font(Typo.small).foregroundStyle(Tone.text3)
+            }
+            .padding(.bottom, -6)
+            GlassTabs(selection: $tint, options: [ThemeTint.window, .sidebar, .off].map { ($0, $0.title) })
+            HStack {
+                Button("Reset", action: reset).control(.quiet).help("The look without a theme")
+                Spacer()
+                Button("Done") { close() }.control()
             }
         }
-        .padding(14)
-        .frame(width: 340)
-        .environment(\.colorScheme, editorScheme ?? systemScheme)
-        .background(WindowAppearance(scheme: editorScheme))
+        .padding(16)
+        .frame(width: 296)
         .onChange(of: handles) { publish() }
         .onChange(of: draft) { model.previewTheme(draft) }
+        .onExitCommand { close() }
         .onDisappear { model.saveTheme(of: draft.id) }
     }
 
-    private func percent(_ keyPath: WritableKeyPath<Project, Int64>) -> Binding<Double> {
-        Binding(
-            get: { Double(draft[keyPath: keyPath]) / 100 },
-            set: { draft[keyPath: keyPath] = Int64(($0 * 100).rounded()) }
-        )
+    private func close() {
+        model.themeEditorProjectID = nil
     }
 
     private func publish() {
@@ -78,27 +90,43 @@ struct ThemeEditor: View {
         if draft.themeColors != hexes { draft.themeColors = hexes }
     }
 
+    /// A color chosen while the strength is off shows itself.
+    private func wake() {
+        if draft.themeIntensity == 0 { draft.themeIntensity = 50 }
+    }
+
+    private func reset() {
+        draft.themeColors = []
+        draft.themeMode = .auto
+        draft.themeIntensity = 0
+        draft.themeGrain = 0
+        handles = SpaceTheme.colors(of: draft).map(HSB.init)
+        // The handles are the project's own color again, which isn't a theme color anyone chose.
+        selected = 0
+    }
+
     /// Moves the first handle to `swatch` and turns the others with it, keeping their spacing. A
-    /// neutral swatch makes every handle that gray.
+    /// gray swatch makes every handle that gray.
     private func recolor(_ swatch: HSB) {
         guard let first = handles.first else { return }
-        if draft.themeIntensity == 0 { draft.themeIntensity = 50 }
-        handles = handles.map { handle in
-            if swatch.saturation < 0.05 {
-                return HSB(hue: handle.hue, saturation: 0, brightness: swatch.brightness)
-            }
+        wake()
+        handles = handles.enumerated().map { index, handle in
+            if index == 0 { return swatch }
+            if swatch.saturation < 0.05 { return HSB(hue: handle.hue, saturation: 0, brightness: swatch.brightness) }
             let hue = (swatch.hue + handle.hue - first.hue + 1).truncatingRemainder(dividingBy: 1)
             let saturation = (swatch.saturation + handle.saturation - first.saturation).clamped(to: 0.15...1)
             return HSB(hue: hue, saturation: saturation, brightness: swatch.brightness)
         }
-        handles[0] = swatch
+        selected = 0
     }
 
+    /// 65 degrees further round.
     private func addHandle() {
         guard handles.count < 3, let last = handles.last else { return }
-        let hue = (last.hue + 0.18).truncatingRemainder(dividingBy: 1)
+        let hue = (last.hue + 65.0 / 360).truncatingRemainder(dividingBy: 1)
         handles.append(HSB(hue: hue, saturation: max(0.35, last.saturation), brightness: last.brightness))
         selected = handles.count - 1
+        wake()
     }
 
     private func removeHandle() {
@@ -108,371 +136,233 @@ struct ThemeEditor: View {
     }
 }
 
-private struct ModePicker: View {
-    @Binding var mode: ThemeMode
-
-    private let modes: [(ThemeMode, String, String)] = [
-        (.auto, "sparkles", "Follow the system"),
-        (.light, "sun.max", "Light sidebar"),
-        (.dark, "moon.stars", "Dark sidebar"),
-    ]
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ForEach(modes, id: \.0) { choice, symbol, help in
-                Button {
-                    mode = choice
-                } label: {
-                    Image(systemName: symbol)
-                        .font(.system(size: 15))
-                        .foregroundStyle(mode == choice ? .primary : .secondary)
-                        .frame(width: 34, height: 34)
-                        .overlay {
-                            if mode == choice {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(.tint, lineWidth: 2)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .help(help)
-                .accessibilityLabel(help)
-                .accessibilityAddTraits(mode == choice ? .isSelected : [])
-            }
-        }
-    }
-}
-
-/// The dotted color field with draggable handles. Each dot shows the color under it, faintly.
+/// The dotted color field: the angle is the hue, the distance from the middle how strong the color is.
+/// Pressing near a handle takes it, pressing elsewhere moves the chosen one there. The first turns the
+/// others with it. Arrows change the chosen color, 1 to 3 choose one.
 private struct ColorField: View {
     @Binding var handles: [HSB]
     @Binding var selected: Int
+    let changed: () -> Void
     @ViewState private var dragging: Int?
+    @FocusState private var isFocused: Bool
 
-    private let height: CGFloat = 230
+    private static let size = CGSize(width: 264, height: 176)
+    private static let center = CGPoint(x: size.width / 2, y: size.height / 2)
+    private static let radius = size.height / 2 - 14
 
     var body: some View {
-        GeometryReader { geometry in
-            let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
-            let radius = min(geometry.size.width, geometry.size.height) / 2 - 18
-            ZStack {
-                Canvas { context, size in
-                    let step: CGFloat = 11
-                    var y = step / 2
-                    while y < size.height {
-                        var x = step / 2
-                        while x < size.width {
-                            let color = Self.color(at: CGPoint(x: x, y: y), center: center, radius: radius, brightness: 0.9)
-                            context.fill(
-                                Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)),
-                                with: .color(color.opacity(0.55))
-                            )
-                            x += step
-                        }
-                        y += step
+        ZStack {
+            Canvas { context, size in
+                let step: CGFloat = 11
+                for y in stride(from: step / 2, to: size.height, by: step) {
+                    for x in stride(from: step / 2, to: size.width, by: step) {
+                        let (hue, saturation) = Self.hueAndSaturation(at: CGPoint(x: x, y: y))
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)),
+                            with: .color(Color(hue: hue, saturation: saturation, brightness: 0.9).opacity(0.6)))
                     }
-                }
-                ForEach(Array(handles.enumerated()), id: \.offset) { index, handle in
-                    let size: CGFloat = index == 0 ? 42 : 30
-                    Circle()
-                        .fill(handle.color)
-                        .overlay(Circle().strokeBorder(.white, lineWidth: index == selected ? 5 : 3))
-                        .shadow(color: .black.opacity(0.3), radius: index == selected ? 5 : 2, y: 1)
-                        .frame(width: size, height: size)
-                        .position(Self.point(of: handle, center: center, radius: radius))
-                        .accessibilityLabel("Color \(index + 1)")
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if dragging == nil {
-                            dragging = nearestHandle(to: value.startLocation, center: center, radius: radius) ?? selected
-                            selected = dragging ?? selected
-                        }
-                        guard let index = dragging, handles.indices.contains(index) else { return }
-                        let (hue, saturation) = Self.hueAndSaturation(at: value.location, center: center, radius: radius)
-                        if index == 0 {
-                            // The big handle turns the whole set: every color moves by the same hue and saturation.
-                            let old = handles[0]
-                            let turn = hue - old.hue
-                            let reach = saturation - old.saturation
-                            handles = handles.enumerated().map { other, handle in
-                                if other == 0 { return HSB(hue: hue, saturation: saturation, brightness: handle.brightness) }
-                                return HSB(
-                                    hue: (handle.hue + turn + 1).truncatingRemainder(dividingBy: 1),
-                                    saturation: (handle.saturation + reach).clamped(to: 0...1),
-                                    brightness: handle.brightness
-                                )
-                            }
-                        } else {
-                            var handle = handles[index]
-                            handle.hue = hue
-                            handle.saturation = saturation
-                            handles[index] = handle
-                        }
+            Path { $0.addLines(handles.map(Self.point(of:))) }
+                .stroke(Tone.text3, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            ForEach(Array(handles.enumerated()), id: \.offset) { index, handle in
+                Circle()
+                    .fill(handle.color)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                    .frame(width: 20, height: 20)
+                    .scaleEffect(index == selected ? 1.25 : 1)
+                    .animation(Motion.curve(0.16), value: selected)
+                    .position(Self.point(of: handle))
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .surface(Tone.sunk, edge: Tone.line, corner: 8)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if dragging == nil {
+                        selected = nearestHandle(to: value.startLocation) ?? selected
+                        dragging = selected
+                        isFocused = true
                     }
-                    .onEnded { _ in dragging = nil }
-            )
+                    let (hue, saturation) = Self.hueAndSaturation(at: value.location)
+                    move(hue: hue, saturation: saturation)
+                }
+                .onEnded { _ in dragging = nil }
+        )
+        .focusable()
+        .focused($isFocused)
+        .onMoveCommand { direction in
+            guard handles.indices.contains(selected) else { return }
+            let handle = handles[selected]
+            switch direction {
+            case .left: move(hue: (handle.hue + 1 - 1.0 / 180).truncatingRemainder(dividingBy: 1), saturation: handle.saturation)
+            case .right: move(hue: (handle.hue + 1.0 / 180).truncatingRemainder(dividingBy: 1), saturation: handle.saturation)
+            case .up: move(hue: handle.hue, saturation: min(1, handle.saturation + 0.02))
+            case .down: move(hue: handle.hue, saturation: max(0, handle.saturation - 0.02))
+            @unknown default: break
+            }
         }
-        .frame(height: height)
+        .onKeyPress(characters: .decimalDigits) { press in
+            guard let number = Int(press.characters), handles.indices.contains(number - 1) else { return .ignored }
+            selected = number - 1
+            return .handled
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Colors of the theme")
+        .accessibilityValue(handles.map(\.hex).joined(separator: ", "))
     }
 
-    private func nearestHandle(to point: CGPoint, center: CGPoint, radius: CGFloat) -> Int? {
-        let distances = handles.enumerated().map { index, handle in
-            let spot = Self.point(of: handle, center: center, radius: radius)
-            return (index, hypot(spot.x - point.x, spot.y - point.y))
+    private func move(hue: Double, saturation: Double) {
+        guard handles.indices.contains(selected) else { return }
+        let old = handles[selected]
+        handles = handles.enumerated().map { index, handle in
+            if index == selected { return HSB(hue: hue, saturation: saturation, brightness: handle.brightness) }
+            guard selected == 0 else { return handle }
+            return HSB(
+                hue: (handle.hue + hue - old.hue + 1).truncatingRemainder(dividingBy: 1),
+                saturation: (handle.saturation + saturation - old.saturation).clamped(to: 0...1), brightness: handle.brightness)
         }
-        return distances.filter { $0.1 < 28 }.min { $0.1 < $1.1 }?.0
+        changed()
     }
 
-    static func hueAndSaturation(at point: CGPoint, center: CGPoint, radius: CGFloat) -> (Double, Double) {
+    private func nearestHandle(to point: CGPoint) -> Int? {
+        handles.enumerated()
+            .map { ($0.offset, hypot(Self.point(of: $0.element).x - point.x, Self.point(of: $0.element).y - point.y)) }
+            .filter { $0.1 < 18 }
+            .min { $0.1 < $1.1 }?.0
+    }
+
+    private static func hueAndSaturation(at point: CGPoint) -> (Double, Double) {
         let dx = point.x - center.x
         let dy = center.y - point.y
-        var hue = atan2(dy, dx) / (2 * .pi)
-        if hue < 0 { hue += 1 }
-        return (Double(hue), Double(min(1, hypot(dx, dy) / radius)))
+        let turn = atan2(dy, dx) / (2 * .pi)
+        return (Double(turn < 0 ? turn + 1 : turn), Double(min(1, hypot(dx, dy) / radius)))
     }
 
-    static func point(of handle: HSB, center: CGPoint, radius: CGFloat) -> CGPoint {
+    private static func point(of handle: HSB) -> CGPoint {
         let angle = handle.hue * 2 * .pi
-        let distance = handle.saturation * radius
-        return CGPoint(x: center.x + cos(angle) * distance, y: center.y - sin(angle) * distance)
-    }
-
-    static func color(at point: CGPoint, center: CGPoint, radius: CGFloat, brightness: Double) -> Color {
-        let (hue, saturation) = hueAndSaturation(at: point, center: center, radius: radius)
-        return Color(hue: hue, saturation: saturation, brightness: brightness)
+        return CGPoint(x: center.x + cos(angle) * handle.saturation * radius, y: center.y - sin(angle) * handle.saturation * radius)
     }
 }
 
-private struct AddRemoveButtons: View {
-    let count: Int
-    let add: () -> Void
-    let remove: () -> Void
+private enum ThemePalette: CaseIterable {
+    case bright, soft, gray
 
-    var body: some View {
-        HStack(spacing: 36) {
-            Button(action: remove) {
-                Image(systemName: "minus").frame(width: 24, height: 24).contentShape(Rectangle())
-            }
-            .disabled(count <= 1)
-            .help("Remove the selected color")
-            Button(action: add) {
-                Image(systemName: "plus").frame(width: 24, height: 24).contentShape(Rectangle())
-            }
-            .disabled(count >= 3)
-            .help("Add a color (up to three)")
+    var title: String {
+        switch self {
+        case .bright: "Bright"
+        case .soft: "Soft"
+        case .gray: "Gray"
         }
-        .buttonStyle(.borderless)
-        .font(.system(size: 14, weight: .medium))
-        .foregroundStyle(.secondary)
+    }
+
+    var colors: [String] {
+        switch self {
+        case .bright: ["#E5484D", "#F76B15", "#FFC53D", "#46A758", "#12A594", "#0090FF", "#3E63DD", "#8E4EC6", "#D6409F"]
+        case .soft: ["#F4C2C2", "#F8D5B5", "#F6E7A8", "#C8E6C0", "#B8E3DC", "#BBD8F2", "#C9C8F2", "#DCC6EE", "#F1C4DD"]
+        case .gray: ["#FFFFFF", "#E4E4E4", "#C4C4C4", "#9C9C9C", "#747474", "#4E4E4E", "#2C2C2C", "#000000"]
+        }
     }
 }
 
-/// Preset colors, nine at a time: vivid, pastel, and neutral. The neutral page starts with an empty
-/// ring, which turns the tint off.
-private struct SwatchRow: View {
-    @Binding var page: Int
+/// A palette's swatches, and No color, which is always there.
+private struct Swatches: View {
+    let palette: ThemePalette
     let current: HSB?
-    let isNoColor: Bool
     let pick: (HSB) -> Void
     let noColor: () -> Void
 
-    static let presets: [[String]] = [
-        ["#E5484D", "#F76B15", "#FFC53D", "#46A758", "#12A594", "#0090FF", "#3E63DD", "#8E4EC6", "#D6409F"],
-        ["#F4C2C2", "#F8D5B5", "#F6E7A8", "#C8E6C0", "#B8E3DC", "#BBD8F2", "#C9C8F2", "#DCC6EE", "#F1C4DD"],
-        ["#FFFFFF", "#E4E4E4", "#C4C4C4", "#9C9C9C", "#747474", "#4E4E4E", "#2C2C2C", "#000000"],
-    ]
-    static let pageNames = ["Vivid", "Pastel", "Neutral"]
-    private static let neutralPage = 2
+    var body: some View {
+        HStack(spacing: 4.8) {
+            Button(action: noColor) {
+                Circle()
+                    .strokeBorder(Tone.text3, style: StrokeStyle(lineWidth: 1.4, dash: [3, 2]))
+                    .frame(width: 22, height: 22)
+                    .overlay { if current == nil { ring } }
+                    .contentShape(Circle())
+            }
+            .help("No color")
+            .accessibilityLabel("No color")
+            .accessibilityAddTraits(current == nil ? .isSelected : [])
+            ForEach(palette.colors, id: \.self) { hex in
+                if let swatch = HSB(hex: hex) {
+                    Button { pick(swatch) } label: {
+                        Circle()
+                            .fill(swatch.color)
+                            .overlay(Circle().strokeBorder(Tone.text.opacity(0.15)))
+                            .frame(width: 22, height: 22)
+                            .overlay { if current?.hex == swatch.hex { ring } }
+                    }
+                    .help(hex)
+                    .accessibilityLabel("Color \(hex)")
+                    .accessibilityAddTraits(current?.hex == swatch.hex ? .isSelected : [])
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var ring: some View {
+        Circle().strokeBorder(Tone.text, lineWidth: 2).padding(-3)
+    }
+}
+
+/// 0 to 100 on a track that shows what it changes. Arrows move by 1, Page Up and Down by 10.
+private struct ThemeSlider<Track: View>: View {
+    let name: String
+    @Binding var value: Int64
+    @ViewBuilder let track: () -> Track
+    @FocusState private var isFocused: Bool
+
+    private static var knob: CGFloat { 16 }
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Button {
-                    page = max(0, page - 1)
-                } label: {
-                    Image(systemName: "chevron.left").frame(width: 16, height: 28)
-                }
-                .disabled(page == 0)
-                .help("Previous colors")
-                if page == Self.neutralPage {
-                    Button(action: noColor) {
-                        Circle()
-                            .strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
-                            .frame(width: 24, height: 24)
-                            .overlay {
-                                if isNoColor {
-                                    Circle().strokeBorder(.primary.opacity(0.8), lineWidth: 2).padding(-3)
-                                }
-                            }
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("No color")
-                    .accessibilityLabel("No color")
-                }
-                ForEach(Self.presets[page], id: \.self) { hex in
-                    let swatch = HSB(hex: hex) ?? HSB(hue: 0, saturation: 0, brightness: 0.5)
-                    Button {
-                        pick(swatch)
-                    } label: {
-                        Circle()
-                            .fill(swatch.color)
-                            .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 1))
-                            .frame(width: 24, height: 24)
-                            .overlay {
-                                if current?.hex == swatch.hex {
-                                    Circle().strokeBorder(.primary.opacity(0.8), lineWidth: 2).padding(-3)
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .help(hex)
-                }
-                Button {
-                    page = min(Self.presets.count - 1, page + 1)
-                } label: {
-                    Image(systemName: "chevron.right").frame(width: 16, height: 28)
-                }
-                .disabled(page == Self.presets.count - 1)
-                .help("More colors")
+            HStack {
+                Text(name)
+                Spacer()
+                Text(value == 0 ? "Off" : "\(value)%").font(Typo.small).foregroundStyle(Tone.text2)
             }
-            HStack(spacing: 5) {
-                ForEach(Self.presets.indices, id: \.self) { index in
+            GeometryReader { geometry in
+                let room = max(1, geometry.size.width - Self.knob)
+                ZStack(alignment: .leading) {
+                    track()
+                        .frame(height: 8)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().strokeBorder(Tone.strongLine))
                     Circle()
-                        .fill(index == page ? AnyShapeStyle(.primary.opacity(0.6)) : AnyShapeStyle(.secondary.opacity(0.3)))
-                        .frame(width: 5, height: 5)
+                        .fill(.white)
+                        .overlay(Circle().strokeBorder(isFocused ? AnyShapeStyle(.tint) : AnyShapeStyle(Tone.strongLine), lineWidth: isFocused ? 2 : 1))
+                        .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                        .frame(width: Self.knob, height: Self.knob)
+                        .offset(x: room * CGFloat(value) / 100)
                 }
+                .frame(height: geometry.size.height)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0).onChanged { drag in
+                        set(Int64((drag.location.x - Self.knob / 2) / room * 100))
+                    }
+                )
             }
-            .accessibilityElement()
-            .accessibilityLabel("\(Self.pageNames[page]) colors, page \(page + 1) of \(Self.presets.count)")
+            .frame(height: 20)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($isFocused)
+            .onMoveCommand { set(value + ($0 == .right || $0 == .up ? 1 : -1)) }
+            .onKeyPress(.pageUp) { set(value + 10); return .handled }
+            .onKeyPress(.pageDown) { set(value - 10); return .handled }
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-    }
-}
-
-/// Gives the window this view sits in (here, the popover) a light or dark look; `nil` follows the app.
-private struct WindowAppearance: NSViewRepresentable {
-    let scheme: ColorScheme?
-
-    func makeNSView(context: Context) -> NSView {
-        NSView()
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        let appearance = scheme.map { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) } ?? nil
-        DispatchQueue.main.async { view.window?.appearance = appearance }
-    }
-}
-
-/// A slider drawn as a wave: the part left of the thumb is bright, the rest faint.
-private struct WaveSlider: View {
-    @Binding var value: Double
-
-    private let thumb = CGSize(width: 22, height: 50)
-
-    var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let travel = width - thumb.width
-            let x = travel * value.clamped(to: 0...1) + thumb.width / 2
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary.opacity(0.6)).frame(height: 30)
-                wave(width: width, height: geometry.size.height, amplitude: 11 * value.clamped(to: 0...1))
-                    .stroke(.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                wave(width: width, height: geometry.size.height, amplitude: 11 * value.clamped(to: 0...1))
-                    .stroke(.primary.opacity(0.65), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                    .mask(alignment: .leading) { Rectangle().frame(width: x) }
-                Capsule()
-                    .fill(.white)
-                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                    .frame(width: thumb.width, height: thumb.height)
-                    .offset(x: x - thumb.width / 2)
-            }
-            .frame(height: geometry.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0).onChanged { drag in
-                    value = Double(((drag.location.x - thumb.width / 2) / max(1, travel)).clamped(to: 0...1))
-                }
-            )
-        }
-        .frame(height: 56)
         .accessibilityElement()
-        .accessibilityLabel("Opacity")
-        .accessibilityValue("\(Int(value * 100)) percent")
-        .accessibilityAdjustableAction { direction in
-            value = (value + (direction == .increment ? 0.1 : -0.1)).clamped(to: 0...1)
-        }
+        .accessibilityLabel(name)
+        .accessibilityValue(value == 0 ? "Off" : "\(value) percent")
+        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 5 : -5)) }
     }
 
-    /// Flat at no intensity; the stronger the theme, the taller the wave.
-    private func wave(width: CGFloat, height: CGFloat, amplitude: CGFloat) -> Path {
-        Path { path in
-            let mid = height / 2
-            let start: CGFloat = 12
-            let end = width - 12
-            path.move(to: CGPoint(x: start, y: mid))
-            var x = start
-            while x <= end {
-                path.addLine(to: CGPoint(x: x, y: mid + sin((x - start) / 26 * 2 * .pi) * amplitude))
-                x += 1
-            }
-        }
-    }
-}
-
-/// A knob ringed with dots. Dots up to the indicator light up.
-private struct GrainDial: View {
-    @Binding var value: Double
-
-    private let size: CGFloat = 76
-    private let dots = 24
-    private let sweep = 150.0
-
-    var body: some View {
-        let angle = (value.clamped(to: 0...1) * 2 - 1) * sweep
-        ZStack {
-            ForEach(0..<dots, id: \.self) { index in
-                let dotAngle = Double(index) / Double(dots) * 360 - 180
-                let lit = dotAngle >= -sweep && dotAngle <= angle
-                Circle()
-                    .fill(lit ? AnyShapeStyle(.primary.opacity(0.7)) : AnyShapeStyle(.secondary.opacity(0.3)))
-                    .frame(width: 4, height: 4)
-                    .offset(y: -size / 2 + 3)
-                    .rotationEffect(.degrees(dotAngle))
-            }
-            Circle()
-                .strokeBorder(.secondary.opacity(0.5), lineWidth: 1)
-                .frame(width: size * 0.56, height: size * 0.56)
-            Capsule()
-                .fill(.white)
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                .frame(width: 7, height: 16)
-                .offset(y: -size / 2 + 8)
-                .rotationEffect(.degrees(angle))
-        }
-        .frame(width: size, height: size)
-        .contentShape(Circle())
-        .gesture(
-            DragGesture(minimumDistance: 0).onChanged { drag in
-                let dx = drag.location.x - size / 2
-                let dy = size / 2 - drag.location.y
-                let degrees = atan2(dx, dy) * 180 / .pi
-                value = ((degrees.clamped(to: -sweep...sweep) / sweep) + 1) / 2
-            }
-        )
-        .accessibilityElement()
-        .accessibilityLabel("Grain")
-        .accessibilityValue("\(Int(value * 100)) percent")
-        .accessibilityAdjustableAction { direction in
-            value = (value + (direction == .increment ? 0.1 : -0.1)).clamped(to: 0...1)
-        }
+    private func set(_ new: Int64) {
+        value = new.clamped(to: 0...100)
     }
 }

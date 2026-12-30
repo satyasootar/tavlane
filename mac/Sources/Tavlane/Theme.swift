@@ -5,6 +5,22 @@ import SwiftUI
 enum Palette {
     static let tokens = ["indigo", "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "gray"]
 
+    /// The colors project themes start from, the same in both looks and on every system.
+    static func hex(_ token: String) -> String {
+        switch token {
+        case "indigo": "#5856D6"
+        case "blue": "#0078D4"
+        case "teal": "#00B7C3"
+        case "green": "#10893E"
+        case "yellow": "#FFB900"
+        case "orange": "#F7630C"
+        case "red": "#E81123"
+        case "pink": "#E3008C"
+        case "purple": "#8764B8"
+        default: "#7A7574"
+        }
+    }
+
     static func color(_ token: String) -> Color {
         switch token {
         case "indigo": .indigo

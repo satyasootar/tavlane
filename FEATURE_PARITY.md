@@ -28,10 +28,11 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 102 | 14 | 62 | 178 |
+| macOS | 105 | 15 | 59 | 179 |
 | Windows | 137 | 26 | 15 | 178 |
 | Linux | 123 | 29 | 26 | 178 |
 
+The macOS cells of the redesign (from 2026-12-30 on) describe code that has not been compiled or run on a Mac yet.
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
 type-checked and linted, macOS is not built yet, and neither has been seen on screen.
@@ -61,17 +62,17 @@ Headline gaps:
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
 | Single main window, custom chrome | ✅ hidden titlebar, traffic lights over sidebar | ✅ a 44 px title strip beside the sidebar: app menu button, the path of project and page, the system's buttons | ◐ hidden titlebar; only the sidebar top drags the window (own colored window-control dots, hidden with the sidebar) |
-| Sidebar resize by dragging its edge | ✅ 210–320pt, persisted | ✅ 200–320px (224 by default), persisted on release | ❌ fixed 224 px, no handle |
-| Hide/show sidebar | ✅ ⌘S, animated | ✅ Ctrl+S, animated; hidden it is a 52 px strip of icons (Search, New task, Home, the pages), also under 860 px | ✅ Ctrl+S, not animated; below 1100px it also hides while a task is open |
-| Peek sidebar from the left edge when hidden | ✅ 6pt strip, 350ms grace | ✅ 8pt strip over the icon strip, closes as the pointer leaves (no grace) | ❌ |
-| Page frame (rounded card inset around the page) | ✅ width/corner/full-screen options | ✅ same options, Ctrl+Alt+F | ◐ fixed card (12px corners, 8px inset, none on the left beside the sidebar), always on; no options or shortcut |
+| Sidebar resize by dragging its edge | ✅ 200–320pt, persisted | ✅ 200–320px (224 by default), persisted on release | ❌ fixed 224 px, no handle |
+| Hide/show sidebar | ✅ ⌘S, to a 52pt strip of icons; the strip by itself under 860pt of window | ✅ Ctrl+S, animated; hidden it is a 52 px strip of icons (Search, New task, Home, the pages), also under 860 px | ✅ Ctrl+S, not animated; below 1100px it also hides while a task is open |
+| Peek sidebar from the left edge when hidden | ✅ 6pt strip, 350ms grace; stays while something of it is open | ✅ 8pt strip over the icon strip, closes as the pointer leaves (no grace) | ❌ |
+| Page frame (rounded card inset around the page) | ✅ off by default; width/corner/full-screen options | ✅ same options, Ctrl+Alt+F | ◐ fixed card (12px corners, 8px inset, none on the left beside the sidebar), always on; no options or shortcut |
 | Window size/position persisted | ✅ frame autosaved by name | ✅ bounds incl. maximized, 800×560 min | ❌ no persistence in code |
 | Launch failure screen + error surfacing | ✅ "Can't Open Your Data" + error alert | ✅ failure window + closable InfoBar | ✅ a page in the window says where the data is and what went wrong, with Try again, Open the folder, and Restore a backup; other errors are messages that stay until closed, a store that stops answering one with Try again |
 | One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ New task, Search, and questions over the window (`layer.rs`), Settings, New project, and the Archive over the page; a few prompts for a name are still windows of their own |
-| Project dots + number-key project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ◐ no dots: a switcher under the project's name (Ctrl+P) lists the projects with open counts and Alt+1–9, filters from nine on, reorders by dragging; Alt+1–9, Ctrl+Alt+←/→, Ctrl+Tab, the swipe | ✅ no dots: a switcher under the project's name (Ctrl+P) lists the projects with open counts and Alt+1–9, and reorders by dragging; Alt+1–9, Ctrl+Tab, Ctrl+Alt+Left and Right |
+| Project dots + number-key project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list under the project's name (no dots any more) | ◐ no dots: a switcher under the project's name (Ctrl+P) lists the projects with open counts and Alt+1–9, filters from nine on, reorders by dragging; Alt+1–9, Ctrl+Alt+←/→, Ctrl+Tab, the swipe | ✅ no dots: a switcher under the project's name (Ctrl+P) lists the projects with open counts and Alt+1–9, and reorders by dragging; Alt+1–9, Ctrl+Tab, Ctrl+Alt+Left and Right |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
 | Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
-| Drag bottom-bar dots to reorder projects | ✅ system drag; target dot shows its icon (no insertion line) | ❌ (↑↓ buttons in Manage Projects only) | ❌ (menu Move left/right only) |
+| Drag bottom-bar dots to reorder projects | ✅ system drag in the ⌘P list | ❌ (↑↓ buttons in Manage Projects only) | ❌ (menu Move left/right only) |
 
 ## 2. Projects
 
@@ -80,8 +81,8 @@ Headline gaps:
 | Create project | ✅ draft page slid in past last project | ✅ a page of its own over the one that is open; what is written is kept while the app runs | ✅ a page of its own over the one that is open; what is written is kept while the app runs |
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ✅ the key follows the name until it is changed; checked with the core 200 ms after the last key | ✅ the key follows the name until it is changed; checked with the core |
 | New project with its folder, its notes (or the first lines of README.md), and an import (a Tavlane export, CSV, or GitHub JSON); first start is this form alone, sample tasks in the menu; a card on the new Overview to set up an AI | ❌ | ✅ one transaction; the card closes when an agent first changes something | ✅ the same page (`new_project.rs`) and the same access card |
-| Rename project inline | ✅ double-click title, ⌃⌘R, menu | ◐ sidebar header only, from the project menu's Rename (no double-click; not on the page header) | ◐ in Project settings only |
-| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, the switcher's rows, Home tiles (page header has none) | ◐ shorter menu (no Rename or New Module; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
+| Rename project inline | ✅ in the sidebar: ⌃⌘R, menu | ◐ sidebar header only, from the project menu's Rename (no double-click; not on the page header) | ◐ in Project settings only |
+| One project menu everywhere | ◐ identical from the path, sidebar, list, menu bar; Home tiles have none | ✅ same from sidebar header, the switcher's rows, Home tiles (page header has none) | ◐ shorter menu (no Rename or New Module; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
 | Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ✅ the project switcher (Ctrl+P): drag, Alt+Up and Alt+Down, or the menu to reorder, and to archive; the Archive page restores and deletes | ✅ the project switcher (Ctrl+P): drag to reorder, and the project menu to archive; the Archive page restores and deletes |
 | Archive / restore project | ✅ | ✅ | ✅ archived in Project settings or from the project menu; restored on the Archive page, with Undo |
 | Delete project with confirmation | ✅ cascading-delete warning | ✅ in Project settings: says how many tasks and design pages go, offers an export, asks for the key | ✅ the same: what goes with it, an export first, and the key typed |
@@ -89,7 +90,7 @@ Headline gaps:
 | Git repository linking in GUI | ✅ path field + folder chooser | ✅ on the Overview: Link a folder (a folder chooser), then a menu: open it, a terminal in it, copy its path, choose another, Unlink with Undo | ✅ on the Overview: Link a folder, then a menu: open it, a terminal in it, copy its path, choose another, Unlink with Undo |
 | Project color as its own picker | ❌ color token assigned by rotation at creation, never editable; theme colors are separate | ◐ theme's first color becomes the project color | ❌ color token assigned by rotation at creation, never editable; theme colors are separate |
 | Project icon picker (emoji + symbols + clear) | ◐ search in emoji tab only; 111 SF Symbols (mostly filled) | ◐ search in emoji tab only; 19 symbols drawn from vector paths, rest mapped to Segoe glyphs (some shared) | ◐ search in emoji tab only; 111 symbols redrawn from Phosphor paths |
-| Tabs Overview/Work Items/Modules/Labels with shortcuts | ✅ ⌘1–4 (the tab is still named Board) | ✅ Ctrl+1–5: Design (Ctrl+5) comes after Tasks, and the older tabs keep their numbers; Ctrl+6 adds a prototype to it | ✅ Ctrl+1–5, as on Windows |
+| Tabs Overview/Work Items/Modules/Labels with shortcuts | ✅ ⌘1–4 | ✅ Ctrl+1–5: Design (Ctrl+5) comes after Tasks, and the older tabs keep their numbers; Ctrl+6 adds a prototype to it | ✅ Ctrl+1–5, as on Windows |
 
 ## 3. Board, list & lanes
 
@@ -185,9 +186,9 @@ Headline gaps:
 | Pin task/module to sidebar + reorder pins | ✅ drag reorder | ✅ native drag + Move up/down; design pages and prototypes too, on this device only and in the order they were pinned | ◐ Move up/down via context menu only; design pages too, on this device only |
 | Progress ring on sidebar modules (Done, then each In Progress lane) | ✅ pinned modules too; numbers in the tooltip | ✅ pinned modules too; numbers in the tooltip | ✅ pinned modules too; numbers in the tooltip |
 | Foldable sidebar sections (Pinned/Modules/Labels) | ✅ remembered globally by name | ✅ remembered globally by key; Modules and Labels show only with the Sidebar setting on (off by default) | ❌ sections always expanded |
-| Counts on the sidebar's page rows (open and overdue work items, modules, labels; open items per label) | ❌ | ✅ | ✅ |
+| Counts on the sidebar's page rows (open and overdue work items, modules, labels; open items per label) | ◐ open tasks, in the late color when one is late; not on Modules, Labels, or each label | ✅ | ✅ |
 | Progress by lane in the sidebar (a bar by status, a row per lane that shows that lane in Work Items) | ❌ | ✅ a Lane filter chip in the Work Items header takes it off | ❌ |
-| Up next card in the sidebar (the item an agent is working on, else the top To Do item) | ❌ | ✅ can be turned off in Settings › Sidebar | ✅ can be turned off in Settings |
+| Up next card in the sidebar (the item an agent is working on, else the top To Do item) | ✅ the task an agent works on, else the core's next one; can be turned off | ✅ can be turned off in Settings › Sidebar | ✅ can be turned off in Settings |
 | Cycles tab/page/picker/pins | ❌ | ❌ | ❌ (core store CRUD exists, no CLI either; see Appendix A) |
 
 ## 7. Search & command palette (⌘K / Ctrl+K)
@@ -227,7 +228,7 @@ Headline gaps:
 |---|---|---|---|
 | Settings window with panes + search jump-to-setting | ✅ 880×700 default (resizable, Esc clears search then closes), 7 panes, ⌘F search, ⌘K handoff, scroll + highlight | ✅ a page of the main window in six groups (General, Appearance, Tasks, Agents, Data, About; no Connectors), Esc clears the search then closes it, Ctrl+F search, Ctrl+K handoff | ✅ `settings.rs`: a page over the open one, six groups, Ctrl+F |
 | Appearance system/light/dark + accent choice | ✅ follows system accent option | ✅ accent from the open project's color by default, or Windows' accent, or one of nine; never a button's fill | ✅ three cards; the accent is the project's color, the desktop's, or one of nine |
-| Animations on or off in Settings | ❌ follows the system only | ✅ Settings › Appearance › Animations; Windows' Animation effects setting and high contrast turn them off too | ✅ Settings; the desktop's setting turns them off too |
+| Animations on or off in Settings | ✅ Settings › Appearance; also off with Reduce motion | ✅ Settings › Appearance › Animations; Windows' Animation effects setting and high contrast turn them off too | ✅ Settings; the desktop's setting turns them off too |
 | Global interface style (glass vs solid everywhere) | ✅ Liquid Glass / Solid setting | ◐ experimental "tinted search and menus" toggle only | ◐ translucent CSS on board cards only |
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Glass" is a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ a panel beside the sidebar: named palettes, Strength and Grain sliders, Show in, Reset; Strength 0 draws no colour | ✅ the Windows panel: palettes by name, Strength and Grain sliders, Show in, Reset |

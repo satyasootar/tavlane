@@ -1,56 +1,69 @@
 import TavlaneCore
 import SwiftUI
 
-/// The sidebar works like Arc's: Home stays pinned on top, the middle shows one project at a time
-/// (its sections, pins, modules, and labels), and the project icons along the bottom switch between them.
-/// A two-finger swipe in the sidebar (or the mouse's back and forward buttons) slides to the next or
-/// previous project, and the theme color blends from one project to the other under the fingers.
+/// The sidebar shows one project: its name, which opens the list of all projects, New task, Home, the
+/// project's pages, its pins, what an agent works on, and a row of icons. A two-finger swipe (or the
+/// mouse's back and forward buttons) slides to the next project, and the theme blends along.
 struct SidebarView: View {
     @Bindable var model: AppModel
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @Environment(\.colorScheme) private var systemScheme
-
-    /// A project's light or dark mode, once its page leads.
-    private var forcedScheme: ColorScheme? {
-        model.spaceScheme(tint: tint)
-    }
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
+        let scheme = model.spaceScheme(tint: tint) ?? systemScheme
+        VStack(spacing: 0) {
+            // The traffic lights' row. It drags the window, as a title bar does.
+            Color.clear
+                .frame(height: Sidebar.titleBarRowHeight)
+                .contentShape(Rectangle())
+                .gesture(WindowDragGesture())
+                .allowsWindowActivationEvents(true)
             PagerPages(model: model)
-            SpaceBar(model: model)
+            SidebarFooter(model: model)
         }
-        .environment(\.colorScheme, forcedScheme ?? systemScheme)
+        .environment(\.sidebarInk, model.sidebarInk(tint: tint, scheme: scheme, contrast: contrast))
+        .environment(\.colorScheme, scheme)
         .background(SwipeCatcher { event, inside in
             model.pager.handle(event, inside: inside, model: model)
         })
         .background(SidebarMenuFallback { model.sidebarFallbackMenu() })
     }
+}
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // The title bar row: traffic lights, then the sidebar button, on the lights' center line
-            // (a title bar is 28 pt tall and the lights sit in its middle). Drags the window.
-            HStack(spacing: 6) {
-                Color.clear.frame(width: Sidebar.trafficLightsWidth - 24)
-                SidebarToggle(model: model)
-                Spacer()
-            }
-            .frame(height: Sidebar.titleBarRowHeight)
-            .contentShape(Rectangle())
-            .gesture(WindowDragGesture())
-            .allowsWindowActivationEvents(true)
-            .padding(.top, -4)
-            .padding(.bottom, 2)
-            SearchButton { model.isSearching = true }
-                .focusEffectDisabled()
-                // The header is inset 16 points, the rows 10: reach out to the rows' edges.
-                .padding(.horizontal, -6)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
+// MARK: Inks
+
+/// What the sidebar writes and marks with. Over a project theme it is black or white at the opacity that
+/// reads on every color of the gradient, so nothing opaque lies on the theme.
+nonisolated struct SidebarInk: Equatable, Sendable {
+    let title: Color
+    let text: Color
+    let faint: Color
+    let hover: Color
+    let selected: Color
+    let line: Color
+    let edge: Color
+    let card: Color
+    let late: Color
+}
+
+private nonisolated struct SidebarInkKey: EnvironmentKey {
+    static let defaultValue: SidebarInk? = nil
+}
+
+nonisolated extension EnvironmentValues {
+    /// `nil` without a project theme: the app's own colors.
+    var sidebarInk: SidebarInk? {
+        get { self[SidebarInkKey.self] }
+        set { self[SidebarInkKey.self] = newValue }
+    }
+}
+
+extension SidebarInk {
+    static var plain: SidebarInk {
+        SidebarInk(
+            title: Tone.text, text: Tone.text2, faint: Tone.text3, hover: Tone.hover, selected: Tone.selected,
+            line: Tone.line, edge: Tone.strongLine, card: Tone.raised, late: Tone.late)
     }
 }
 
@@ -62,33 +75,43 @@ extension AppModel {
         return SpaceTheme(id.flatMap(project(withID:))).colorScheme
     }
 
+    func sidebarInk(tint: ThemeTint, scheme: ColorScheme, contrast: ColorSchemeContrast) -> SidebarInk {
+        guard tint != .off, contrast != .increased else { return .plain }
+        let id = pager.leadingID ?? pager.currentID(model: self)
+        return SpaceTheme(id.flatMap(project(withID:))).ink(isDark: scheme == .dark)
+    }
+
     /// The page frame setting, for the menu (views read it with `@AppStorage`).
     var showsPageFrame: Bool {
         get { defaults.bool(forKey: SettingKey.pageFrame) }
         set { defaults.set(newValue, forKey: SettingKey.pageFrame) }
     }
 
+    /// The whole sidebar, not its strip of icons: wanted, and the window has room for it.
+    var showsFullSidebar: Bool { isSidebarVisible && !isSidebarNarrow }
+
+    /// ⌘S. In a narrow window the sidebar comes in over the page instead.
     func toggleSidebar() {
-        withAnimation(Motion.panelIn) { isSidebarVisible.toggle() }
+        if isSidebarNarrow && isSidebarVisible {
+            isSidebarPeeking.toggle()
+        } else {
+            isSidebarVisible.toggle()
+        }
+    }
+
+    /// For what opens beside the sidebar: with the strip showing, the sidebar peeks in while it is open.
+    func revealSidebar() {
+        if !showsFullSidebar { isSidebarPeeking = true }
+    }
+
+    /// Something of the sidebar is open, so it doesn't slide away under it.
+    var holdsSidebar: Bool {
+        themeEditorProjectID != nil || iconEditorProjectID != nil || isShowingProjectList || renamingProjectID != nil
+            || projectDraft != nil
     }
 }
 
-/// The theme of the current project blended toward the neighbor. Its own view, so a scroll event
-/// redraws only this and the pages.
-struct PagerBackground: View {
-    let model: AppModel
-    let isWash: Bool
-
-    var body: some View {
-        let pager = model.pager
-        ThemeBackground(
-            theme: SpaceTheme(pager.currentID(model: model).flatMap(model.project(withID:))),
-            other: pager.neighborID.flatMap(model.project(withID:)).map(SpaceTheme.init),
-            progress: pager.progress,
-            isWash: isWash
-        )
-    }
-}
+// MARK: Pages
 
 /// The current project's page, and its neighbor while one slides in.
 private struct PagerPages: View {
@@ -124,7 +147,7 @@ private struct PagerPages: View {
                         Text("Projects show here one at a time.")
                     } actions: {
                         Button("New Project") { model.beginNewProject() }
-                            .glassButton(prominent: true)
+                            .control(.primary)
                     }
                 }
             }
@@ -147,83 +170,102 @@ private struct PagerPages: View {
     }
 }
 
-/// One project's sidebar page: its tabs, pins, modules, and labels.
+/// One project's sidebar page.
 private struct SpacePage: View {
     let model: AppModel
     let project: Project
     let isCurrent: Bool
-    @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = true
+    @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = false
+    @AppStorage(SettingKey.sidebarShowsUpNext) private var showsUpNext = true
+    @Namespace private var fill
 
     private var isOpen: Bool {
         model.destination == .project(project.id)
     }
 
-
-    private var modules: [Module] {
-        model.modules(forProject: project.id).filter { !$0.archived }
-    }
-
-    private var labels: [TaskLabel] {
-        model.labels(forProject: project.id)
-    }
-
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 1) {
-                // The project's name lives in the page breadcrumb; this anchors the theme editor beside the sidebar.
-                Color.clear
-                    .frame(height: 1)
-                    .appKitPopover(isPresented: isEditingTheme, arrowEdge: .trailing) {
-                        ThemeEditor(model: model, project: project)
-                    }
-
-                ForEach(ProjectTab.allCases) { tab in
-                    SidebarRow(title: tab.title, symbol: tab.symbol, isSelected: isSelected(tab)) { open(tab) }
+        VStack(spacing: 0) {
+            ProjectSwitcher(model: model, project: project, isCurrent: isCurrent)
+                .appKitPopover(isPresented: isEditingTheme, arrowEdge: .trailing) {
+                    ThemeEditor(model: model, project: project)
                 }
-
-                PinnedSection(model: model, project: project)
-
-                if showsPlanning && !modules.isEmpty {
-                    let progress = model.moduleProgress(forProject: project.id)
-                    SidebarSection(model: model, id: "modules", title: "Modules") {
-                        ForEach(modules, id: \.id) { module in
-                            SidebarRow(
-                                title: module.name,
-                                symbol: "shippingbox",
-                                progress: progress[module.id] ?? ModuleProgress.empty,
-                                isSelected: isOpen && model.projectTab == .workItems && model.moduleFilter == module.id
-                            ) {
-                                openFiltered { model.showWorkItems(module: module) }
-                            }
-                            .contextMenu {
-                                PinMenuItem(model: model, kind: .module, itemID: module.id, projectID: project.id)
-                            }
-                        }
+            NewTaskButton(model: model)
+                .padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    SidebarRow(title: "Home", symbol: "house", isSelected: model.destination == .home, fill: fill) {
+                        model.destination = .home
                     }
+                    .padding(.bottom, 12)
+                    pages
+                    PinnedSection(model: model, project: project)
+                    if showsPlanning { planning }
                 }
-                if !labels.isEmpty {
-                    SidebarSection(model: model, id: "labels", title: "Labels") {
-                        ForEach(labels, id: \.id) { label in
-                            SidebarRow(
-                                title: label.name,
-                                symbol: "circle.fill",
-                                tint: Palette.color(label.color),
-                                isSelected: isOpen && model.projectTab == .workItems && model.labelFilter == [label.id]
-                            ) {
-                                openFiltered { model.showWorkItems(label: label) }
-                            }
-                        }
-                    }
-                }
+                .padding(.bottom, 12)
+                .animation(Motion.slide, value: selection)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 12)
+            .scrollIndicators(.never)
+            if showsUpNext, let task = model.sidebarTask(of: project) {
+                SidebarCard(model: model, task: task)
+            }
         }
-        .scrollIndicators(.never)
+        .padding(.horizontal, 8)
         .contextMenu {
             ProjectMenu(model: model, project: project)
             Divider()
             Button("New Project…") { model.beginNewProject() }
+        }
+    }
+
+    /// What the fill slides between.
+    private var selection: String {
+        isOpen ? model.projectTab.rawValue : "home"
+    }
+
+    private var pages: some View {
+        let tasks = model.tasks(forProject: project.id)
+        let openCount = tasks.count(where: { $0.status != .done })
+        let late = tasks.count(where: { $0.status != .done && $0.dueDate.map(Day.isOverdue) == true })
+        return ForEach(ProjectTab.pages) { tab in
+            let count = tab == .workItems ? openCount : 0
+            SidebarRow(
+                title: tab.title, symbol: tab.symbol, detail: count > 0 ? "\(count)" : nil,
+                lateHelp: tab == .workItems && late > 0 ? "\(late) late" : nil, isSelected: isSelected(tab), fill: fill
+            ) { open(tab) }
+        }
+    }
+
+    @ViewBuilder
+    private var planning: some View {
+        let modules = model.modules(forProject: project.id).filter { !$0.archived }
+        let labels = model.labels(forProject: project.id)
+        if !modules.isEmpty {
+            let progress = model.moduleProgress(forProject: project.id)
+            SidebarSection(model: model, id: "modules", title: "Modules") {
+                ForEach(modules, id: \.id) { module in
+                    SidebarRow(
+                        title: module.name, symbol: "shippingbox", progress: progress[module.id] ?? ModuleProgress.empty,
+                        isSelected: isOpen && model.projectTab == .workItems && model.moduleFilter == module.id
+                    ) {
+                        openFiltered { model.showWorkItems(module: module) }
+                    }
+                    .contextMenu {
+                        PinMenuItem(model: model, kind: .module, itemID: module.id, projectID: project.id)
+                    }
+                }
+            }
+        }
+        if !labels.isEmpty {
+            SidebarSection(model: model, id: "labels", title: "Labels") {
+                ForEach(labels, id: \.id) { label in
+                    SidebarRow(
+                        title: label.name, symbol: "circle.fill", tint: Palette.color(label.color),
+                        isSelected: isOpen && model.projectTab == .workItems && model.labelFilter == [label.id]
+                    ) {
+                        openFiltered { model.showWorkItems(label: label) }
+                    }
+                }
+            }
         }
     }
 
@@ -236,15 +278,11 @@ private struct SpacePage: View {
 
     private func isSelected(_ tab: ProjectTab) -> Bool {
         guard isOpen, model.projectTab == tab else { return false }
-        return tab != .workItems || (model.moduleFilter == nil && model.labelFilter.isEmpty)
+        return tab != .workItems || !showsPlanning || (model.moduleFilter == nil && model.labelFilter.isEmpty)
     }
 
     private func open(_ tab: ProjectTab) {
         model.destination = .project(project.id)
-        if tab == .workItems {
-            model.labelFilter = []
-            model.moduleFilter = nil
-        }
         model.projectTab = tab
     }
 
@@ -254,31 +292,353 @@ private struct SpacePage: View {
     }
 }
 
-/// A sidebar line with an icon, a title, and an optional trailing detail. The open one sits on a pill.
+extension AppModel {
+    /// The task the sidebar's card shows: the one an agent is working on, else the top To Do item, which
+    /// is what `tavlane next` gives.
+    func sidebarTask(of project: Project) -> TaskItem? {
+        tasks(forProject: project.id).first { $0.agentSession == .working && $0.status != .done }
+            ?? home.projects.first { $0.projectId == project.id }?.upNext
+    }
+}
+
+/// The project's tile (a click changes its icon), its name, which opens the list of all projects, and
+/// Search. Renaming edits the name in place.
+private struct ProjectSwitcher: View {
+    let model: AppModel
+    let project: Project
+    let isCurrent: Bool
+    @Environment(\.sidebarInk) private var ink
+    @ViewState private var isHovered = false
+
+    var body: some View {
+        let ink = ink ?? .plain
+        HStack(spacing: 2) {
+            Button {
+                model.iconEditorProjectID = project.id
+            } label: {
+                ProjectTile(icon: project.icon, size: 20)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(ink.title)
+            .help("Change Icon…")
+            .accessibilityLabel("Change the icon of \(project.name)")
+            .appKitPopover(isPresented: isEditingIcon, arrowEdge: .bottom) {
+                IconPicker(icon: icon)
+            }
+            if model.renamingProjectID == project.id {
+                TitleField(title: project.name, font: Typo.textStrong) { name in
+                    model.renamingProjectID = nil
+                    if let name = name?.trimmingCharacters(in: .whitespaces), !name.isEmpty, name != project.name {
+                        model.renameProject(project, to: name)
+                    }
+                }
+                .padding(.horizontal, 4)
+            } else {
+                Button {
+                    model.isShowingProjectList.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(project.name).font(Typo.textStrong).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(ink.faint)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(ink.title)
+                    .padding(.horizontal, 4)
+                    .frame(height: 28)
+                    .background(isHovered ? ink.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { isHovered = $0 }
+                .help("All Projects (⌘P)")
+                .accessibilityLabel("\(project.name), all projects")
+                .appKitPopover(isPresented: isShowingList, arrowEdge: .bottom) {
+                    ProjectList(model: model)
+                }
+            }
+            SidebarIcon(symbol: "magnifyingglass", help: "Search and Commands (⌘K)") { model.isSearching = true }
+        }
+        .frame(height: 44)
+    }
+
+    private var isShowingList: Binding<Bool> {
+        Binding(
+            get: { isCurrent && model.isShowingProjectList },
+            set: { model.isShowingProjectList = $0 }
+        )
+    }
+
+    private var isEditingIcon: Binding<Bool> {
+        Binding(
+            get: { isCurrent && model.iconEditorProjectID == project.id },
+            set: { if !$0 && model.iconEditorProjectID == project.id { model.iconEditorProjectID = nil } }
+        )
+    }
+
+    /// Saves each pick right away, so it shows everywhere while the popover is open.
+    private var icon: Binding<String> {
+        Binding(
+            get: { model.project(withID: project.id)?.icon ?? project.icon },
+            set: { value in
+                guard var current = model.project(withID: project.id) else { return }
+                current.icon = value
+                model.updateProject(current)
+            }
+        )
+    }
+}
+
+private struct NewTaskButton: View {
+    let model: AppModel
+    @Environment(\.sidebarInk) private var ink
+    @ViewState private var isHovered = false
+
+    var body: some View {
+        let ink = ink ?? .plain
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        Button {
+            model.beginNewTask()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 12, weight: .medium)).frame(width: 18)
+                Text("New task")
+                Spacer(minLength: 4)
+                Text("⌘N").font(Typo.small).foregroundStyle(ink.faint)
+            }
+            .foregroundStyle(ink.title)
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(isHovered ? ink.hover : ink.card, in: shape)
+            .overlay { shape.strokeBorder(ink.edge) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help("New Task (⌘N)")
+    }
+}
+
+/// The live card: a task an agent works on, with a dot that breathes, or what is up next.
+private struct SidebarCard: View {
+    let model: AppModel
+    let task: TaskItem
+    @Environment(\.sidebarInk) private var ink
+    @ViewState private var isHovered = false
+
+    var body: some View {
+        let ink = ink ?? .plain
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let isWorking = task.agentSession == .working
+        let isLate = task.dueDate.map(Day.isOverdue) == true
+        Button {
+            model.open(task)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    if isWorking { LiveDot() }
+                    Text(isWorking ? "\(task.agent) is working" : upNext(isLate))
+                        .foregroundStyle(!isWorking && isLate ? ink.late : ink.text)
+                }
+                .font(Typo.small)
+                Text(task.title)
+                    .font(Typo.textStrong)
+                    .foregroundStyle(ink.title)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(ink.card.opacity(isHovered ? 0.7 : 1), in: shape)
+            .overlay { shape.strokeBorder(ink.line) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .padding(.vertical, 8)
+        .help("Open \(model.identifier(of: task))")
+    }
+
+    private func upNext(_ isLate: Bool) -> String {
+        guard let day = task.dueDate else { return "Up next" }
+        return "Up next, \(isLate ? "late" : "due") \(Day.label(for: day))"
+    }
+}
+
+/// Settings, Archive, a connector that needs attention, and at the right Hide sidebar.
+private struct SidebarFooter: View {
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 2) {
+            SettingsIcon()
+            SidebarIcon(symbol: "archivebox", help: "Archive") { model.openArchive() }
+            ConnectorIcon(model: model)
+            Spacer()
+            SidebarIcon(symbol: "sidebar.left", help: "Hide Sidebar (⌘S)") { model.toggleSidebar() }
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
+        .padding(.top, 2)
+    }
+}
+
+extension AppModel {
+    func openArchive() {
+        if let project = spaceProject { archiveProjectID = project.id }
+    }
+}
+
+/// A 28 pt icon of the sidebar and its strip.
+struct SidebarIcon: View {
+    let symbol: String
+    let help: String
+    var isSelected = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(SidebarIconStyle(isSelected: isSelected))
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+private struct SidebarIconStyle: ButtonStyle {
+    var isSelected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(isSelected: isSelected, isPressed: configuration.isPressed) { configuration.label }
+    }
+
+    private struct Face<Icon: View>: View {
+        let isSelected: Bool
+        let isPressed: Bool
+        @ViewBuilder let icon: () -> Icon
+        @Environment(\.sidebarInk) private var ink
+        @ViewState private var isHovered = false
+
+        var body: some View {
+            let ink = ink ?? .plain
+            icon()
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(isSelected || isHovered ? ink.title : ink.text)
+                .frame(width: 28, height: 28)
+                .background(
+                    isSelected || isPressed ? ink.selected : isHovered ? ink.hover : .clear,
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(Rectangle())
+                .onHover { isHovered = $0 }
+        }
+    }
+}
+
+private struct SettingsIcon: View {
+    var body: some View {
+        SettingsLink { Image(systemName: "gearshape") }
+            .buttonStyle(SidebarIconStyle())
+            .help("Settings (⌘,)")
+            .accessibilityLabel("Settings")
+    }
+}
+
+/// Shows while a connector's last run needs a look.
+private struct ConnectorIcon: View {
+    let model: AppModel
+
+    var body: some View {
+        if let first = model.connectorsNeedingAttention.first {
+            SidebarIcon(symbol: "puzzlepiece.extension", help: "\(first.name): \(first.attention)") { model.showConnectors() }
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(Tone.inProgress).frame(width: 7, height: 7).offset(x: -3, y: 3).allowsHitTesting(false)
+                }
+        }
+    }
+}
+
+// MARK: The strip
+
+/// The hidden sidebar: 52 pt of icons.
+struct SidebarRail: View {
+    let model: AppModel
+    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let scheme = model.spaceScheme(tint: tint) ?? systemScheme
+        VStack(spacing: 2) {
+            Color.clear.frame(height: Sidebar.titleBarRowHeight)
+            SidebarIcon(symbol: "magnifyingglass", help: "Search and Commands (⌘K)") { model.isSearching = true }
+            SidebarIcon(symbol: "plus", help: "New Task (⌘N)") { model.beginNewTask() }
+            SidebarIcon(symbol: "house", help: "Home (⌘0)", isSelected: model.destination == .home) { model.destination = .home }
+                .padding(.vertical, 10)
+            if let project = model.spaceProject {
+                ForEach(ProjectTab.pages) { tab in
+                    SidebarIcon(
+                        symbol: tab.symbol, help: tab.title,
+                        isSelected: model.destination == .project(project.id) && model.projectTab == tab
+                    ) {
+                        model.destination = .project(project.id)
+                        model.projectTab = tab
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if let project = model.spaceProject, let task = model.sidebarTask(of: project), task.agentSession == .working {
+                Button { model.open(task) } label: { LiveDot() }
+                    .buttonStyle(SidebarIconStyle())
+                    .help("\(task.agent) is working on \(task.title)")
+            }
+            ConnectorIcon(model: model)
+            SettingsIcon()
+            SidebarIcon(symbol: "archivebox", help: "Archive") { model.openArchive() }
+            SidebarIcon(symbol: "sidebar.left", help: "Show Sidebar (⌘S)") { model.toggleSidebar() }
+        }
+        .padding(.bottom, 8)
+        .frame(width: Sidebar.railWidth)
+        .environment(\.sidebarInk, model.sidebarInk(tint: tint, scheme: scheme, contrast: contrast))
+        .environment(\.colorScheme, scheme)
+    }
+}
+
+// MARK: Rows
+
+/// A sidebar line with an icon, a title, and a count or an id at the right.
 struct SidebarRow: View {
     let title: String
     let symbol: String
     var detail: String?
+    /// The detail is in the late color, and this says why.
+    var lateHelp: String?
     /// Colors the icon, for labels.
     var tint: Color?
     /// For modules: a progress ring in place of the icon, with its numbers as the row's tooltip.
     var progress: ModuleProgress?
+    /// For tasks: the status ring in place of the icon.
+    var status: StatusIcon?
     let isSelected: Bool
+    /// Rows that share one let the selected fill slide between them.
+    var fill: Namespace.ID?
     let action: () -> Void
+    @Environment(\.sidebarInk) private var ink
     @ViewState private var isHovered = false
 
+    /// A tap target with a button's accessibility, not a `Button`: a button brings its own keyboard
+    /// focus view and focus ring, about 80 KB a row, and the sidebar rebuilds its rows on every
+    /// project switch. (⌘1 to ⌘4 and the Go menu reach the same places from the keyboard.)
     var body: some View {
-        // Only module rows carry a tooltip, so the other rows stay as light as they were.
-        if let progress {
-            row.help(progress.summary)
+        // Only rows with something to say carry a tooltip, so the others stay light.
+        if let help = progress?.summary ?? lateHelp {
+            row.help(help)
         } else {
             row
         }
     }
 
-    /// A tap target with a button's accessibility, not a `Button`: a button brings its own keyboard
-    /// focus view and focus ring, about 80 KB a row, and the sidebar rebuilds its rows on every
-    /// project switch. (⌘1 to ⌘4 and the Go menu reach the same places from the keyboard.)
     private var row: some View {
         label
             .onTapGesture(perform: action)
@@ -289,72 +649,53 @@ struct SidebarRow: View {
     }
 
     private var label: some View {
-        HStack(spacing: 8) {
-            if let progress {
-                ProgressRing(progress: progress)
-                    .frame(width: 18)
-            } else {
-                Image(systemName: symbol)
-                    .font(.system(size: tint == nil ? 13 : 8))
-                    .frame(width: 18)
-                    .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? (isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)))
-            }
+        let ink = ink ?? .plain
+        return HStack(spacing: 8) {
+            icon(ink).frame(width: 18)
             Text(title)
+                .font(isSelected ? Typo.textStrong : Typo.text)
+                .foregroundStyle(isSelected ? ink.title : ink.text)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if let detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(detail).font(Typo.small).foregroundStyle(lateHelp == nil ? ink.faint : ink.late)
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 28)
+        .frame(height: 30)
         .background {
-            // The selected row sits on glass, like the sidebar's other controls.
             if isSelected {
-                Color.clear.liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            } else {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isHovered ? Color.primary.opacity(0.07) : .clear)
+                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous).fill(ink.selected)
+                if let fill { shape.matchedGeometryEffect(id: "selected", in: fill) } else { shape }
+            } else if isHovered {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(ink.hover)
             }
         }
         .contentShape(Rectangle())
     }
-}
 
-struct SearchButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            // The same shape as the selected sidebar row, so the two line up.
-            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
-                    .frame(width: 18)
-                Text("Search")
-                Spacer(minLength: 8)
-                Text("⌘K")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.tertiary)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 30)
-            .contentShape(shape)
-            .liquidGlass(in: shape, interactive: true)
+    @ViewBuilder
+    private func icon(_ ink: SidebarInk) -> some View {
+        if let progress {
+            ProgressRing(progress: progress)
+        } else if let status {
+            status
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: tint == nil ? 13 : 8))
+                .foregroundStyle(tint ?? (isSelected ? ink.title : ink.text))
         }
-        .buttonStyle(.plain)
-        .help("Search work items and projects (⌘K)")
     }
 }
 
 extension ProjectTab {
+    /// The pages the sidebar lists. Labels are in the project's settings.
+    static let pages: [ProjectTab] = [.overview, .workItems, .modules]
+
     var symbol: String {
         switch self {
         case .overview: "square.grid.2x2"
-        case .workItems: "square.stack.3d.up"
+        case .workItems: "checklist"
         case .labels: "tag"
         case .modules: "shippingbox"
         }
