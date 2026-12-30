@@ -300,6 +300,7 @@ final class PrototypeViewer {
         guard let now = all.first(where: { "\(project.key)-P\($0.number)" == id }) else { return close() }
         let isFresh = record?.id != now.id || version > now.version
         record = now
+        if isFresh, let project = model.selectedProject { model.noteOpened(.design, "\(project.key)-P\(now.number)", in: project.id, now.name) }
         versions = (try? model.store.call("prototype_versions", ["id": now.id])) ?? []
         comments = (try? model.store.call("prototype_comments", ["id": now.id])) ?? []
         if compare?.new != now.version { compare = nil }

@@ -92,6 +92,7 @@ final class AppModel {
             if case .project(let id) = destination {
                 defaults.set(id, forKey: SettingKey.lastProjectID)
                 lastSpaceID = id
+                if let project = project(withID: id) { noteOpened(.project, id, in: id, project.name) }
             }
             reloadTasks()
         }
@@ -110,6 +111,7 @@ final class AppModel {
         didSet {
             if renamingTaskID != nil && renamingTaskID != selectedTaskID { renamingTaskID = nil }
             if selectedTaskID == nil { showsTaskPage = false } else { showsInsights = false }
+            if selectedTaskID != oldValue, let task = selectedTask { noteOpened(.task, task.id, in: task.projectId, task.title) }
         }
     }
     /// Insights show in place of the Tasks page, until a task, a tab, or a place is chosen.
@@ -175,6 +177,8 @@ final class AppModel {
         }
     }
     var searchQuery = ""
+    /// What was opened, the last first (`noteOpened`).
+    @ObservationIgnored lazy var recent = readRecent()
     /// The setting ⌘K opened the Settings window at (a `SettingEntry` id). The window shows its pane,
     /// highlights the row, and clears this after a moment.
     var revealedSetting: String?

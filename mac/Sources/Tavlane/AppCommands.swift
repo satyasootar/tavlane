@@ -116,6 +116,9 @@ struct AppCommands: Commands {
             Button("Search and Commands…") { model?.isSearching = true }
                 .keyboardShortcut("k")
                 .disabled(model == nil)
+            Button("Commands…") { model?.search(for: ">") }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(model == nil)
             Divider()
             Button("Home") { model?.destination = .home }
                 .keyboardShortcut("0")

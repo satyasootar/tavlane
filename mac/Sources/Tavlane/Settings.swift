@@ -41,6 +41,7 @@ enum SettingKey {
     static let checkForUpdates = "checkForUpdates"
     static let lastUpdateCheckAt = "lastUpdateCheckAt"
     static let settingsTab = "settingsTab"
+    static let recentlyOpened = "recentlyOpened"
     static let swipeBetweenProjects = "swipeBetweenProjects"
     static let themeTint = "themeTint"
     static let sidebarShowsPlanning = "sidebarShowsPlanning"

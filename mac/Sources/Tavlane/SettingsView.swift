@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable {
-    case general, appearance, sidebar, board, data, connectors, icon
+    /// `board` is the Tasks group: its name in saved settings is the older one.
+    case general, appearance, board, agents, connectors, data, about
 }
 
 /// The Settings window, laid out like System Settings: the panes in a sidebar with a search field
@@ -116,12 +117,12 @@ struct SettingsView: View {
     private var pane: some View {
         switch tab {
         case .general: GeneralSettings()
-        case .appearance: AppearanceSettings()
-        case .sidebar: SidebarSettings()
+        case .appearance: AppearanceSettings(model: model)
         case .board: BoardSettings(model: model)
         case .data: DataSettings(model: model)
         case .connectors: ConnectorsSettings(model: model)
-        case .icon: IconSettings()
+        case .agents: AgentsSettings(model: model)
+        case .about: AboutSettings()
         }
     }
 
@@ -150,76 +151,52 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @AppStorage(SettingKey.commitDestination) private var commitDestination: CommitDestination = .tavlane
     @AppStorage(SettingKey.launchPage) private var launchPage: LaunchPage = .lastProject
-    @AppStorage(SettingKey.newTaskPosition) private var newTaskPosition: NewTaskPosition = .bottom
     @AppStorage(SettingKey.confirmDeletes) private var confirmDeletes = true
     @AppStorage(SettingKey.checkForUpdates) private var checksForUpdates = true
 
     var body: some View {
         Form {
-            Picker(SettingEntry.launchPage.title, selection: $launchPage) {
+            Picker(selection: $launchPage) {
                 ForEach(LaunchPage.allCases) { Text($0.title).tag($0) }
-            }
+            } label: { SettingLabel(.launchPage) }
             .settingAnchor(.launchPage)
-            Picker(SettingEntry.newTaskPosition.title, selection: $newTaskPosition) {
-                ForEach(NewTaskPosition.allCases) { Text($0.title).tag($0) }
-            }
-            .settingAnchor(.newTaskPosition)
-            Picker(SettingEntry.commitDestination.title, selection: $commitDestination) {
+            Picker(selection: $commitDestination) {
                 ForEach(CommitDestination.allCases) { Text($0.title).tag($0) }
-            }
+            } label: { SettingLabel(.commitDestination) }
             .settingAnchor(.commitDestination)
-            Toggle(SettingEntry.confirmDeletes.title, isOn: $confirmDeletes)
+            Toggle(isOn: $confirmDeletes) { SettingLabel(.confirmDeletes) }
                 .settingAnchor(.confirmDeletes)
-            Section {
-                Toggle(SettingEntry.checkForUpdates.title, isOn: $checksForUpdates)
-                    .settingAnchor(.checkForUpdates)
-            } footer: {
-                Text("Looks for a new version on GitHub when Tavlane starts, at most once a day. Tavlane › Check for Updates… looks now.")
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(.secondary)
-            }
+            Toggle(isOn: $checksForUpdates) { SettingLabel(.checkForUpdates) }
+                .settingAnchor(.checkForUpdates)
+            SidebarSection()
         }
         .formStyle(.grouped)
     }
 }
 
-private struct SidebarSettings: View {
-    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
+private struct SidebarSection: View {
     @AppStorage(SettingKey.swipeBetweenProjects) private var swipes = true
     @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = false
     @AppStorage(SettingKey.sidebarShowsUpNext) private var showsUpNext = true
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
 
     var body: some View {
-        Form {
-            Section {
-                Toggle(SettingEntry.sidebarAutoHides.title, isOn: $autoHides)
-                    .settingAnchor(.sidebarAutoHides)
-                Picker(SettingEntry.themeTint.title, selection: $tint) {
-                    ForEach(ThemeTint.allCases) { Text($0.title).tag($0) }
-                }
-                .settingAnchor(.themeTint)
-                Toggle(SettingEntry.swipeBetweenProjects.title, isOn: $swipes)
-                    .settingAnchor(.swipeBetweenProjects)
-                Toggle(SettingEntry.sidebarShowsUpNext.title, isOn: $showsUpNext)
-                    .settingAnchor(.sidebarShowsUpNext)
-                Toggle(SettingEntry.sidebarShowsPlanning.title, isOn: $showsPlanning)
-                    .settingAnchor(.sidebarShowsPlanning)
-            } footer: {
-                Text("Each project has its own color, gradient, intensity, and grain in Project Settings. Pin tasks and modules to a project's page from their menus, and click a section title to fold it. Click a project's dot at the bottom of the sidebar, press ⌥⌘← or ⌥⌘→, or ⌃1 to ⌃9 to switch.")
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(.secondary)
-            }
+        Section(SettingEntry.sidebarSection) {
+            Toggle(isOn: $autoHides) { SettingLabel(.sidebarAutoHides) }
+                .settingAnchor(.sidebarAutoHides)
+            Toggle(isOn: $swipes) { SettingLabel(.swipeBetweenProjects) }
+                .settingAnchor(.swipeBetweenProjects)
+            Toggle(isOn: $showsPlanning) { SettingLabel(.sidebarShowsPlanning) }
+                .settingAnchor(.sidebarShowsPlanning)
+            Toggle(isOn: $showsUpNext) { SettingLabel(.sidebarShowsUpNext) }
+                .settingAnchor(.sidebarShowsUpNext)
         }
-        .formStyle(.grouped)
     }
 }
 
 private struct AppearanceSettings: View {
+    let model: AppModel?
+    @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .project
     @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .solid
@@ -228,12 +205,12 @@ private struct AppearanceSettings: View {
 
     var body: some View {
         Form {
-            Picker(SettingEntry.appearance.title, selection: $appearance) {
+            Picker(selection: $appearance) {
                 ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
-            }
+            } label: { SettingLabel(.appearance) }
             .pickerStyle(.segmented)
             .settingAnchor(.appearance)
-            LabeledContent(SettingEntry.accent.title) {
+            LabeledContent {
                 HStack(spacing: 8) {
                     ForEach(AccentChoice.allCases) { choice in
                         Button {
@@ -258,23 +235,43 @@ private struct AppearanceSettings: View {
                         .accessibilityLabel(choice.title)
                     }
                 }
-            }
-            .settingAnchor(.accent)
-            Picker(SettingEntry.interfaceStyle.title, selection: $interfaceStyle) {
+            } label: { SettingLabel(.accent) }
+                .settingAnchor(.accent)
+            Picker(selection: $interfaceStyle) {
                 ForEach(SurfaceStyle.allCases) { Text($0.title).tag($0) }
-            }
+            } label: { SettingLabel(.interfaceStyle) }
             .pickerStyle(.segmented)
             .settingAnchor(.interfaceStyle)
-            Picker(SettingEntry.density.title, selection: $density) {
+            Picker(selection: $density) {
                 ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
-            }
+            } label: { SettingLabel(.density) }
             .pickerStyle(.segmented)
             .settingAnchor(.density)
-            Toggle(SettingEntry.animations.title, isOn: $animations)
+            Toggle(isOn: $animations) { SettingLabel(.animations) }
                 .settingAnchor(.animations)
+            Section {
+                Picker(selection: $tint) {
+                    ForEach(ThemeTint.allCases) { Text($0.title).tag($0) }
+                } label: { SettingLabel(.themeTint) }
+                    .settingAnchor(.themeTint)
+                HStack {
+                    Spacer()
+                    Button("Edit Theme…") { editTheme() }
+                        .disabled(model?.spaceProject == nil)
+                        .help(model?.spaceProject == nil ? "Open a project first" : "The colors of the open project")
+                }
+            }
             PageFrameSection()
+            IconSection()
         }
         .formStyle(.grouped)
+    }
+
+    /// The panel opens beside the sidebar, in the main window.
+    private func editTheme() {
+        guard let model, let project = model.spaceProject else { return }
+        NSApp.keyWindow?.performClose(nil)
+        model.editTheme(of: project)
     }
 }
 
@@ -287,7 +284,7 @@ private struct PageFrameSection: View {
 
     var body: some View {
         Section {
-            Toggle(SettingEntry.pageFrame.title, isOn: $showsFrame)
+            Toggle(isOn: $showsFrame) { SettingLabel(.pageFrame) }
                 .settingAnchor(.pageFrame)
             LabeledContent(SettingEntry.pageFrameWidth.title) {
                 HStack {
@@ -313,9 +310,9 @@ private struct PageFrameSection: View {
             }
             .disabled(!showsFrame)
             .settingAnchor(.pageCornerRadius)
-            Picker(SettingEntry.pageFrameInFullScreen.title, selection: $inFullScreen) {
+            Picker(selection: $inFullScreen) {
                 ForEach(FullScreenFrame.allCases) { Text($0.title).tag($0) }
-            }
+            } label: { SettingLabel(.pageFrameInFullScreen) }
             .disabled(!showsFrame)
             .settingAnchor(.pageFrameInFullScreen)
         } header: {
@@ -330,30 +327,23 @@ private struct PageFrameSection: View {
     }
 }
 
-private struct IconSettings: View {
+private struct IconSection: View {
     @AppStorage(SettingKey.appIconLook) private var look: AppIconLook = .light
 
     var body: some View {
-        Form {
-            Section {
-                Picker(SettingEntry.appIconLook.title, selection: $look) {
-                    ForEach(AppIconLook.allCases) { Text($0.title).tag($0) }
-                }
+        Section {
+            Picker(selection: $look) {
+                ForEach(AppIconLook.allCases) { Text($0.title).tag($0) }
+            } label: { SettingLabel(.appIconLook) }
                 .pickerStyle(.segmented)
                 .settingAnchor(.appIconLook)
-                AppIconPicker(look: look)
-                    .settingAnchor(.appIcon)
-            } header: {
-                Text(SettingEntry.appIconSection)
-            } footer: {
-                Text("The Dock icon changes right away and keeps its look in light and dark mode. Finder picks it up on the next build.")
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(.secondary)
-            }
+            AppIconPicker(look: look)
+                .settingAnchor(.appIcon)
+        } header: {
+            Text(SettingEntry.appIconSection)
+        } footer: {
+            SettingNote("The Dock icon changes right away and keeps its look in light and dark mode. Finder picks it up on the next build.")
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -400,15 +390,15 @@ struct CardPropertyToggles: View {
     @AppStorage(SettingKey.showModule) private var showsModule = true
 
     var body: some View {
-        Toggle(SettingEntry.showTaskID.title, isOn: $showsID)
+        Toggle(isOn: $showsID) { SettingLabel(.showTaskID) }
             .settingAnchor(.showTaskID)
-        Toggle(SettingEntry.showPriority.title, isOn: $showsPriority)
+        Toggle(isOn: $showsPriority) { SettingLabel(.showPriority) }
             .settingAnchor(.showPriority)
-        Toggle(SettingEntry.showLabels.title, isOn: $showsLabels)
+        Toggle(isOn: $showsLabels) { SettingLabel(.showLabels) }
             .settingAnchor(.showLabels)
-        Toggle(SettingEntry.showDueDate.title, isOn: $showsDueDate)
+        Toggle(isOn: $showsDueDate) { SettingLabel(.showDueDate) }
             .settingAnchor(.showDueDate)
-        Toggle(SettingEntry.showModule.title, isOn: $showsModule)
+        Toggle(isOn: $showsModule) { SettingLabel(.showModule) }
             .settingAnchor(.showModule)
     }
 }
@@ -420,17 +410,18 @@ struct CardExtraToggles: View {
     @AppStorage(SettingKey.showCreatedBy) private var showsMaker = false
 
     var body: some View {
-        Toggle(SettingEntry.showKind.title, isOn: $showsKind)
+        Toggle(isOn: $showsKind) { SettingLabel(.showKind) }
             .settingAnchor(.showKind)
-        Toggle(SettingEntry.showStartDate.title, isOn: $showsStart)
+        Toggle(isOn: $showsStart) { SettingLabel(.showStartDate) }
             .settingAnchor(.showStartDate)
-        Toggle(SettingEntry.showCreatedBy.title, isOn: $showsMaker)
+        Toggle(isOn: $showsMaker) { SettingLabel(.showCreatedBy) }
             .settingAnchor(.showCreatedBy)
     }
 }
 
 private struct BoardSettings: View {
     let model: AppModel?
+    @AppStorage(SettingKey.newTaskPosition) private var newTaskPosition: NewTaskPosition = .top
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
     @AppStorage(SettingKey.doneDisplay) private var doneDisplay: DoneDisplay = .collapsed
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
@@ -440,44 +431,37 @@ private struct BoardSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker(SettingEntry.cardStyle.title, selection: $cardStyle) {
+                Picker(selection: $newTaskPosition) {
+                    ForEach(NewTaskPosition.allCases) { Text($0.title).tag($0) }
+                } label: { SettingLabel(.newTaskPosition) }
+                    .settingAnchor(.newTaskPosition)
+                Picker(selection: $cardStyle) {
                     ForEach(SurfaceStyle.allCases) { Text($0.title).tag($0) }
-                }
+                } label: { SettingLabel(.cardStyle) }
                 .pickerStyle(.segmented)
                 .settingAnchor(.cardStyle)
-            } footer: {
-                Text("Liquid Glass cards let the project's theme show through the board.")
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(.secondary)
             }
             Section(SettingEntry.showOnCardsSection) {
                 CardPropertyToggles()
                 CardExtraToggles()
             }
             Section {
-                Toggle(SettingEntry.showBacklogColumn.title, isOn: $showsBacklog)
+                Toggle(isOn: $showsBacklog) { SettingLabel(.showBacklogColumn) }
                     .settingAnchor(.showBacklogColumn)
-                Picker(SettingEntry.swimlanes.title, selection: $swimlanes) {
+                Picker(selection: $swimlanes) {
                     ForEach(SwimlaneGroup.allCases) { Text($0.title).tag($0) }
-                }
+                } label: { SettingLabel(.swimlanes) }
                 .settingAnchor(.swimlanes)
             }
             Section {
-                Picker(SettingEntry.doneDisplay.title, selection: Binding(
-                    get: { doneDisplay }, set: { model?.setDoneDisplay($0) }
-                )) {
+                Picker(selection: Binding(get: { doneDisplay }, set: { model?.setDoneDisplay($0) })) {
                     ForEach(DoneDisplay.allCases) { Text($0.title).tag($0) }
-                }
+                } label: { SettingLabel(.doneDisplay) }
                 .settingAnchor(.doneDisplay)
-                Picker(SettingEntry.doneWindow.title, selection: $doneWindow) {
+                Picker(selection: $doneWindow) {
                     ForEach(DoneWindow.allCases) { Text($0.title).tag($0) }
-                }
+                } label: { SettingLabel(.doneWindow) }
                 .settingAnchor(.doneWindow)
-            } footer: {
-                Text("Older finished tasks stay in your data and in exports; they are only hidden from the board.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -509,7 +493,7 @@ private struct DataSettings: View {
                     }
                 }
                 Section {
-                    Toggle(SettingEntry.automaticBackups.title, isOn: $automaticBackups)
+                    Toggle(isOn: $automaticBackups) { SettingLabel(.automaticBackups) }
                         .settingAnchor(.automaticBackups)
                     LabeledContent(SettingEntry.lastBackup.title, value: lastBackupText)
                         .settingAnchor(.lastBackup)
@@ -522,20 +506,17 @@ private struct DataSettings: View {
                         }
                         Button("Back Up Now") { Backups.backUp(model: model) }
                     }
-                } footer: {
-                    Text("Backups are JSON exports kept next to your data. The newest \(Backups.kept) are kept.")
-                        .foregroundStyle(.secondary)
                 }
                 Section {
                     HStack {
-                        Text("Move your data to another Mac or keep a copy anywhere.")
-                            .foregroundStyle(.secondary)
+                        SettingLabel(.transfer)
                         Spacer()
                         Button("Import…") { DataTransfer.importFile(into: model) }
                         Button("Export…") { DataTransfer.exportFile(from: model) }
                     }
                     .settingAnchor(.transfer)
                 }
+                UsageSection(storePath: model.storePath)
             } else {
                 Text("Your data could not be opened.")
                     .foregroundStyle(.secondary)
@@ -547,5 +528,84 @@ private struct DataSettings: View {
     private var lastBackupText: String {
         guard lastBackupAt > 0 else { return "Never" }
         return Date(timeIntervalSince1970: lastBackupAt).formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+/// Read only while it is on screen.
+private struct UsageSection: View {
+    let storePath: String
+    @ViewState private var memory = "…"
+    @ViewState private var disk = "…"
+
+    var body: some View {
+        Section {
+            LabeledContent { Text(memory).monospacedDigit() } label: { SettingLabel(.memory) }
+                .settingAnchor(.memory)
+            LabeledContent { Text(disk).monospacedDigit() } label: { SettingLabel(.disk) }
+                .settingAnchor(.disk)
+        }
+        .task {
+            disk = await Task.detached { [storePath] in Usage.disk(storePath) }.value.formatted(.byteCount(style: .file))
+            while !Task.isCancelled {
+                memory = Usage.memory().formatted(.byteCount(style: .memory))
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+nonisolated enum Usage {
+    /// What Activity Monitor shows for this app.
+    static func memory() -> Int64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return Int64(info.phys_footprint)
+    }
+
+    /// The store with its log, and the folders of images, prototypes, connectors, and backups beside it.
+    static func disk(_ storePath: String) -> Int64 {
+        let folder = URL(filePath: storePath).deletingLastPathComponent()
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+        var bytes: Int64 = 0
+        while let file = files?.nextObject() as? URL {
+            bytes += Int64((try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
+        }
+        return bytes
+    }
+}
+
+private struct AboutSettings: View {
+    private static let repository = "https://github.com/satyasootar/tavlane"
+
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-" }
+
+    private var issue: String {
+        let about = "\n\nTavlane \(version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        return "\(Self.repository)/issues/new?body=\(about.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")"
+    }
+
+    var body: some View {
+        Form {
+            LabeledContent(SettingEntry.version.title) { Text(version).monospacedDigit().textSelection(.enabled) }
+                .settingAnchor(.version)
+            link(.whatsNew, "Read", "\(Self.repository)/releases")
+            link(.privacy, "Read", "\(Self.repository)/blob/main/PRIVACY.md")
+            link(.source, "Open", Self.repository)
+            link(.report, "Report", issue)
+            link(.licences, "Read", "\(Self.repository)/blob/main/LICENSE")
+        }
+        .formStyle(.grouped)
+    }
+
+    private func link(_ entry: SettingEntry, _ title: String, _ address: String) -> some View {
+        LabeledContent {
+            Button(title) { if let url = URL(string: address) { NSWorkspace.shared.open(url) } }
+        } label: { SettingLabel(entry) }
+            .settingAnchor(entry)
     }
 }

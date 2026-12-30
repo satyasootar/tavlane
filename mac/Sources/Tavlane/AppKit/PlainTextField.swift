@@ -21,6 +21,8 @@ struct PlainTextField: NSViewRepresentable {
     var onSubmit: () -> Void = {}
     var onMove: ((Int) -> Void)?
     var onCancel: (() -> Void)?
+    /// Asked first for every key the field would act on; true when it was taken.
+    var onCommand: ((Selector) -> Bool)?
     var onEndEditing: () -> Void = {}
     /// Parts of the text with the accent's wash behind them while it is edited.
     var marks: [NSRange] = []
@@ -149,6 +151,7 @@ struct PlainTextField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if parent.onCommand?(selector) == true { return true }
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
                 parent.onSubmit()

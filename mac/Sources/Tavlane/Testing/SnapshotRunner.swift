@@ -617,7 +617,7 @@ enum SnapshotRunner {
             log("SETTINGS no search field editor")
             return
         }
-        editor.insertText("done lanes", replacementRange: editor.selectedRange())
+        editor.insertText("done tasks", replacementRange: editor.selectedRange())
         try? await Task.sleep(for: .milliseconds(500))
         for (mode, appearance) in modes {
             NSApp.appearance = NSAppearance(named: appearance)
@@ -632,7 +632,7 @@ enum SnapshotRunner {
             .max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
         let offset = form.map { Int($0.contentView.bounds.minY) } ?? -1
         let room = form.map { Int(($0.documentView?.frame.height ?? 0) - $0.contentView.bounds.height) } ?? -1
-        log("SETTINGS typed 'done lanes', Return -> pane \(model.defaults.string(forKey: SettingKey.settingsTab) ?? "-"), scrolled \(offset) of \(room) pt")
+        log("SETTINGS typed 'done tasks', Return -> pane \(model.defaults.string(forKey: SettingKey.settingsTab) ?? "-"), scrolled \(offset) of \(room) pt")
         capture(settings, to: output.appending(path: "settings-search-reveal.png"))
         settings.setContentSize(size)
     }
@@ -796,10 +796,10 @@ enum SnapshotRunner {
 
         model.selectedTaskID = task.id
         model.isSearching = true
-        model.searchQuery = "move in prog"
+        model.searchQuery = "change st"
         try? await Task.sleep(for: .milliseconds(500))
-        let found = PaletteCommand.available(in: model).filter { $0.matches(["move", "in", "prog"]) }
-        log("COMMAND 'move in prog' -> \(found.map(\.title))")
+        let found = (PaletteCommand.available(in: model).first { $0.id == "change-status" }?.choices?(model) ?? []).filter { $0.matches(["prog"]) }
+        log("COMMAND 'change status', 'prog' -> \(found.map(\.title))")
         capture(window, to: output.appending(path: "command-bar-light.png"))
         model.isSearching = false
         found.first?.run(model)

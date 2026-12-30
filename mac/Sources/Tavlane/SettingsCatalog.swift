@@ -5,11 +5,11 @@ extension SettingsTab {
         switch self {
         case .general: "General"
         case .appearance: "Appearance"
-        case .sidebar: "Sidebar"
-        case .board: "Board"
+        case .board: "Tasks"
+        case .agents: "Agents"
         case .data: "Data"
         case .connectors: "Connectors"
-        case .icon: "Icon"
+        case .about: "About"
         }
     }
 
@@ -17,11 +17,11 @@ extension SettingsTab {
         switch self {
         case .general: "gearshape"
         case .appearance: "paintpalette"
-        case .sidebar: "sidebar.left"
-        case .board: "rectangle.split.3x1"
+        case .board: "checkmark.circle"
+        case .agents: "sparkles"
         case .data: "externaldrive"
         case .connectors: "puzzlepiece.extension"
-        case .icon: "app.dashed"
+        case .about: "info.circle"
         }
     }
 }
@@ -36,6 +36,8 @@ struct SettingEntry: Identifiable {
     var section: String?
     /// Words people search for that the title lacks: synonyms and the control's option names.
     var keywords = ""
+    /// The line under it.
+    var help = ""
 
     var isPane: Bool { id == Self.paneID(pane) }
 
@@ -69,6 +71,8 @@ struct SettingEntry: Identifiable {
 }
 
 extension SettingEntry {
+    static let sidebarSection = "Sidebar"
+    static let connectSection = "Connect an agent"
     static let pageFrameSection = "Page frame"
     static let showOnCardsSection = "Show on cards"
     static let appIconSection = "App icon"
@@ -80,36 +84,45 @@ extension SettingEntry {
     // General
     static let launchPage = SettingEntry(
         id: SettingKey.launchPage, pane: .general, title: "Open at launch",
-        keywords: "start startup open " + options(LaunchPage.self, \.title))
+        keywords: "start startup open " + options(LaunchPage.self, \.title),
+        help: "What you see first.")
     static let newTaskPosition = SettingEntry(
-        id: SettingKey.newTaskPosition, pane: .general, title: "Add new tasks to the",
-        keywords: "new work item task position order " + options(NewTaskPosition.self, \.title))
+        id: SettingKey.newTaskPosition, pane: .board, title: "New tasks are added",
+        keywords: "new work item task position order " + options(NewTaskPosition.self, \.title),
+        help: "Where they stand in the column.")
     static let commitDestination = SettingEntry(
         id: SettingKey.commitDestination, pane: .general, title: "Open commits in",
-        keywords: "git repository github gitnav viewer")
+        keywords: "git repository github gitnav viewer",
+        help: "Where a commit on a task opens.")
     static let confirmDeletes = SettingEntry(
         id: SettingKey.confirmDeletes, pane: .general, title: "Ask before deleting tasks",
-        keywords: "confirm delete warning alert")
+        keywords: "confirm delete warning alert",
+        help: "Off means Undo is your only safety net.")
     static let checkForUpdates = SettingEntry(
         id: SettingKey.checkForUpdates, pane: .general, title: "Check for updates automatically",
-        keywords: "update upgrade new version release download install")
+        keywords: "update upgrade new version release download install",
+        help: "When Tavlane starts, at most once a day. Nothing about you is sent.")
 
     // Appearance
     static let appearance = SettingEntry(
-        id: SettingKey.appearance, pane: .appearance, title: "Theme",
+        id: SettingKey.appearance, pane: .appearance, title: "Light or dark theme",
         keywords: "appearance mode dark light night system")
     static let accent = SettingEntry(
         id: SettingKey.accent, pane: .appearance, title: "Accent color",
-        keywords: "colour tint highlight " + options(AccentChoice.self, \.title))
+        keywords: "colour tint highlight " + options(AccentChoice.self, \.title),
+        help: "For selection, links, and live work.")
     static let interfaceStyle = SettingEntry(
         id: SettingKey.interfaceStyle, pane: .appearance, title: "Interface style",
-        keywords: "buttons panels glass solid transparent " + options(SurfaceStyle.self, \.title))
+        keywords: "buttons panels glass solid transparent " + options(SurfaceStyle.self, \.title),
+        help: "Glass lets what is behind show through.")
     static let animations = SettingEntry(
         id: SettingKey.animations, pane: .appearance, title: "Animations",
-        keywords: "motion movement transition reduce")
+        keywords: "motion movement transition reduce",
+        help: "Also off when macOS is set to reduce motion.")
     static let density = SettingEntry(
         id: SettingKey.density, pane: .appearance, title: "Card density",
-        keywords: "spacing size " + options(CardDensity.self, \.title))
+        keywords: "spacing size " + options(CardDensity.self, \.title),
+        help: "Compact fits more on the board and list.")
     static let pageFrame = SettingEntry(
         id: SettingKey.pageFrame, pane: .appearance, title: "Frame around the page", section: pageFrameSection,
         keywords: "border inset window show hide")
@@ -125,25 +138,30 @@ extension SettingEntry {
 
     // Sidebar
     static let sidebarAutoHides = SettingEntry(
-        id: SettingKey.sidebarAutoHides, pane: .sidebar, title: "Show the hidden sidebar when pointing at the left edge",
+        id: SettingKey.sidebarAutoHides, pane: .general, title: "Show the hidden sidebar at the left edge", section: sidebarSection,
         keywords: "peek hover auto hide reveal mouse")
     static let themeTint = SettingEntry(
-        id: SettingKey.themeTint, pane: .sidebar, title: "Project theme",
-        keywords: "color colour tint gradient " + options(ThemeTint.self, \.title))
+        id: SettingKey.themeTint, pane: .appearance, title: "Project theme",
+        keywords: "color colour tint gradient " + options(ThemeTint.self, \.title),
+        help: "Where the colors and grain of a project show.")
     static let swipeBetweenProjects = SettingEntry(
-        id: SettingKey.swipeBetweenProjects, pane: .sidebar, title: "Switch projects with a two-finger swipe or the mouse's back and forward buttons",
-        keywords: "trackpad gesture space mouse button back forward")
+        id: SettingKey.swipeBetweenProjects, pane: .general, title: "Switch projects with a swipe", section: sidebarSection,
+        keywords: "two finger scroll trackpad gesture space mouse button back forward",
+        help: "Over the sidebar.")
     static let sidebarShowsUpNext = SettingEntry(
-        id: SettingKey.sidebarShowsUpNext, pane: .sidebar, title: "Show what is up next",
-        keywords: "agent working card next task live")
+        id: SettingKey.sidebarShowsUpNext, pane: .general, title: "Show Up next", section: sidebarSection,
+        keywords: "agent working card next task live",
+        help: "The next task, or the one an agent is working on.")
     static let sidebarShowsPlanning = SettingEntry(
-        id: SettingKey.sidebarShowsPlanning, pane: .sidebar, title: "Show modules and labels",
-        keywords: "planning hide")
+        id: SettingKey.sidebarShowsPlanning, pane: .general, title: "Show modules and labels", section: sidebarSection,
+        keywords: "planning hide",
+        help: "Under the pages, for one-click filters.")
 
     // Board
     static let cardStyle = SettingEntry(
         id: SettingKey.cardStyle, pane: .board, title: "Cards",
-        keywords: "card style glass solid transparent " + options(SurfaceStyle.self, \.title))
+        keywords: "card style glass solid transparent " + options(SurfaceStyle.self, \.title),
+        help: "Glass cards let the project's theme show through the board.")
     static let showTaskID = SettingEntry(
         id: SettingKey.showTaskID, pane: .board, title: "ID", section: showOnCardsSection,
         keywords: "card identifier kind")
@@ -158,13 +176,16 @@ extension SettingEntry {
         id: SettingKey.showModule, pane: .board, title: "Module", section: showOnCardsSection, keywords: "card")
     static let showBacklogColumn = SettingEntry(
         id: SettingKey.showBacklogColumn, pane: .board, title: "Show the Backlog as the first column of the Board",
-        keywords: "lane hide")
+        keywords: "lane hide",
+        help: "Off keeps it out of the board.")
     static let doneWindow = SettingEntry(
-        id: SettingKey.doneWindow, pane: .board, title: "Done lanes show",
-        keywords: "finished completed hide old " + options(DoneWindow.self, \.title))
+        id: SettingKey.doneWindow, pane: .board, title: "Keep done tasks for",
+        keywords: "lanes show finished completed hide old " + options(DoneWindow.self, \.title),
+        help: "Older ones leave the board. They stay in Insights and search.")
     static let doneDisplay = SettingEntry(
         id: SettingKey.doneDisplay, pane: .board, title: "Done columns start",
-        keywords: "fold collapse finished hide " + options(DoneDisplay.self, \.title))
+        keywords: "fold collapse finished hide " + options(DoneDisplay.self, \.title),
+        help: "Folded keeps the count in sight.")
     static let showKind = SettingEntry(
         id: SettingKey.showKind, pane: .board, title: "Type", section: showOnCardsSection, keywords: "card kind bug feature")
     static let showStartDate = SettingEntry(
@@ -177,24 +198,60 @@ extension SettingEntry {
 
     // Data
     static let dataFile = SettingEntry(
-        id: "dataFile", pane: .data, title: "Data file",
-        keywords: "location path folder sqlite database storage show in finder")
+        id: "dataFile", pane: .data, title: "Where your data is",
+        keywords: "file location path folder sqlite database storage show in finder")
     static let automaticBackups = SettingEntry(
         id: SettingKey.automaticBackups, pane: .data, title: "Back up automatically every day",
-        keywords: "backup daily")
+        keywords: "backup daily",
+        help: "One file next to your data. The newest 14 are kept.")
     static let lastBackup = SettingEntry(
         id: SettingKey.lastBackupAt, pane: .data, title: "Last backup",
         keywords: "back up now backups show restore")
     static let transfer = SettingEntry(
         id: "transfer", pane: .data, title: "Import and export",
-        keywords: "json move copy another mac migrate")
+        keywords: "json move copy another mac migrate",
+        help: "One file with every project, task, and design. Images and prototype files stay here.")
+
+    static let memory = SettingEntry(
+        id: "memory", pane: .data, title: "Memory in use", keywords: "ram usage resource",
+        help: "The window and the core. An open prototype has processes of its own.")
+    static let disk = SettingEntry(
+        id: "disk", pane: .data, title: "Space on disk", keywords: "size storage usage resource images",
+        help: "Your data with its images and prototypes, and the backups.")
+
+    // Agents
+    static let agentCommand = SettingEntry(
+        id: "agentCommand", pane: .agents, title: "The tavlane command", keywords: "cli terminal mcp agent path install remove uninstall")
+    static let agentGuide = SettingEntry(
+        id: "agentGuide", pane: .agents, title: "Instructions for any other AI", section: connectSection,
+        keywords: "guide help agents.md claude.md prompt copy", help: "One text that explains the command. Paste it into AGENTS.md or CLAUDE.md.")
+    static let agentAccess = SettingEntry(
+        id: "agentAccess", pane: .agents, title: "What an agent may do", section: connectSection,
+        keywords: "permission rights allowed delete safe security",
+        help: "Over MCP: read, make, change, and archive tasks, diagrams, and prototypes. It can't delete, export, or approve. The command can also delete, when told to with --yes. Each change is in the task's activity.")
+    static func toolID(_ tool: String) -> String { "tool-" + tool }
+
+    // About
+    static let version = SettingEntry(id: "version", pane: .about, title: "Version", keywords: "about release update number")
+    static let whatsNew = SettingEntry(
+        id: "whatsNew", pane: .about, title: "What is new", keywords: "release notes changelog changes", help: "The changes in each version.")
+    static let privacy = SettingEntry(
+        id: "privacy", pane: .about, title: "Privacy", keywords: "data tracking telemetry analytics policy online",
+        help: "What is kept where, and when the app goes online.")
+    static let source = SettingEntry(id: "source", pane: .about, title: "Source code", keywords: "github links website open", help: "On GitHub.")
+    static let report = SettingEntry(
+        id: "report", pane: .about, title: "Report a problem", keywords: "github links issue bug feedback",
+        help: "Opens a new issue with your version filled in.")
+    static let licences = SettingEntry(
+        id: "licences", pane: .about, title: "Licenses", keywords: "licence license mit open source trademarks legal",
+        help: "Of Tavlane and the parts it uses.")
 
     // Icon
     static let appIconLook = SettingEntry(
-        id: SettingKey.appIconLook, pane: .icon, title: "Look", section: appIconSection,
+        id: SettingKey.appIconLook, pane: .appearance, title: "Icon look", section: appIconSection,
         keywords: "dock icon " + options(AppIconLook.self, \.title))
     static let appIcon = SettingEntry(
-        id: SettingKey.appIcon, pane: .icon, title: "App icon", section: appIconSection,
+        id: SettingKey.appIcon, pane: .appearance, title: "App icon", section: appIconSection,
         keywords: "dock style " + options(AppIconStyle.self, \.title))
 
     /// Every pane, every control, then the installed connectors' settings, in window order.
@@ -215,9 +272,13 @@ extension SettingEntry {
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsUpNext, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showKind, showStartDate,
         showCreatedBy, showBacklogColumn, swimlanes, doneDisplay, doneWindow,
-        dataFile, automaticBackups, lastBackup, transfer,
+        dataFile, automaticBackups, lastBackup, transfer, memory, disk,
         appIconLook, appIcon,
-    ]
+        agentCommand, agentGuide, agentAccess,
+        version, whatsNew, privacy, source, report, licences,
+    ] + AgentTool.all.map {
+        SettingEntry(id: toolID($0.id), pane: .agents, title: $0.name, section: connectSection, keywords: "mcp server agent set-up setup test json")
+    }
 }
 
 private struct RevealedSettingKey: EnvironmentKey {
@@ -229,6 +290,35 @@ extension EnvironmentValues {
     var revealedSetting: String? {
         get { self[RevealedSettingKey.self] }
         set { self[RevealedSettingKey.self] = newValue }
+    }
+}
+
+/// A setting's name over its line of help.
+struct SettingLabel: View {
+    let entry: SettingEntry
+
+    init(_ entry: SettingEntry) { self.entry = entry }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(entry.title)
+            if !entry.help.isEmpty { Text(entry.help).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// The text under a section.
+struct SettingNote: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(.secondary)
     }
 }
 

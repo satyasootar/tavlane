@@ -750,7 +750,9 @@ final class CanvasModel {
         didSet {
             guard openID != oldValue else { return }
             editor.reset()
-            if let openID, let project = model.selectedProject { last[project.id] = openID }
+            guard let openID, let project = model.selectedProject else { return }
+            last[project.id] = openID
+            if let page = pages(project).first(where: { $0.id == openID }) { model.noteOpened(.design, openID, in: project.id, page.name) }
         }
     }
     @ObservationIgnored private var last: [String: String] = [:]
