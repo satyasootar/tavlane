@@ -82,6 +82,7 @@ final class AppModel {
     var destination: Destination? = .home {
         didSet {
             cancelNewProject()
+            showsArchive = false
             if let edited = projectBeingEdited, destination != .project(edited.id) { projectBeingEdited = nil }
             guard destination != oldValue else { return }
             selectedTaskID = nil
@@ -211,7 +212,12 @@ final class AppModel {
         didSet { if handingOff != nil { opened(.handOff) } }
     }
     var taskAddingLink: TaskItem? {
-        didSet { if taskAddingLink != nil { opened(.addLink) } }
+        didSet {
+            guard taskAddingLink != nil else { return }
+            // Its sheet shows errors itself, and only its own.
+            errorMessage = nil
+            opened(.addLink)
+        }
     }
     /// The project being set up on the New project page. Saved only by Create (`ProjectStart.swift`).
     var projectDraft: Project?
@@ -233,17 +239,14 @@ final class AppModel {
     var iconEditorProjectID: String? {
         didSet { if iconEditorProjectID != nil { opened(.iconEditor) } }
     }
-    var isManagingProjects = false {
-        didSet { if isManagingProjects { opened(.manageProjects) } }
-    }
     /// The list of all projects, a popover over the sidebar's bottom bar.
     var isShowingProjectList = false {
         didSet { if isShowingProjectList { opened(.projectList) } }
     }
     /// The project whose archived work items are listed in a sheet.
-    var archiveProjectID: String? {
-        didSet { if archiveProjectID != nil { opened(.archive) } }
-    }
+    /// The Archive lies over the page (`ArchivePage.swift`).
+    var showsArchive = false
+    var archiveFilter = ArchiveFilter.everything
     var commitBeingViewed: ViewedCommit? {
         didSet { if commitBeingViewed != nil { opened(.commit) } }
     }
@@ -253,6 +256,7 @@ final class AppModel {
             guard let project = projectBeingEdited else { return projectSettingsSection = .details }
             opened(.projectSettings)
             cancelNewProject()
+            showsArchive = false
             if destination != .project(project.id) { destination = .project(project.id) }
         }
     }
@@ -263,12 +267,20 @@ final class AppModel {
     var laneBeingRenamed: Lane? {
         didSet { if laneBeingRenamed != nil { opened(.laneRename) } }
     }
-    var lanePendingDeletion: Lane? {
-        didSet { if lanePendingDeletion != nil { opened(.laneDeletion) } }
+    /// The one question, before what can't be undone.
+    var question: Question? {
+        didSet { if question != nil { opened(.question) } }
     }
-    var taskPendingDeletion: TaskItem? {
-        didSet { if taskPendingDeletion != nil { opened(.taskDeletion) } }
+    /// Texts both changed, oldest first: nothing is written until one is picked (`Saves.swift`).
+    var conflicts: [OpenConflict] = [] {
+        didSet { if oldValue.isEmpty, !conflicts.isEmpty { opened(.conflict) } }
     }
+    /// Deleted tasks that can still come back.
+    @ObservationIgnored var deleting: [String: Task<Void, Never>] = [:]
+    var updateNews: UpdateNews? {
+        didSet { if updateNews == nil { updateDownload = nil } }
+    }
+    @ObservationIgnored var updateDownload: Task<Void, Never>?
     /// A connector whose last run asked a question, shown over the window until it's answered or
     /// put off (`AppModel+Connectors.swift`).
     var connectorAsking: ConnectorInfo? {
@@ -280,7 +292,17 @@ final class AppModel {
     var isCreatingModule = false {
         didSet { if isCreatingModule { opened(.newModule) } }
     }
-    var errorMessage: String?
+    /// Something was refused or went wrong: a message that stays until it is closed.
+    var errorMessage: String? {
+        didSet {
+            if let errorMessage {
+                toasts.show(Toast(id: "error", title: errorMessage, look: .error, stays: 0))
+                Self.announce(errorMessage)
+            } else {
+                toasts.dismiss("error")
+            }
+        }
+    }
 
     init(store: ProjectStore, storePath: String, defaults: UserDefaults) {
         self.store = store
@@ -358,7 +380,9 @@ final class AppModel {
                 guard self.dragging == nil, self.renamingTaskID == nil else { continue }
                 guard let version = try? self.store.dataVersion(), version != self.seenDataVersion else { continue }
                 self.seenDataVersion = version
+                let before = self.tasks
                 self.reload()
+                self.sayFinished(since: before)
             }
         }
     }
@@ -379,13 +403,14 @@ final class AppModel {
         spaceID.flatMap(project(withID:))
     }
 
-    /// New project or a project's settings lie over the page.
-    var hasPageOver: Bool { projectDraft != nil || projectBeingEdited != nil }
+    /// New project, a project's settings, or the Archive lies over the page.
+    var hasPageOver: Bool { projectDraft != nil || projectBeingEdited != nil || showsArchive }
 
     /// A page, a task, or a place was chosen, so what lies over the page goes.
     func closePagesOver() {
         cancelNewProject()
         projectBeingEdited = nil
+        showsArchive = false
     }
 
     /// The task panel shows over the page while a task is selected on Tasks, the Overview, or Modules.
@@ -510,6 +535,7 @@ final class AppModel {
     func reload() {
         // A read that fails leaves on screen what was loaded.
         guard let read = attempt({ try store.projects(includeArchived: false) }) else { return }
+        toasts.dismiss("store-failed")
         projects = read
         reloadPins()
         if case .project(let id) = destination, !projects.contains(where: { $0.id == id }) {
@@ -517,7 +543,7 @@ final class AppModel {
         }
         reloadTasks()
         // Without a project there is only the page that makes one.
-        if projects.isEmpty { beginNewProject() }
+        if projects.isEmpty, projectDraft == nil { beginNewProject() }
     }
 
     func reloadTasks() {
@@ -525,17 +551,21 @@ final class AppModel {
         storeRevision &+= 1
         switch destination {
         case .project(let id):
-            lanes = attempt { try store.lanes(projectId: id) } ?? []
-            labels = attempt { try store.labels(projectId: id) } ?? []
-            modules = attempt { try store.modules(projectId: id) } ?? []
-            tasks = attempt { try store.tasks(projectId: id) } ?? []
-            blockedTaskIDs = Set(attempt { try store.blockedTaskIds(projectId: id) } ?? [])
+            guard let read = attempt({
+                (try store.lanes(projectId: id), try store.labels(projectId: id), try store.modules(projectId: id),
+                 try store.tasks(projectId: id), try store.blockedTaskIds(projectId: id))
+            }) else { return }
+            (lanes, labels, modules, tasks) = (read.0, read.1, read.2, read.3)
+            blockedTaskIDs = Set(read.4)
         case .home, nil:
             lanes = []
             labels = []
             modules = []
-            tasks = projects.flatMap { project in attempt { try store.tasks(projectId: project.id) } ?? [] }
-            blockedTaskIDs = Set(attempt { try store.blockedTaskIds(projectId: nil) } ?? [])
+            guard let read = attempt({
+                (try projects.flatMap { try store.tasks(projectId: $0.id) }, try store.blockedTaskIds(projectId: nil))
+            }) else { return }
+            tasks = read.0
+            blockedTaskIDs = Set(read.1)
         }
         labelFilter = labelFilter.filter { id in labels.contains { $0.id == id } }
         laneFilter = laneFilter.filter { id in lanes.contains { $0.id == id } }
@@ -756,15 +786,15 @@ final class AppModel {
     // MARK: One thing open at a time
 
     enum Presentation {
-        case commit, search, newTask, addLink, themeEditor, iconEditor, manageProjects, archive, projectSettings
-        case projectDeletion, laneRename, laneDeletion, taskDeletion, moduleEditor, newModule, projectList
+        case commit, search, newTask, addLink, themeEditor, iconEditor, projectSettings
+        case projectDeletion, laneRename, question, conflict, moduleEditor, newModule, projectList
         case connectorQuestion, handOff, addPrototype
     }
 
     @ObservationIgnored private var isClosingPresentations = false
 
-    /// Closes everything that's open over the window except `kept`, which just opened. (An error
-    /// alert isn't closed: it reports something that already happened.)
+    /// Closes everything that's open over the window except `kept`, which just opened. (Texts
+    /// that wait to be picked stay.)
     private func opened(_ kept: Presentation) {
         guard !isClosingPresentations else { return }
         isClosingPresentations = true
@@ -775,12 +805,9 @@ final class AppModel {
         if kept != .addLink { taskAddingLink = nil }
         if kept != .themeEditor { themeEditorProjectID = nil }
         if kept != .iconEditor { iconEditorProjectID = nil }
-        if kept != .manageProjects { isManagingProjects = false }
-        if kept != .archive { archiveProjectID = nil }
         if kept != .projectDeletion { projectPendingDeletion = nil }
         if kept != .laneRename { laneBeingRenamed = nil }
-        if kept != .laneDeletion { lanePendingDeletion = nil }
-        if kept != .taskDeletion { taskPendingDeletion = nil }
+        if kept != .question { question = nil }
         if kept != .moduleEditor { moduleBeingEdited = nil }
         if kept != .newModule { isCreatingModule = false }
         if kept != .projectList { isShowingProjectList = false }
@@ -793,21 +820,25 @@ final class AppModel {
     /// rather than closing it.
     var isPresentingSomething: Bool {
         commitBeingViewed != nil || isSearching || taskDraft != nil || themeEditorProjectID != nil
-            || iconEditorProjectID != nil || isManagingProjects || archiveProjectID != nil
-            || projectPendingDeletion != nil || laneBeingRenamed != nil || lanePendingDeletion != nil
-            || taskPendingDeletion != nil || moduleBeingEdited != nil || isCreatingModule || isShowingProjectList
-            || connectorAsking != nil || handingOff != nil || isAddingPrototype || errorMessage != nil
+            || iconEditorProjectID != nil
+            || projectPendingDeletion != nil || laneBeingRenamed != nil
+            || question != nil || !conflicts.isEmpty || moduleBeingEdited != nil || isCreatingModule || isShowingProjectList
+            || connectorAsking != nil || handingOff != nil || isAddingPrototype
     }
 
-    /// Runs a store call. A failure is shown to the user (`errorMessage`) and returns nil, so callers
+    /// Runs a store call. A failure is shown to the user (a message) and returns nil, so callers
     /// only handle success. Internal, not private: the `AppModel+…` files use it too.
     @discardableResult
     func attempt<T>(_ operation: () throws -> T) -> T? {
         do {
             return try operation()
+        } catch CoreError.Storage(let message) {
+            reportStorage(message)
+        } catch let error as CoreCallError where error.isStorage {
+            reportStorage(error.message)
         } catch {
             errorMessage = error.userMessage
-            return nil
         }
+        return nil
     }
 }

@@ -770,8 +770,9 @@ extension AppModel {
 
     /// `12 tasks and 2 design pages go`.
     func goesWith(_ project: Project) -> String {
-        let archived = (try? store.archivedTasks(projectId: project.id))?.count ?? 0
-        let (tasks, pages) = (tasks(forProject: project.id).count + archived, canvases.pages(project).count)
+        // From the store: an archived project is not loaded.
+        let count = ((try? store.tasks(projectId: project.id))?.count ?? 0) + ((try? store.archivedTasks(projectId: project.id))?.count ?? 0)
+        let (tasks, pages) = (count, canvases.pages(project).count)
         let what = [tasks > 0 ? counted(tasks, "task") : "", pages > 0 ? counted(pages, "design page") : ""].filter { !$0.isEmpty }
         if what.isEmpty { return "Its columns and labels go" }
         return what.joined(separator: " and ") + (tasks + pages == 1 ? " goes" : " go")

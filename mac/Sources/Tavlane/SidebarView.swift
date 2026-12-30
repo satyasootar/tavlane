@@ -463,9 +463,17 @@ private struct SidebarFooter: View {
     let model: AppModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let news = model.updateNews { UpdateCard(model: model, news: news) }
+            icons
+        }
+        .animation(Motion.curve(0.16), value: model.updateNews == nil)
+    }
+
+    private var icons: some View {
         HStack(spacing: 2) {
             SettingsIcon()
-            SidebarIcon(symbol: "archivebox", help: "Archive") { model.openArchive() }
+            SidebarIcon(symbol: "archivebox", help: "Archive (⌥⌘P)", isSelected: model.showsArchive) { model.showsArchive ? model.showsArchive = false : model.openArchive() }
             ConnectorIcon(model: model)
             Spacer()
             SidebarIcon(symbol: "sidebar.left", help: "Hide Sidebar (⌘S)") { model.toggleSidebar() }
@@ -473,12 +481,6 @@ private struct SidebarFooter: View {
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
         .padding(.top, 2)
-    }
-}
-
-extension AppModel {
-    func openArchive() {
-        if let project = spaceProject { archiveProjectID = project.id }
     }
 }
 
@@ -583,9 +585,10 @@ struct SidebarRail: View {
                     .buttonStyle(SidebarIconStyle())
                     .help("\(task.agent) is working on \(task.title)")
             }
+            if let news = model.updateNews { SidebarIcon(symbol: "arrow.down.circle", help: news.title) { model.toggleSidebar() } }
             ConnectorIcon(model: model)
             SettingsIcon()
-            SidebarIcon(symbol: "archivebox", help: "Archive") { model.openArchive() }
+            SidebarIcon(symbol: "archivebox", help: "Archive (⌥⌘P)", isSelected: model.showsArchive) { model.showsArchive ? model.showsArchive = false : model.openArchive() }
             SidebarIcon(symbol: "sidebar.left", help: "Show Sidebar (⌘S)") { model.toggleSidebar() }
         }
         .padding(.bottom, 8)

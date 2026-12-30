@@ -81,9 +81,7 @@ struct AppCommands: Commands {
             Button("Export Project…") { withSpace { DataTransfer.exportProject($1, from: $0) } }
                 .keyboardShortcut("e", modifiers: [.command, .option])
                 .disabled(!hasSpace)
-            Button("Archived Tasks…") { withSpace { $0.archiveProjectID = $1.id } }
-                .disabled(!hasSpace)
-            Button("Manage Projects…") { model?.isManagingProjects = true }
+            Button("Archive…") { model?.openArchive() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(model == nil)
             Divider()

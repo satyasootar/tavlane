@@ -85,7 +85,7 @@ private final class UndoOnce {
 
 extension AppModel {
     /// The message for something done, with its Undo, which ⌘Z runs too.
-    func happened(_ id: String, _ title: String, buttons: [ToastButton] = [], stays: Double = 5, undo: (() -> Void)? = nil) {
+    func happened(_ id: String, _ title: String, text: String = "", buttons: [ToastButton] = [], stays: Double = 5, undo: (() -> Void)? = nil) {
         var all = buttons
         if let undo {
             let once = UndoOnce(undo)
@@ -99,7 +99,7 @@ extension AppModel {
                 manager?.removeAllActions(withTarget: once)
             })
         }
-        toasts.show(Toast(id: id, title: title, buttons: all, stays: stays))
+        toasts.show(Toast(id: id, title: title, text: text, buttons: all, stays: stays))
         Self.announce(title)
     }
 

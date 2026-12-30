@@ -52,7 +52,6 @@ struct TaskPictures: View {
     let model: AppModel
     let task: TaskItem
     let pictures: [TaskPicture]
-    @ViewState private var pending: TaskPicture?
 
     var body: some View {
         FlowLayout(spacing: 8) {
@@ -61,19 +60,16 @@ struct TaskPictures: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Open") { NSWorkspace.shared.open(URL(filePath: picture.path)) }
-                        Button("Delete…") { pending = picture }
+                        Button("Delete…") {
+                            model.question = Question(title: "Delete this picture?", text: "The file is deleted. This can't be undone.", button: "Delete") {
+                                model.attempt { try model.store.run("remove_attachment", ["task_id": task.id, "name": picture.name]) }
+                                model.reloadTasks()
+                            }
+                        }
                     }
                     .accessibilityLabel("Picture")
             }
         }
-        .confirmationDialog(
-            "Delete this picture?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending
-        ) { picture in
-            Button("Delete", role: .destructive) {
-                model.attempt { try model.store.run("remove_attachment", ["task_id": task.id, "name": picture.name]) }
-                model.reloadTasks()
-            }
-        } message: { _ in Text("The file is deleted. This can't be undone.") }
     }
 }
 

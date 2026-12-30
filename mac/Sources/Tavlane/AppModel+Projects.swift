@@ -56,7 +56,12 @@ extension AppModel {
         replaceProjectsLocally(moved)
     }
 
-    /// Every project, archived ones last, for Manage Projects.
+    func moveProject(_ project: Project, by offset: Int) {
+        guard let index = projects.firstIndex(where: { $0.id == project.id }), projects.indices.contains(index + offset) else { return }
+        moveProject(project.id, to: index + offset)
+    }
+
+    /// Every project, archived ones last.
     func allProjects() -> [Project] {
         attempt { try store.projects(includeArchived: true) } ?? []
     }

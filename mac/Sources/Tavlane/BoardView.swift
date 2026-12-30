@@ -702,7 +702,7 @@ struct LaneMenu: View {
             Divider()
             Button("Add a column") { model.isAddingLane = true }
             Divider()
-            Button("Delete column…", role: .destructive) { model.lanePendingDeletion = lane }
+            Button("Delete column", role: .destructive) { model.deleteLane(lane) }
         }
     }
 }

@@ -149,15 +149,15 @@ enum SnapshotRunner {
                 model.taskDraft = nil
             } name: { "new-work-item-\($0)" }
             await captureSheets(window: window, output: output) {
-                model.archiveProjectID = project.id
+                model.openArchive(.tasks)
             } dismiss: {
-                model.archiveProjectID = nil
+                model.showsArchive = false
             } name: { "archive-\($0)" }
             await captureSheets(window: window, output: output) {
-                model.isManagingProjects = true
+                model.openArchive()
             } dismiss: {
-                model.isManagingProjects = false
-            } name: { "manage-projects-\($0)" }
+                model.showsArchive = false
+            } name: { "archive-all-\($0)" }
             await checkLabelSettings(model: model, window: window, output: output)
         }
 
@@ -296,7 +296,7 @@ enum SnapshotRunner {
             let open = [
                 model.isSearching ? "search" : nil,
                 model.taskDraft != nil ? "new work item" : nil,
-                model.isManagingProjects ? "manage projects" : nil,
+                model.showsArchive ? "archive" : nil,
             ].compactMap(\.self)
             // The sheets differ in width (New work item is 640 points), which tells which one is up.
             let sheet = window.attachedSheet.map { "\(Int($0.frame.width)) wide" } ?? "none"
@@ -315,7 +315,7 @@ enum SnapshotRunner {
             try? await Task.sleep(for: .milliseconds(900))
             state(step)
         }
-        model.isManagingProjects = false
+        model.showsArchive = false
         model.taskDraft = nil
         model.isSearching = false
         try? await Task.sleep(for: .milliseconds(600))
@@ -519,7 +519,7 @@ enum SnapshotRunner {
         let created = model.tasks.contains { $0.title == title }
         log("CREATE Return, ⌘Return -> created \(created), window open \(model.taskDraft != nil)")
         if let task = model.tasks.first(where: { $0.title == title }) {
-            model.taskPendingDeletion = nil
+            model.question = nil
             model.deleteTask(task)
         }
         model.taskDraft = nil
@@ -738,16 +738,12 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(300))
         press("p", [.option, .command])
         try? await Task.sleep(for: .milliseconds(900))
-        log("PROJECTMENU ⌥⌘P -> manage \(model.isManagingProjects), sidebar \(model.projects.map(\.name)), archived \(model.allProjects().filter(\.archived).map(\.name))")
-        if let sheet = window.attachedSheet {
-            capture(sheet, to: output.appending(path: "manage-projects-light.png"))
-        } else {
-            log("SNAPSHOT no manage projects sheet")
-        }
+        log("PROJECTMENU ⌥⌘P -> archive \(model.showsArchive), sidebar \(model.projects.map(\.name)), archived \(model.allProjects().filter(\.archived).map(\.name))")
+        capture(window, to: output.appending(path: "archive-project-light.png"))
         model.restoreProject(archived)
         try? await Task.sleep(for: .milliseconds(300))
         log("PROJECTMENU restore -> sidebar \(model.projects.map(\.name))")
-        model.isManagingProjects = false
+        model.showsArchive = false
         try? await Task.sleep(for: .milliseconds(500))
         model.destination = .project(first.id)
         model.projectTab = .workItems
@@ -879,15 +875,15 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(500))
         let archived = model.archivedTasks(forProject: project.id).contains { $0.id == shown.id }
         log("ARCHIVE menu -> off the board \(!model.tasks.contains { $0.id == shown.id }), in archive \(archived)")
-        model.archiveProjectID = project.id
+        model.openArchive(.tasks)
         try? await Task.sleep(for: .milliseconds(800))
-        if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }), let sheet = window.attachedSheet {
-            capture(sheet, to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_SNAPSHOT"] ?? "/tmp")
+        if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
+            capture(window, to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_SNAPSHOT"] ?? "/tmp")
                 .appending(path: "archived-items-light.png"))
         } else {
-            log("SNAPSHOT no archive sheet")
+            log("SNAPSHOT no window for the archive")
         }
-        model.archiveProjectID = nil
+        model.showsArchive = false
         try? await Task.sleep(for: .milliseconds(400))
         model.restoreTask(shown)
         log("ARCHIVE restore -> back on the board \(model.tasks.contains { $0.id == shown.id })")

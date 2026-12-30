@@ -11,6 +11,8 @@ import SwiftUI
 struct MarkdownEditor: NSViewRepresentable {
     @Binding var text: String
     var placeholder = ""
+    /// Shows the text for reading: it can be selected and copied.
+    var isReadOnly = false
     /// The editor's own bounds: it grows with its text between these and scrolls past the cap.
     /// (Sizing the view itself keeps it top aligned; a `.frame` around it would center it.)
     /// Without a `maxHeight` it is always as tall as its text.
@@ -40,6 +42,7 @@ struct MarkdownEditor: NSViewRepresentable {
         view.delegate = context.coordinator
         view.coordinator = context.coordinator
         view.isRichText = false
+        view.isEditable = !isReadOnly
         view.allowsUndo = true
         view.drawsBackground = false
         view.isAutomaticQuoteSubstitutionEnabled = false
@@ -308,7 +311,7 @@ final class MarkdownTextView: NSTextView {
 
     /// A press on a checklist's box turns it, without starting to edit.
     private func toggleBox(at point: NSPoint) -> Bool {
-        guard let layoutManager, let textContainer, textStorage?.length ?? 0 > 0 else { return false }
+        guard isEditable, let layoutManager, let textContainer, textStorage?.length ?? 0 > 0 else { return false }
         let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
         guard layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)

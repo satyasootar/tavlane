@@ -57,7 +57,9 @@ import SwiftUI
         guard let base, let edited, edited != base else { return }
         // `base` first: the save shows the task again, which loads these texts.
         self.base = edited
-        model?.save(edited, from: base)
+        guard let model, !model.saveTexts(edited, from: base, again: { [weak self] in self?.save() }) else { return }
+        // Not saved: what was typed stays, and is tried again.
+        self.base = base
     }
 
     func putTitleBack() {

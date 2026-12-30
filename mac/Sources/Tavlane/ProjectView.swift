@@ -72,7 +72,12 @@ struct WorkItemsView: View {
         if model.hasActiveFilters && !model.tasks.contains(where: model.matchesFilters) {
             NoMatches(model: model)
         } else {
-            view
+            view.overlay {
+                // The Calendar's empty month says enough.
+                if model.tasks.isEmpty, model.addingTaskInLaneID == nil, layout != .calendar, let project = model.selectedProject {
+                    NoTasks(model: model, project: project)
+                }
+            }
         }
     }
 

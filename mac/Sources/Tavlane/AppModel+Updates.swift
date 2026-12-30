@@ -19,41 +19,34 @@ extension AppModel {
         checkForUpdates(quiet: true)
     }
 
-    /// Looks for a newer release and offers to install it. Quiet (the launch check) says nothing
+    /// Only a real app bundle in a folder we can write to is swapped: a bare executable's "bundle" is the
+    /// folder it sits in, and an app opened from its disk image is read-only.
+    static var canInstallUpdates: Bool {
+        let app = Bundle.main.bundleURL
+        return app.pathExtension == "app" && FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path)
+    }
+
+    /// Looks for a newer release, which the card in the sidebar offers. Quiet (the launch check) says nothing
     /// unless there is one.
     func checkForUpdates(quiet: Bool) {
-        guard !isCheckingForUpdates else { return }
+        // One that is downloading or ready is on its card already.
+        guard !isCheckingForUpdates, updateDownload == nil else { return revealSidebar() }
         isCheckingForUpdates = true
         Task {
-            defer { self.isCheckingForUpdates = false }
-            let current = Self.currentVersion
-            let newest: AppUpdate?
+            defer { isCheckingForUpdates = false }
             do {
-                newest = try await Self.newestUpdate(after: current)
+                let update = try await Self.newestUpdate(after: Self.currentVersion)
+                defaults.set(Date.now.timeIntervalSince1970, forKey: SettingKey.lastUpdateCheckAt)
+                if let update {
+                    updateNews = .available(update)
+                    if !quiet { revealSidebar() }
+                } else if !quiet {
+                    happened("update-checked", "Tavlane is up to date. You have version \(Self.currentVersion).")
+                }
             } catch {
-                if !quiet { Self.ask("Couldn’t check for updates", error.localizedDescription) }
-                return
-            }
-            self.defaults.set(Date.now.timeIntervalSince1970, forKey: SettingKey.lastUpdateCheckAt)
-            guard let update = newest else {
-                if !quiet { Self.ask("Tavlane is up to date", "You have version \(current).") }
-                return
-            }
-            // Only a real app bundle in a folder we can write to is swapped: a bare executable's
-            // "bundle" is the folder it sits in, and an app opened from its disk image is read-only.
-            let app = Bundle.main.bundleURL
-            let canInstall = app.pathExtension == "app"
-                && FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path)
-            let detail = canInstall
-                ? "Tavlane will download the new version, close, and start again. Your data stays where it is."
-                : "Tavlane can’t write to its own folder, so download the new version and replace the app. Your data stays where it is."
-            guard Self.ask("Tavlane \(update.version) is available", "You have version \(current). \(detail)",
-                           buttons: [canInstall ? "Install and Restart" : "Open Download Page", "Later"])
-            else { return }
-            if canInstall {
-                await self.install(update, over: app.path)
-            } else if let page = URL(string: update.pageUrl) {
-                NSWorkspace.shared.open(page)
+                if !quiet {
+                    toasts.show(Toast(id: "update-checked", title: "Couldn’t check for updates", look: .error, details: error.localizedDescription, stays: 0))
+                }
             }
         }
     }
@@ -72,18 +65,46 @@ extension AppModel {
         return newerRelease(releaseJson: String(decoding: data, as: UTF8.self), current: current, asset: "Tavlane.dmg")
     }
 
-    /// Downloads and checks the DMG, starts the script that swaps the app, and quits so it can.
-    // ponytail: no progress or Cancel while the DMG (about 6 MB) downloads; add a sheet if it grows.
-    private func install(_ update: AppUpdate, over appPath: String) async {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "Tavlane-update", directoryHint: .isDirectory)
+    /// Downloads and checks the DMG, with its progress on the card.
+    func downloadUpdate(_ update: AppUpdate) {
+        guard Self.canInstallUpdates else {
+            if let page = URL(string: update.pageUrl) { NSWorkspace.shared.open(page) }
+            return
+        }
+        updateNews = .downloading(update, 0)
+        updateDownload = Task {
+            do {
+                let folder = FileManager.default.temporaryDirectory.appending(path: "Tavlane-update", directoryHint: .isDirectory)
+                // What the last update left behind.
+                try? FileManager.default.removeItem(at: folder)
+                try FileManager.default.createDirectory(
+                    at: folder.appending(path: "mount", directoryHint: .isDirectory), withIntermediateDirectories: true)
+                try await Self.download(update, to: folder.appending(path: "Tavlane.dmg")) { [weak self] part in
+                    Task { @MainActor in
+                        if let self, case .downloading = self.updateNews { self.updateNews = .downloading(update, part) }
+                    }
+                }
+                if Task.isCancelled { return }
+                updateNews = .ready(update, folder)
+            } catch {
+                if Task.isCancelled { return }
+                updateDownload = nil
+                updateNews = .failed(update, error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelUpdate(_ update: AppUpdate) {
+        updateDownload?.cancel()
+        updateDownload = nil
+        updateNews = .available(update)
+    }
+
+    /// Starts the script that swaps the app, and quits so it can. Only Restart on the card comes here.
+    func installUpdate(from folder: URL) {
         do {
-            // What the last update left behind.
-            try? FileManager.default.removeItem(at: folder)
-            try FileManager.default.createDirectory(
-                at: folder.appending(path: "mount", directoryHint: .isDirectory), withIntermediateDirectories: true)
-            try await Self.download(update, to: folder.appending(path: "Tavlane.dmg"))
             let script = folder.appending(path: "install.sh")
-            try Self.installScript(app: appPath, folder: folder.path, processID: ProcessInfo.processInfo.processIdentifier)
+            try Self.installScript(app: Bundle.main.bundleURL.path, folder: folder.path, processID: ProcessInfo.processInfo.processIdentifier)
                 .write(to: script, atomically: true, encoding: .utf8)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -91,20 +112,22 @@ extension AppModel {
             try process.run()
             NSApp.terminate(nil)
         } catch {
-            Self.ask("The update couldn’t be installed", error.localizedDescription)
+            errorMessage = "The update couldn’t be installed: \(error.localizedDescription)"
         }
     }
 
     /// Writes the update's DMG to `file`, unless it doesn't match the SHA-256 the release states: a
-    /// download that doesn't match is refused before it reaches the disk.
-    // ponytail: the whole DMG is held in memory to hash it; download to a file and hash in pieces if it gets big.
-    private static func download(_ update: AppUpdate, to file: URL) async throws {
+    /// download that doesn't match is refused.
+    // ponytail: the whole DMG (about 6 MB) is held in memory to hash it; hash in pieces if it gets big.
+    private static func download(_ update: AppUpdate, to file: URL, told: @escaping @Sendable (Double) -> Void) async throws {
         guard let url = URL(string: update.downloadUrl) else { throw failure("The update’s download address isn’t a URL.") }
         var request = URLRequest(url: url)
         request.setValue("Tavlane", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (saved, response) = try await URLSession.shared.download(for: request, delegate: DownloadProgress(told: told))
+        defer { try? FileManager.default.removeItem(at: saved) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw failure("The download answered with status \(status).") }
+        let data = try Data(contentsOf: saved)
         let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard update.sha256.isEmpty || actual.caseInsensitiveCompare(update.sha256) == .orderedSame else {
             throw failure("The downloaded update doesn’t match the release’s checksum, so it wasn’t installed.")
@@ -146,15 +169,16 @@ extension AppModel {
     private static func failure(_ message: String) -> NSError {
         NSError(domain: "Tavlane.Update", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
+}
 
-    /// An alert with `buttons` (OK when there are none). True when the first one was pressed.
-    // ponytail: NSAlert instead of a Presentation case; make it model state if it ever needs to swap with other sheets
-    @discardableResult
-    private static func ask(_ title: String, _ detail: String, buttons: [String] = []) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = detail
-        for button in buttons { alert.addButton(withTitle: button) }
-        return alert.runModal() == .alertFirstButtonReturn
+/// Follows how much of a download is there.
+private nonisolated final class DownloadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let told: @Sendable (Double) -> Void
+    private var watch: NSKeyValueObservation?
+
+    init(told: @escaping @Sendable (Double) -> Void) { self.told = told }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        watch = task.progress.observe(\.fractionCompleted) { [told] progress, _ in told(progress.fractionCompleted) }
     }
 }

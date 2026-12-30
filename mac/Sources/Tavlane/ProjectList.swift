@@ -51,7 +51,7 @@ struct ProjectList: View {
                     command("Edit theme", "paintpalette", "⇧⌘T") { model.editTheme(of: project) }
                     command("Project settings", "slider.horizontal.3", "⌥⌘,") { model.projectBeingEdited = project }
                 }
-                command("Manage projects", "folder", "⌥⌘P") { model.isManagingProjects = true }
+                command("Archive", "archivebox", "⌥⌘P") { model.openArchive() }
             }
             .padding(6)
         }

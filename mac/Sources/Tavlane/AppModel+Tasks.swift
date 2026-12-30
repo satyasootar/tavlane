@@ -102,7 +102,11 @@ extension AppModel {
     /// Deletes at once, or asks first when "Ask before deleting tasks" is on.
     func requestDelete(_ task: TaskItem) {
         if defaults.bool(forKey: SettingKey.confirmDeletes) {
-            taskPendingDeletion = task
+            question = Question(
+                title: "Delete \(identifier(of: task))?",
+                text: "Its history and files go too. You can undo this for 10 seconds, or archive it and keep everything.",
+                button: "Delete", instead: ("Archive instead", { [self] in archiveTask(task) })
+            ) { [self] in deleteTask(task) }
         } else {
             deleteTask(task)
         }
@@ -131,12 +135,6 @@ extension AppModel {
 
     func archivedTasks(forProject projectID: String) -> [TaskItem] {
         attempt { try store.archivedTasks(projectId: projectID) } ?? []
-    }
-
-    func deleteTask(_ task: TaskItem) {
-        attempt { try store.deleteTask(id: task.id) }
-        reloadTasks()
-        reloadPins()
     }
 
     // MARK: Item links

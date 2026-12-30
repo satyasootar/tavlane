@@ -14,12 +14,8 @@ struct TavlaneApp: App {
                     ContentView(model: model)
                         .runsTestTools(model)
                 case .failed(let message):
-                    ContentUnavailableView(
-                        "Can’t Open Your Data",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(message)
-                    )
-                    .frame(minWidth: 480, minHeight: 320)
+                    FailedPage(path: Launch.storePath, message: message) { launch = Launch.start() }
+                        .id(message)
                 }
             }
             .modifier(Themed())
@@ -93,9 +89,11 @@ enum Launch {
         return defaults
     }()
 
+    static var storePath: String { testStore ?? defaultStorePath() }
+
     static func start() -> Launch {
         let environment = ProcessInfo.processInfo.environment
-        let path = testStore ?? defaultStorePath()
+        let path = storePath
         // Test runs keep connector secrets in a file beside their store, never in the Keychain.
         if testStore != nil { setenv("TAVLANE_SECRETS", "file", 1) }
         do {

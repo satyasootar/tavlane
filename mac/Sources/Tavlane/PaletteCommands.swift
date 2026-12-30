@@ -37,8 +37,8 @@ struct PaletteCommand: Identifiable {
             PaletteCommand(id: "home", title: "Go to Home", symbol: "house", shortcut: "⌘0") { $0.destination = .home },
             PaletteCommand(id: "all-projects", title: "All Projects…", symbol: "list.bullet", shortcut: "⌘P",
                            keywords: "list switch go projects") { $0.showProjectList() },
-            PaletteCommand(id: "manage", title: "Manage Projects…", symbol: "folder.badge.gearshape", shortcut: "⌥⌘P",
-                           keywords: "archive restore reorder") { $0.isManagingProjects = true },
+            PaletteCommand(id: "archive-page", title: "Open the Archive", symbol: "archivebox", shortcut: "⌥⌘P",
+                           keywords: "archived restore deleted projects tasks designs manage") { $0.openArchive() },
             PaletteCommand(
                 id: "sidebar", title: model.isSidebarVisible ? "Hide Sidebar" : "Show Sidebar",
                 symbol: "sidebar.left", shortcut: "⌘S", keywords: "toggle"
@@ -82,8 +82,6 @@ struct PaletteCommand: Identifiable {
                                keywords: "key labels") { $0.projectBeingEdited = project },
                 PaletteCommand(id: "module", title: "New Module in \(name)…", symbol: "shippingbox", shortcut: "⌃⌘M",
                                keywords: "create") { $0.newModule(in: project) },
-                PaletteCommand(id: "archived-items", title: "Archived Work Items in \(name)…", symbol: "archivebox",
-                               keywords: "restore") { $0.archiveProjectID = project.id },
                 PaletteCommand(id: "archive", title: "Archive \(name)", symbol: "archivebox", shortcut: "⌃⌘A") {
                     $0.archiveProject(project)
                 },

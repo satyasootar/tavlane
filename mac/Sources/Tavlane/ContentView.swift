@@ -99,6 +99,11 @@ struct ContentView: View {
                     .transition(.pop)
             }
         }
+        // Over New task too, whose errors are messages.
+        .overlay(alignment: .bottom) {
+            ToastHost(queue: model.toasts).padding(.leading, !hasSidebar ? 0 : isFull ? width : Sidebar.railWidth)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.finishDeletes() }
         .sheet(isPresented: Binding(get: { model.isAddingPrototype }, set: { model.isAddingPrototype = $0 })) {
             if let project = model.selectedProject { AddPrototypeSheet(model: model, project: project) }
         }
@@ -147,7 +152,9 @@ private struct TitleStrip: View {
         let scheme = tint == .window ? model.spaceScheme(tint: tint) ?? systemScheme : systemScheme
         let ink = tint == .window ? model.sidebarInk(tint: tint, scheme: scheme, contrast: contrast) : .plain
         HStack(spacing: 8) {
-            if model.projectDraft != nil {
+            if model.showsArchive {
+                Text("Archive").foregroundStyle(ink.title)
+            } else if model.projectDraft != nil {
                 if !model.projects.isEmpty { Text("New project").foregroundStyle(ink.title) }
             } else if let project = model.selectedProject {
                 Text(project.name)
@@ -308,6 +315,9 @@ private struct PageCard: View {
             .overlay {
                 if let draft = model.projectDraft { NewProjectPage(model: model, draft: draft).transition(.pageEnter) }
             }
+            .overlay {
+                if model.showsArchive { ArchivePage(model: model).transition(.pageEnter) }
+            }
             .animation(Motion.enter, value: model.showsTaskPage)
             .animation(Motion.enter, value: model.hasPageOver)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -324,7 +334,6 @@ private struct PageCard: View {
                         if let request = model.handingOff { HandOffPanel(model: model, request: request) { model.handingOff = nil } }
                     }
             }
-            .overlay(alignment: .bottom) { ToastHost(queue: model.toasts) }
             .background(Tone.page)
             .clipShape(card)
             .overlay {
@@ -450,15 +459,9 @@ private struct ProjectPrompts: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $model.isManagingProjects) {
-                ManageProjectsView(model: model)
-            }
-            .sheet(item: Binding(
-                get: { model.archiveProjectID.flatMap(model.project(withID:)).map(EditedProject.init) },
-                set: { model.archiveProjectID = $0?.project.id }
-            )) { shown in
-                ArchivedTasksView(model: model, project: shown.project)
-            }
+            .sheet(item: $model.question) { QuestionSheet(question: $0) }
+            // It closes only as one is picked.
+            .sheet(item: Binding(get: { model.conflicts.first }, set: { _ in })) { ConflictSheet(model: model, conflict: $0).id($0.id) }
     }
 }
 
@@ -476,15 +479,6 @@ private struct LanePrompts: ViewModifier {
             .onChange(of: model.laneBeingRenamed?.id) {
                 renamedLaneName = model.laneBeingRenamed?.name ?? ""
             }
-            .confirmationDialog(
-                "Delete the “\(model.lanePendingDeletion?.name ?? "")” lane?",
-                isPresented: isPresent(model, \.lanePendingDeletion),
-                presenting: model.lanePendingDeletion
-            ) { lane in
-                Button("Delete Lane", role: .destructive) { model.deleteLane(lane) }
-            } message: { lane in
-                Text("Its tasks move to “\(model.laneReceivingTasks(from: lane)?.name ?? "")”.")
-            }
     }
 }
 
@@ -493,20 +487,6 @@ private struct TaskAndErrorPrompts: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(
-                "Delete “\(model.taskPendingDeletion?.title ?? "")”?",
-                isPresented: isPresent(model, \.taskPendingDeletion),
-                presenting: model.taskPendingDeletion
-            ) { task in
-                Button("Delete Task", role: .destructive) { model.deleteTask(task) }
-            } message: { _ in
-                Text("You can’t undo this. Turn off this question in Settings > General.")
-            }
-            .alert("Something Went Wrong", isPresented: isPresent(model, \.errorMessage), presenting: model.errorMessage) { _ in
-                Button("OK") {}
-            } message: { message in
-                Text(message)
-            }
             .alert(
                 model.connectorAsking?.question?.title ?? "",
                 isPresented: isPresent(model, \.connectorAsking),

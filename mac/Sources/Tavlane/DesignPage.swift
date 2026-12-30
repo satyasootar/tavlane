@@ -298,7 +298,7 @@ private struct PageMenu: View {
             .fixedSize(horizontal: false, vertical: true)
             if !all.isEmpty { Rectangle().fill(Tone.line).frame(height: 1).padding(.vertical, 6) }
             command("New page", "plus") { pages.create(project) }
-            command("Archived pages", "archivebox") { model.archiveProjectID = project.id }
+            command("Archived pages", "archivebox") { model.openArchive(.designs) }
         }
         .padding(6)
         .frame(width: 280)

@@ -87,6 +87,7 @@ extension AppModel {
     func beginNewProject() {
         pager.finishPending(model: self)
         projectBeingEdited = nil
+        if !projects.isEmpty { showsArchive = false }
         isShowingProjectList = false
         guard projectDraft == nil else { return }
         projectDraft = keptProject ?? Project(

@@ -1,4 +1,5 @@
 import Foundation
+import TavlaneCore
 
 /// Daily JSON exports next to the data file, so a bad import or a slip of the mouse can be undone.
 enum Backups {
@@ -37,10 +38,36 @@ enum Backups {
         }
     }
 
+    /// The backups beside the store, the newest first.
+    static func files(for storePath: String) -> [URL] { files(in: folder(for: storePath)) }
+
+    private static func files(in folder: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    /// Makes a new store from a backup. The file that can't be opened is renamed and kept beside it.
+    static func restore(_ backup: URL, to storePath: String) throws {
+        let files = FileManager.default
+        let fresh = storePath + ".restoring"
+        let parts = ["", "-wal", "-shm"]
+        // What a restore that didn't finish left behind.
+        for part in parts where files.fileExists(atPath: fresh + part) { try files.removeItem(atPath: fresh + part) }
+        let json = try String(contentsOf: backup, encoding: .utf8)
+        do {
+            // Closed again at the end of this block, before its file moves.
+            let store = try ProjectStore.open(path: fresh)
+            _ = try store.importJson(json: json, mode: .replace)
+        }
+        let now = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "-")
+        for (from, to) in [(storePath, "\(storePath).unreadable-\(now)"), (fresh, storePath)] {
+            for part in parts where files.fileExists(atPath: from + part) { try files.moveItem(atPath: from + part, toPath: to + part) }
+        }
+    }
+
     private static func prune(_ folder: URL) {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        let backups = files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
-        for old in backups.dropFirst(kept) {
+        for old in files(in: folder).dropFirst(kept) {
             try? FileManager.default.removeItem(at: old)
         }
     }

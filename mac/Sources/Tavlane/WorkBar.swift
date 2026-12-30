@@ -280,13 +280,10 @@ struct NoMatches: View {
     let model: AppModel
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text("No task fits the filters").font(Typo.strong)
-            Text("Take a filter away to see more.").foregroundStyle(Tone.text2)
-            Button("Clear filters") { model.clearFilters() }
-                .control()
-                .padding(.top, 8)
+        EmptyState(symbol: "line.3.horizontal.decrease", line: "Nothing matches",
+                   help: "Clear the filter to see all \(counted(model.tasks.count, "task")).") {
+            Button("Clear the filter") { model.clearFilters() }.control()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxHeight: .infinity)
     }
 }
