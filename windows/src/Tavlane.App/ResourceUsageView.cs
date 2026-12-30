@@ -1,5 +1,7 @@
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Tavlane.Core;
 
 namespace Tavlane.App;
@@ -12,9 +14,27 @@ internal static class ResourceUsageView
 {
     public static string Size(long bytes) => $"{bytes / 1048576.0:N1} MB";
 
-    public static TextBlock Memory()
+    /// The last 40 readings, kept while Settings are closed, so the charts don't start empty again.
+    private static readonly Queue<(long Memory, double Cpu)> readings = new();
+    private const double ChartWidth = 112, ChartHeight = 30;
+
+    /// Two small charts, each with its value now: memory, and the processor.
+    public static FrameworkElement Memory()
     {
-        var process = Ui.Text("", 13, null, Ui.TextSecondary).Id("resource-process");
+        var process = Ui.Text("", 13, FontWeights.Medium).Id("resource-process");
+        var processor = Ui.Text("", 13, FontWeights.Medium);
+        var (memoryChart, drawMemory) = Chart(Ui.Accent);
+        var (cpuChart, drawCpu) = Chart(Ui.TextSecondary);
+        void Draw()
+        {
+            if (readings.Count == 0) return;
+            var last = readings.Last();
+            process.Text = Size(last.Memory);
+            processor.Text = $"{last.Cpu:N1}%";
+            // Memory counts from 0 with room over its peak; the processor's chart is never under 10 percent high.
+            drawMemory(readings.Select(reading => (double)reading.Memory).ToList(), readings.Max(reading => reading.Memory) * 1.25);
+            drawCpu(readings.Select(reading => reading.Cpu).ToList(), Math.Max(10, readings.Max(reading => reading.Cpu)));
+        }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         var reading = false;
         async Task Read()
@@ -24,7 +44,9 @@ internal static class ResourceUsageView
             try
             {
                 var sample = await ResourceUsage.ProcessAsync();
-                process.Text = $"{Size(sample.Memory)}, processor {sample.Cpu:N1}%";
+                readings.Enqueue(sample);
+                if (readings.Count > 40) readings.Dequeue();
+                Draw();
             }
             finally { reading = false; }
         }
@@ -32,10 +54,35 @@ internal static class ResourceUsageView
         process.Loaded += (_, _) =>
         {
             timer.Start();
+            Draw();
             _ = Read();
         };
         process.Unloaded += (_, _) => timer.Stop();
-        return process;
+        FrameworkElement Part(string name, TextBlock value, FrameworkElement chart) =>
+            Ui.Column(4, Ui.Columns("*,auto", Ui.Small(name, Ui.TextTertiary).Align(vertical: VerticalAlignment.Bottom), value), chart).Width(ChartWidth);
+        return Ui.Row(20, Part("Memory", process, memoryChart), Part("Processor", processor, cpuChart));
+    }
+
+    /// A line over its own thin fill on a base line, newest at the right.
+    private static (FrameworkElement Element, Action<IReadOnlyList<double>, double> Draw) Chart(Brush ink)
+    {
+        var fill = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = ink, Opacity = 0.16 };
+        var line = new Microsoft.UI.Xaml.Shapes.Polyline { Stroke = ink, StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round };
+        var canvas = new Canvas { Width = ChartWidth, Height = ChartHeight, Children = { fill, line } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(canvas, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return (new Border { Child = canvas, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1) }, (values, top) =>
+        {
+            const double step = ChartWidth / 39;
+            var points = new PointCollection();
+            // One reading is a short level line, so the chart is never empty.
+            if (values.Count == 1) points.Add(new(ChartWidth - step, Y(values[0])));
+            for (var at = 0; at < values.Count; at++) points.Add(new(ChartWidth - (values.Count - 1 - at) * step, Y(values[at])));
+            var area = new PointCollection { new(points[0].X, ChartHeight) };
+            foreach (var point in points) area.Add(point);
+            area.Add(new(ChartWidth, ChartHeight));
+            (line.Points, fill.Points) = (points, area);
+            double Y(double value) => 1 + (ChartHeight - 2) * (1 - Math.Clamp(value / Math.Max(top, 0.001), 0, 1));
+        });
     }
 
     /// The total with a button that shows `lines`, what it is made of, under the row.

@@ -41,6 +41,8 @@ public sealed class App : Application, IXamlMetadataProvider
     private string? Open(Launch launch, AppSettings settings)
     {
         ProjectStore store;
+        // The data of the other version could not be copied at the start: once more, or an empty store would be made.
+        if (launch.Problem is not null && ProjectStore.ReadyDefault().Problem is { } still) return still;
         try
         {
             store = ProjectStore.Open(launch.StorePath);
@@ -70,7 +72,7 @@ public sealed class App : Application, IXamlMetadataProvider
             _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
         };
         var failed = new Window { Title = "Tavlane", ExtendsContentIntoTitleBar = true };
-        AppIcon.Apply(failed, settings);
+        AppIcon.Apply(failed);
         MainWindow.ColorButtons(failed);
         var page = new Grid { Background = Ui.PageBackground, RequestedTheme = Ui.IsDark ? ElementTheme.Dark : ElementTheme.Light };
         var folder = Path.GetDirectoryName(Path.GetFullPath(launch.StorePath)) ?? ".";

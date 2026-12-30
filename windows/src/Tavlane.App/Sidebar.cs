@@ -16,7 +16,7 @@ public sealed class SidebarView
     private readonly Grid root = new();
     private readonly Grid pages = new();
     private readonly Grid bottomBar = new() { Height = 28 };
-    private readonly Grid rail = new() { Width = Sidebar.RailWidth };
+    private readonly Grid rail = new() { Width = Sidebar.RailWidth, HorizontalAlignment = HorizontalAlignment.Left };
     /// The sidebar's side padding, and a row's height.
     private const double Pad = 8;
     private const double RowHeight = 30;
@@ -99,7 +99,21 @@ public sealed class SidebarView
         root.Background = page ? Ui.WindowBackground : null;
         root.BorderBrush = page ? Ui.Line : null;
         root.BorderThickness = new Thickness(0, 0, page ? 1 : 0, 0);
+        // The project's theme, as behind the pinned sidebar.
+        var ground = shell.PeekGround.Element;
+        if (page == root.Children.Contains(ground)) return;
+        if (page)
+        {
+            Grid.SetRowSpan(ground, 3);
+            root.Children.Insert(0, ground);
+        }
+        else root.Children.Remove(ground);
     }
+
+    /// The keyboard goes on from the button that takes the place of the one just pressed.
+    internal void FocusToggle(bool pinned) => (pinned ? hideButton : showButton)?.Focus(FocusState.Programmatic);
+    private Button? hideButton;
+    private Button? showButton;
 
     public void ApplyTheme()
     {
@@ -257,7 +271,7 @@ public sealed class SidebarView
         var shows = new System.Text.StringBuilder(96);
         parts.Append(dark).Append('|').Append(Ui.AccentColor).Append('|').Append(shell.Backdrop.IsOn).Append('|').Append(Model.Destination).Append('|').Append(Model.ProjectTab).Append('|').Append(Model.ShowsSettings).Append(Model.ShowsArchive).Append(Model.ShowsProjectSettings).Append(Model.ShowsNewProject)
             .Append('|').Append(currentId).Append('|').Append(Pager.AnchorId).Append('|').Append(Pager.NeighborId).Append('|').Append(Pager.Direction)
-            .Append('|').Append(Model.RenamingProjectId).Append('|').Append(Model.IsSidebarVisible)
+            .Append('|').Append(Model.RenamingProjectId)
             .Append('|').Append(folded).Append('|').Append(showPlanning).Append('|');
         foreach (var p in Model.Projects)
         {
@@ -1042,6 +1056,7 @@ public sealed class SidebarView
         bottomBar.Children.Add(settings);
         bottomBar.Children.Add(archive);
         bottomBar.Children.Add(hide);
+        hideButton = hide;
     }
 
     /// The strip shown in place of a hidden sidebar: Search, New task, Home, the project's pages, what
@@ -1147,7 +1162,8 @@ public sealed class SidebarView
             if (Model.ShowsArchive) Model.CloseArchive();
             else shell.OpenArchive();
         }, "rail-archive", Model.ShowsArchive));
-        atBottom.Children.Add(Icon(LineIcon.Sidebar, "Show sidebar (Ctrl S)", shell.ToggleSidebar, "rail-show"));
+        showButton = Icon(LineIcon.Sidebar, "Show sidebar (Ctrl S)", shell.ToggleSidebar, "rail-show");
+        atBottom.Children.Add(showButton);
         KeepFocus(focused, made);
     }
 

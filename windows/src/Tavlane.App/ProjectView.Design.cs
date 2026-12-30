@@ -291,6 +291,8 @@ public sealed partial class ProjectView
     {
         var style = Ui.UsesTintedOverlays ? Ui.OverlayStyle<FlyoutPresenter>() : new Style(typeof(FlyoutPresenter));
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        // A style of its own takes the system's place: without this the corners are square.
+        style.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(10)));
         style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0.0));
         style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 480.0));
         return style;

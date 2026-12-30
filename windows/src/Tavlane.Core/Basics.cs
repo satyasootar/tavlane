@@ -420,6 +420,12 @@ public static class AgentSetUp
             "claude" => Path.Combine(In("CLAUDE_CONFIG_DIR", ""), ".claude.json"),
             "codex" => Path.Combine(In("CODEX_HOME", ".codex"), "config.toml"),
             "gemini" => Path.Combine(home, ".gemini", "settings.json"),
+            "qwen" => Path.Combine(home, ".qwen", "settings.json"),
+            "copilot" => Path.Combine(home, ".copilot", "mcp-config.json"),
+            "windsurf" => Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"),
+            "opencode" => Path.Combine(In("XDG_CONFIG_HOME", ".config"), "opencode", "opencode.json"),
+            "vscode" => Path.Combine(In("APPDATA", Path.Combine("AppData", "Roaming")), "Code", "User", "mcp.json"),
+            "claude-desktop" => Path.Combine(In("APPDATA", Path.Combine("AppData", "Roaming")), "Claude", "claude_desktop_config.json"),
             _ => Path.Combine(home, ".cursor", "mcp.json"),
         };
         try
@@ -444,7 +450,7 @@ public static class AgentSetUp
 
     /// Claude Code keeps servers for everything at the top and for one folder under that folder.
     private static bool Has(System.Text.Json.JsonElement at) => at.ValueKind == System.Text.Json.JsonValueKind.Object && at.EnumerateObject().Any(entry =>
-        entry.NameEquals("mcpServers") && entry.Value.ValueKind == System.Text.Json.JsonValueKind.Object
+        (entry.NameEquals("mcpServers") || entry.NameEquals("servers") || entry.NameEquals("mcp")) && entry.Value.ValueKind == System.Text.Json.JsonValueKind.Object
             ? entry.Value.EnumerateObject().Any(server => Names(server.Name) || Names(server.Value.GetRawText()))
             : Has(entry.Value));
 }
@@ -457,6 +463,22 @@ public static class McpCommand
     public static string Codex(string executablePath) => $"codex mcp add tavlane -- \"{executablePath}\" mcp";
 
     public static string Gemini(string executablePath) => $"gemini mcp add tavlane \"{executablePath}\" mcp";
+
+    public static string Qwen(string executablePath) => $"qwen mcp add --scope user tavlane \"{executablePath}\" mcp";
+
+    public static string Copilot(string executablePath) => $"copilot mcp add tavlane -- \"{executablePath}\" mcp";
+
+    /// VS Code's own shape of mcp.json.
+    public static string VsCode(string executablePath) =>
+        "{\n  \"servers\": {\n    \"tavlane\": {\n      \"type\": \"stdio\",\n      \"command\": " + System.Text.Json.JsonSerializer.Serialize(executablePath) + ",\n      \"args\": [\"mcp\"]\n    }\n  }\n}";
+
+    public static string OpenCode(string executablePath) =>
+        "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"mcp\": {\n    \"tavlane\": {\n      \"type\": \"local\",\n      \"command\": [" + System.Text.Json.JsonSerializer.Serialize(executablePath) + ", \"mcp\"]\n    }\n  }\n}";
+
+    /// The agents' guide, with the command as this copy of the app has it: `tavlane` alone works only once it is on the PATH.
+    public static string Guide(string guide, string executablePath) =>
+        executablePath == "tavlane" ? guide
+        : $"On this computer the `tavlane` command is `{executablePath}`. Use that path where `tavlane` alone isn't found.\n\n" + guide.Replace("claude mcp add tavlane -- tavlane mcp", Windows(executablePath));
 
     /// What Cursor, Windsurf, and others read from their mcp.json.
     public static string Json(string executablePath) =>

@@ -53,6 +53,13 @@ public sealed class MainWindow : Window
     // The sidebar's column is set once when it opens or closes; the sidebar and the page then slide
     // with the compositor (OB-47). True while it is still sliding out and its host is shown for it.
     private bool sidebarLeaving;
+    /// The strip still shows, fading, while the sidebar comes in over it.
+    private bool railLeaving;
+    /// Counts the sidebar's movements: one that ends late ends nothing but itself.
+    private int sidebarMove;
+    /// The page's own shape in its new place while the page glides there, so its right end is never bare.
+    private readonly Border pageGround = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    internal ThemeBackdrop PeekGround { get; }
     private readonly Border pageCard = new();
     private readonly Grid pageGrid = new();
     private readonly ContentControl pageHost = new() { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -124,7 +131,7 @@ public sealed class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         // The system's own buttons, 32 px high, sit at the top of the 44 px strip.
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
-        AppIcon.Apply(this, Settings);
+        AppIcon.Apply(this);
         RestoreBounds();
         Ui.IsDark = Settings.Choice(SettingKey.Appearance, AppAppearance.System) switch
         {
@@ -134,6 +141,7 @@ public sealed class MainWindow : Window
         };
 
         Backdrop = new ThemeBackdrop(this);
+        PeekGround = new ThemeBackdrop(this, overPage: true);
         Sidebar = new SidebarView(this);
         model.Pager = Sidebar.Pager;
         taskPanel = new TaskPanel(this);
@@ -194,6 +202,15 @@ public sealed class MainWindow : Window
             drawnAt = now;
         };
         poll.Start();
+        if (launch.Copied)
+        {
+            Model.Toasts.Show(new Toast
+            {
+                Id = "data-copied", Title = "Your projects are here", Stays = TimeSpan.Zero,
+                Text = "They were copied from the other Tavlane on this computer, and both use this copy from now on. Restart your AI tools, and the other Tavlane if it is open: until then they still write to the old one.",
+                Buttons = [new ToastButton("OK", "toast-close", () => Model.Toasts.Dismiss("data-copied"))],
+            });
+        }
         void RunBackup() => _ = Backups.RunIfDueAsync(model.StorePath, Settings,
             message => DispatcherQueue.TryEnqueue(() => model.ErrorMessage = message));
         backups.Tick += (_, _) => RunBackup();
@@ -203,7 +220,7 @@ public sealed class MainWindow : Window
         updates = new UpdateSchedule(Settings, launch.IsTest);
         poll.Tick += (_, _) =>
         {
-            if (updates.IsDue) _ = CheckForUpdates(quiet: true);
+            if (!ProjectStore.IsStoreVersion && updates.IsDue) _ = CheckForUpdates(quiet: true);
         };
         AppWindow.Closing += (_, e) =>
         {
@@ -363,6 +380,8 @@ public sealed class MainWindow : Window
         Grid.SetRow(pageCard, 1);
         main.Children.Add(pageCard);
         Grid.SetColumn(main, 1);
+        Grid.SetColumn(pageGround, 1);
+        body.Children.Add(pageGround);
         body.Children.Add(main);
 
         edgePeek.PointerEntered += (_, _) => Peek(true);
@@ -548,7 +567,7 @@ public sealed class MainWindow : Window
         resettingProjectScroll = projectScrollSurface.ChangeView(ScrollOrigin, ScrollOrigin, null, true);
     }
 
-    private double SidebarWidth => Math.Clamp(Settings.Double(SettingKey.SidebarWidth), Tavlane.Core.Sidebar.MinWidth, Tavlane.Core.Sidebar.MaxWidth);
+    internal double SidebarWidth => Math.Clamp(Settings.Double(SettingKey.SidebarWidth), Tavlane.Core.Sidebar.MinWidth, Tavlane.Core.Sidebar.MaxWidth);
 
     /// A popup that lies over the title strip while it is open: without its place among the regions a
     /// press on it there would drag the window.
@@ -726,6 +745,11 @@ public sealed class MainWindow : Window
         pageCard.Background = Ui.PageBackground;
         pageCard.BorderBrush = Ui.Line;
         pageCard.BorderThickness = showsFrame ? new Thickness(1) : new Thickness(HasSidebar ? 1 : 0, 1, 0, 0);
+        pageGround.CornerRadius = pageCard.CornerRadius;
+        pageGround.Margin = new Thickness(0, TitleHeight, pageInset, pageInset);
+        pageGround.Background = pageCard.Background;
+        pageGround.BorderBrush = pageCard.BorderBrush;
+        pageGround.BorderThickness = pageCard.BorderThickness;
 
         Backdrop.Render();
         // Also when a key opened the page and nothing the user chose has the keyboard, as after the start.
@@ -918,29 +942,49 @@ public sealed class MainWindow : Window
         if (isPeeking) Sidebar.Element.PointerExited -= EndPeek;
         var wasShowing = isPeeking || sidebarLeaving;
         isPeeking = false;
-        // The column changes once (OB-47): then the sidebar slides, and the strip and page glide from where they were.
+        var move = ++sidebarMove;
+        var keyboardInSidebar = KeyboardIsIn(open ? Sidebar.Rail : Sidebar.Element);
+        // The column changes once (OB-47): then the sidebar slides as far as the page glides, so their
+        // edges stay together, and it and the strip fade one after the other: never both to be read.
+        var by = width - RailWidth;
         if (open)
         {
             sidebarLeaving = false;
+            railLeaving = Motion.Moves && !wasShowing;
             SidebarOver(false);
             LayoutSidebar(width, width);
-            SlideSidebar(0, width, from: wasShowing ? null : -width);
+            pageGround.Visibility = Motion.Moves ? Visibility.Visible : Visibility.Collapsed;
+            Motion.FadeTo(Sidebar.Rail, 0, 80);
+            Motion.FadeTo(Sidebar.Element, 1, 120, from: wasShowing ? null : 0, delay: wasShowing ? 0 : 40);
+            SlideSidebar(0, width, from: wasShowing ? null : -by, completed: () =>
+            {
+                if (move != sidebarMove) return;
+                railLeaving = false;
+                pageGround.Visibility = Visibility.Collapsed;
+                LayoutSidebar(SidebarWidth, SidebarWidth);
+            });
         }
         else
         {
-            sidebarLeaving = true;
+            railLeaving = false;
+            pageGround.Visibility = Visibility.Collapsed;
+            // By a key, or with animations off, it is gone in this very step.
+            sidebarLeaving = Motion.Moves;
+            if (!sidebarLeaving) SidebarOver(false);
             LayoutSidebar(0, width);
-            Motion.Reveal(Sidebar.Rail, 0, 0, 200);
-            SlideSidebar(-width, width, completed: SidebarGone);
+            Motion.FadeTo(Sidebar.Element, 0, 80);
+            Motion.FadeTo(Sidebar.Rail, 1, 120, from: 0, delay: 60);
+            SlideSidebar(-by, width, completed: () => SidebarGone(move));
         }
+        if (keyboardInSidebar) Sidebar.FocusToggle(open);
         Motion.Settle(main, (float)(open ? RailWidth - width : width - RailWidth), milliseconds: 200);
         if (SidebarTintOnly) Backdrop.Render();
     }
 
     /// The sidebar has slid out: its host goes, and the strip is what is left.
-    private void SidebarGone()
+    private void SidebarGone(int move)
     {
-        if (!sidebarLeaving) return;
+        if (move != sidebarMove) return;
         sidebarLeaving = false;
         SidebarOver(false);
         LayoutSidebar(0, SidebarWidth);
@@ -953,6 +997,13 @@ public sealed class MainWindow : Window
     {
         sidebarOverPage = page;
         Sidebar.Over(page);
+        RenderPeekGround();
+    }
+
+    /// The theme under a sidebar that lies over the page follows the one behind the window.
+    internal void RenderPeekGround()
+    {
+        if (sidebarOverPage) PeekGround.Render();
     }
 
     /// The sidebar slides to `x` (0 is in place). When only the sidebar is tinted, the theme behind
@@ -965,7 +1016,7 @@ public sealed class MainWindow : Window
             Sidebar.Element.Translation = new System.Numerics.Vector3((float)start, 0, 0);
             if (SidebarTintOnly) Backdrop.Element.Translation = new System.Numerics.Vector3(behind, 0, 0);
         }
-        Motion.Slide(Backdrop.Element, SidebarTintOnly && x != 0 ? behind : 0, 200);
+        Motion.Slide(Backdrop.Element, SidebarTintOnly && sidebarLeaving ? behind : 0, 200);
         Motion.Slide(Sidebar.Element, (float)x, 200, completed);
     }
 
@@ -973,7 +1024,10 @@ public sealed class MainWindow : Window
     {
         var shown = pinnedWidth > 0 || isPeeking || sidebarLeaving;
         sidebarColumn.Width = new GridLength(pinnedWidth > 0 ? pinnedWidth : HasSidebar ? RailWidth : 0);
-        Sidebar.Rail.Visibility = pinnedWidth > 0 || !HasSidebar ? Visibility.Collapsed : Visibility.Visible;
+        Sidebar.Rail.Visibility = pinnedWidth > 0 && !railLeaving || !HasSidebar ? Visibility.Collapsed : Visibility.Visible;
+        // What is on its way out takes no more clicks.
+        Sidebar.Rail.IsHitTestVisible = !railLeaving;
+        Sidebar.Element.IsHitTestVisible = !sidebarLeaving;
         sidebarHost.Width = shown ? width : 0;
         sidebarHost.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         Sidebar.Element.Width = width;
@@ -1078,11 +1132,6 @@ public sealed class MainWindow : Window
             RebuildForTheme();
             return;
         }
-        if (key is SettingKey.AppIcon or SettingKey.AppIconLook)
-        {
-            AppIcon.Apply(this, Settings);
-            return;
-        }
         if (key is SettingKey.LastProjectId or SettingKey.LastBackupAt or SettingKey.LastUpdateCheckAt or SettingKey.WindowBounds
             or SettingKey.SidebarWidth or SettingKey.PanelWidth) return;
         Invalidate();
@@ -1134,6 +1183,7 @@ public sealed class MainWindow : Window
         if (SidebarShown || isPeeking == show) return;
         var wasShowing = isPeeking || sidebarLeaving;
         isPeeking = show;
+        var move = ++sidebarMove;
         var width = SidebarWidth;
         if (show)
         {
@@ -1141,6 +1191,7 @@ public sealed class MainWindow : Window
             sidebarLeaving = false;
             SidebarOver(true);
             LayoutSidebar(0, width);
+            Motion.FadeTo(Sidebar.Element, 1, wasShowing ? 80 : 1);
             if (!wasShowing && Motion.Enabled) Sidebar.Element.Translation = new System.Numerics.Vector3((float)-width, 0, 0);
             Motion.Slide(Sidebar.Element, 0, 200);
         }
@@ -1148,7 +1199,7 @@ public sealed class MainWindow : Window
         {
             sidebarLeaving = true;
             LayoutSidebar(0, width);
-            Motion.Slide(Sidebar.Element, (float)-width, 200, SidebarGone);
+            Motion.Slide(Sidebar.Element, (float)-width, 200, () => SidebarGone(move));
         }
     }
 
@@ -1203,6 +1254,12 @@ public sealed class MainWindow : Window
     /// nothing unless there is one; a check from Help also says "up to date" or why it failed.
     public async Task CheckForUpdates(bool quiet)
     {
+        if (ProjectStore.IsStoreVersion)
+        {
+            // The Microsoft Store updates this version: its page of updates is where to look.
+            if (!quiet) _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-windows-store://downloadsandupdates"));
+            return;
+        }
         if (isCheckingForUpdates) return;
         isCheckingForUpdates = true;
         try

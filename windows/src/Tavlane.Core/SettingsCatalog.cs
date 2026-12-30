@@ -165,14 +165,6 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         Keywords: "clear web view webview2 cache stored data pictures storage delete free space",
         Help: "What prototypes saved while you tried them.");
 
-    public static readonly SettingEntry AppIconLook = new(
-        SettingKey.AppIconLook, SettingsTab.Appearance, "App icon, light or dark",
-        Keywords: "taskbar icon look " + Options<Tavlane.Core.AppIconLook>(v => v.Title()));
-    public static readonly SettingEntry AppIcon = new(
-        SettingKey.AppIcon, SettingsTab.Appearance, "App icon",
-        Keywords: "taskbar style " + Options<AppIconStyle>(v => v.Title()),
-        Help: "Shown on the taskbar and when you switch windows.");
-
     public static readonly SettingEntry McpWsl = new(
         "mcpWsl", SettingsTab.Agents, "Claude Code in WSL", ConnectSection,
         Keywords: "mcp server agent linux wsl clipboard set-up setup test",
@@ -187,8 +179,32 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         Help: "Run it once in a terminal.");
     public static readonly SettingEntry McpJson = new(
         "mcpJson", SettingsTab.Agents, "Cursor and others", ConnectSection,
-        Keywords: "windsurf vs code json mcp server agent clipboard set-up setup test",
+        Keywords: "json mcp server agent clipboard set-up setup test",
         Help: "Paste it into the tool's mcp.json.");
+    public static readonly SettingEntry McpVsCode = new(
+        "mcpVsCode", SettingsTab.Agents, "VS Code", ConnectSection,
+        Keywords: "github copilot visual studio code json mcp server agent clipboard set-up setup test",
+        Help: "Run MCP: Open User Configuration in VS Code and paste it there.");
+    public static readonly SettingEntry McpCopilot = new(
+        "mcpCopilot", SettingsTab.Agents, "Copilot CLI", ConnectSection,
+        Keywords: "github mcp server agent clipboard set-up setup test",
+        Help: "Run it once in a terminal.");
+    public static readonly SettingEntry McpClaudeDesktop = new(
+        "mcpClaudeDesktop", SettingsTab.Agents, "Claude Desktop", ConnectSection,
+        Keywords: "anthropic json mcp server agent clipboard set-up setup test",
+        Help: "Paste it into claude_desktop_config.json (Settings, Developer, Edit Config), then restart Claude.");
+    public static readonly SettingEntry McpWindsurf = new(
+        "mcpWindsurf", SettingsTab.Agents, "Windsurf", ConnectSection,
+        Keywords: "codeium cascade json mcp server agent clipboard set-up setup test",
+        Help: "Paste it into .codeium\\windsurf\\mcp_config.json in your user folder.");
+    public static readonly SettingEntry McpOpenCode = new(
+        "mcpOpenCode", SettingsTab.Agents, "OpenCode", ConnectSection,
+        Keywords: "json mcp server agent clipboard set-up setup test",
+        Help: "Paste it into opencode.json in .config\\opencode in your user folder.");
+    public static readonly SettingEntry McpQwen = new(
+        "mcpQwen", SettingsTab.Agents, "Qwen Code", ConnectSection,
+        Keywords: "alibaba mcp server agent clipboard set-up setup test",
+        Help: "Run it once in a terminal.");
     public static readonly SettingEntry AgentAccess = new(
         "agentAccess", SettingsTab.Agents, "What an agent may do",
         Keywords: "permission rights allowed delete safe security",
@@ -216,6 +232,10 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         "licences", SettingsTab.About, "Licences",
         Keywords: "license mit open source trademarks legal",
         Help: "Of Tavlane and the parts it uses.");
+    public static readonly SettingEntry Privacy = new(
+        "privacy", SettingsTab.About, "Privacy",
+        Keywords: "data tracking telemetry analytics policy online",
+        Help: "What is kept where, and when the app goes online.");
     public static readonly SettingEntry SourceCode = new(
         "sourceCode", SettingsTab.About, "Source code",
         Keywords: "github links website open",
@@ -226,16 +246,20 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         Help: "Opens a new issue with your version filled in.");
 
     /// In the order the page shows them.
-    public static readonly IReadOnlyList<SettingEntry> All = Enum.GetValues<SettingsTab>()
+    /// The Microsoft Store updates its version, so there is no switch for that there.
+    public static IReadOnlyList<SettingEntry> All => ProjectStore.IsStoreVersion ? storeVersion ??= Every.Where(entry => entry != CheckForUpdates).ToList() : Every;
+    private static IReadOnlyList<SettingEntry>? storeVersion;
+
+    private static readonly IReadOnlyList<SettingEntry> Every = Enum.GetValues<SettingsTab>()
         .Select(pane => new SettingEntry(PaneId(pane), pane, $"{pane} Settings", Keywords: "preferences"))
         .Concat(new[]
         {
             LaunchPage, ConfirmDeletes, CheckForUpdates, SidebarAutoHides, SwipeBetweenProjects, SidebarShowsPlanning, SidebarShowsUpNext,
-            Appearance, Accent, Density, ThemeTint, PageFrame, PageFrameWidth, PageCornerRadius, PageFrameInFullScreen, TintedOverlays, Animations, AppIcon, AppIconLook,
+            Appearance, Accent, Density, ThemeTint, PageFrame, PageFrameWidth, PageCornerRadius, PageFrameInFullScreen, TintedOverlays, Animations,
             NewTaskPosition, CardStyle, CardsShow, ShowBacklogColumn, DoneDisplay, DoneWindow,
-            CommandPath, CopyMcpCommand, McpWsl, McpCodex, McpGemini, McpJson, AgentInstructions, AgentAccess,
+            CommandPath, CopyMcpCommand, McpWsl, McpCodex, McpGemini, McpJson, McpVsCode, McpCopilot, McpClaudeDesktop, McpWindsurf, McpOpenCode, McpQwen, AgentInstructions, AgentAccess,
             DataFile, Export, Import, PrototypeData, ResourceUse, DiskUse, AutomaticBackups, LastBackup,
-            Version, WhatsNew, SourceCode, Report, Licences,
+            Version, WhatsNew, Privacy, SourceCode, Report, Licences,
         })
         .ToList();
 

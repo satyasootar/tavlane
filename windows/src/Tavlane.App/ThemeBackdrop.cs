@@ -31,9 +31,13 @@ public sealed class ThemeBackdrop
 
     public (Project? Other, double Progress) Blend { get; set; }
 
-    public ThemeBackdrop(MainWindow shell)
+    /// The ground of a sidebar that lies over the page: the same theme, drawn once more under its rows.
+    private readonly bool overPage;
+
+    public ThemeBackdrop(MainWindow shell, bool overPage = false)
     {
         this.shell = shell;
+        this.overPage = overPage;
         baseLayer.Fill = wash;
         gradient.Fill = colors;
         root.Children.Add(baseLayer);
@@ -60,6 +64,7 @@ public sealed class ThemeBackdrop
 
     public void Render()
     {
+        if (!overPage) shell.RenderPeekGround();
         var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
         if (!IsOn)
         {
@@ -69,18 +74,19 @@ public sealed class ThemeBackdrop
             root.Visibility = Visibility.Collapsed;
             return;
         }
-        var theme = CurrentTheme();
+        var theme = overPage ? shell.Backdrop.CurrentTheme() : CurrentTheme();
         var dark = theme.Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
-        var width = tint == ThemeTint.Sidebar ? shell.SidebarVisibleWidth : -1;
+        // Over the page it is as wide as the one behind the window, so the sidebar shows the same part of the gradient.
+        var width = tint == ThemeTint.Sidebar ? overPage ? shell.SidebarWidth : shell.SidebarVisibleWidth : overPage ? shell.Root.ActualWidth : -1;
         var renderKey = $"{tint}|{dark}|{width:F1}|{theme.Base}|{theme.BaseOpacity:F3}|{theme.Intensity:F3}|{theme.Grain:F3}|{string.Join(',', theme.Stops)}";
         if (renderKey == lastRenderKey) return;
         lastRenderKey = renderKey;
         root.Visibility = Visibility.Visible;
         // Turned on, or changed between light and dark: it fades in. A drag of a colour changes neither.
-        if (lastDark != dark) Motion.Reveal(root, 0, 0, 160);
+        if (lastDark != dark && !overPage) Motion.Reveal(root, 0, 0, 160);
         lastDark = dark;
-        root.Width = tint == ThemeTint.Sidebar ? shell.SidebarVisibleWidth : double.NaN;
-        root.HorizontalAlignment = tint == ThemeTint.Sidebar ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        root.Width = width >= 0 ? width : double.NaN;
+        root.HorizontalAlignment = width >= 0 ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         wash.Color = Ui.Hex(theme.Base, theme.BaseOpacity * (tint == ThemeTint.Sidebar ? 1 : 0.85));
         while (colors.GradientStops.Count > theme.Stops.Length)
             colors.GradientStops.RemoveAt(colors.GradientStops.Count - 1);

@@ -489,9 +489,9 @@ public class AppIconTests
     {
         var file = Path.Combine(Repository(), "windows", "src", "Tavlane.App", "Assets", "Tavlane.ico");
         // After the drawing changed: run this test once with WRITE_ICON=1 to make the file again.
-        if (Environment.GetEnvironmentVariable("WRITE_ICON") == "1") File.WriteAllBytes(file, AppIconArt.Ico(AppIconStyle.Tavlane, AppIconLook.Dark));
+        if (Environment.GetEnvironmentVariable("WRITE_ICON") == "1") File.WriteAllBytes(file, AppIconArt.Ico());
         var committed = Images(File.ReadAllBytes(file));
-        var drawn = Images(AppIconArt.Ico(AppIconStyle.Tavlane, AppIconLook.Dark));
+        var drawn = Images(AppIconArt.Ico());
         Assert.Equal(drawn.Keys.Order(), committed.Keys.Order());
         foreach (var (size, pixels) in drawn)
         {
@@ -501,62 +501,16 @@ public class AppIconTests
     }
 
     [Fact]
-    public void TheCardsIconsCheckIsCutOutOfTheFrontCard()
-    {
-        const int size = 200;
-        foreach (var look in Enum.GetValues<AppIconLook>())
-        {
-            var pixels = AppIconArt.Render(AppIconStyle.Columns, look, size, 0);
-            int Gray(double gridX, double gridY) => pixels[((int)(size * (0.21 + gridY * 0.0058)) * size + (int)(size * (0.21 + gridX * 0.0058))) * 4];
-            var paper = Gray(80, 20);
-            Assert.InRange(Math.Abs(Gray(59, 76) - paper), 0, 12);
-            Assert.True(Math.Abs(Gray(40, 80) - paper) > 150, "the front card is solid beside the check");
-        }
-    }
-
-    [Fact]
-    public void TheMarkIsTwoTilesInItsOwnColoursAndTheOldIconsAreAsTheyWere()
+    public void TheMarkIsTwoTilesInItsOwnColours()
     {
         // 64 px: bone (#ECE8E1) tiles on an ink (#07090E) ground, which shows between them in the middle.
-        foreach (var (look, mark, ground) in new[] { (AppIconLook.Dark, 0xEC, 0x07), (AppIconLook.Light, 0x07, 0xEC) })
-        {
-            var icon = AppIconArt.Render(AppIconStyle.Tavlane, look, 64, 0);
-            int Red(int x, int y) => icon[(y * 64 + x) * 4 + 2];
-            Assert.Equal(mark, Red(27, 23));
-            Assert.Equal(mark, Red(36, 40));
-            Assert.Equal(ground, Red(32, 32));
-            Assert.Equal(ground, Red(32, 4));
-        }
-
-        // The ten styles from before, as they were drawn before a shape could have a colour.
-        using var all = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        foreach (var style in Enum.GetValues<AppIconStyle>().Where(style => style != AppIconStyle.Tavlane))
-            foreach (var look in Enum.GetValues<AppIconLook>())
-                foreach (var size in new[] { 16, 24, 48, 64 }) all.AppendData(AppIconArt.Render(style, look, size));
-        Assert.Equal("83A0413169AE4F9C32D103E152C25FACF5644D0F0DE2E2BEB95A5E0FB33AD797", Convert.ToHexString(all.GetHashAndReset()));
-    }
-
-    [Fact]
-    public void AChosenIconIsKeptAndTheNewOneIsTheDefault()
-    {
-        var settings = AppSettings.InMemory();
-        Assert.Equal(AppIconStyle.Tavlane, settings.Choice(SettingKey.AppIcon, AppIconStyle.Tavlane));
-        settings.Set(SettingKey.AppIcon, AppIconStyle.Columns);
-        Assert.Equal(AppIconStyle.Columns, settings.Choice(SettingKey.AppIcon, AppIconStyle.Tavlane));
-    }
-
-    [Fact]
-    public void EveryStyleDrawsInBothLooks()
-    {
-        foreach (var style in Enum.GetValues<AppIconStyle>())
-        {
-            var light = AppIconArt.Render(style, AppIconLook.Light, 64);
-            var dark = AppIconArt.Render(style, AppIconLook.Dark, 64);
-            Assert.Equal(64 * 64 * 4, light.Length);
-            Assert.NotEqual(light, dark);
-            Assert.Contains(light.Where((_, index) => index % 4 == 3), alpha => alpha == 255);
-            Assert.Equal(0, light[3]);
-        }
+        var icon = AppIconArt.Render(64, 0);
+        int Red(int x, int y) => icon[(y * 64 + x) * 4 + 2];
+        Assert.Equal(0xEC, Red(27, 23));
+        Assert.Equal(0xEC, Red(36, 40));
+        Assert.Equal(0x07, Red(32, 32));
+        Assert.Equal(0x07, Red(32, 4));
+        Assert.Equal(0, icon[3]);
     }
 
     [Fact]
@@ -710,6 +664,13 @@ public class AppIconTests
         Assert.True(AgentSetUp.IsSetUp("cursor", home));
         Write(".gemini/settings.json", "{ not json");
         Assert.False(AgentSetUp.IsSetUp("gemini", home));
+        Write(".qwen/settings.json", McpCommand.Json(@"C:\apps\tavlane.exe"));
+        Write(".copilot/mcp-config.json", McpCommand.Json(@"C:\apps\tavlane.exe"));
+        Write(".codeium/windsurf/mcp_config.json", McpCommand.Json(@"C:\apps\tavlane.exe"));
+        Write(".config/opencode/opencode.json", McpCommand.OpenCode(@"C:\apps\tavlane.exe"));
+        Write("AppData/Roaming/Code/User/mcp.json", McpCommand.VsCode(@"C:\apps\tavlane.exe"));
+        Write("AppData/Roaming/Claude/claude_desktop_config.json", McpCommand.Json(@"C:\apps\tavlane.exe"));
+        Assert.All(new[] { "qwen", "copilot", "windsurf", "opencode", "vscode", "claude-desktop" }, tool => Assert.True(AgentSetUp.IsSetUp(tool, home)));
         Assert.False(AgentSetUp.IsSetUp("claude", home, name => name == "CLAUDE_CONFIG_DIR" ? Path.Combine(home, "other") : null));
     }
 
@@ -724,6 +685,8 @@ public class AppIconTests
     [Fact]
     public void BuildsWindowsAndWslMcpCommands()
     {
+        var guide = McpCommand.Guide("Add it with `claude mcp add tavlane -- tavlane mcp`.", @"D:\Tavlane\bin\tavlane.exe");
+        Assert.Contains("claude mcp add tavlane -- \"D:\\Tavlane\\bin\\tavlane.exe\" mcp", guide);
         Assert.Equal("/mnt/c/Users/Omar/Tavlane/bin/tavlane.exe",
             McpCommand.WslPath(@"C:\Users\Omar\Tavlane\bin\tavlane.exe"));
         Assert.Equal("/mnt/d/tools/tavlane.exe",

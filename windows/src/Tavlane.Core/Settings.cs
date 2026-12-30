@@ -8,8 +8,6 @@ public static class SettingKey
     public const string Appearance = "appearance";
     public const string Accent = "accent";
     public const string TintedOverlays = "tintedOverlays";
-    public const string AppIcon = "appIcon";
-    public const string AppIconLook = "appIconLook";
     public const string Density = "cardDensity";
     public const string ShowTaskId = "showTaskID";
     public const string ShowPriority = "showPriority";
@@ -140,8 +138,6 @@ public sealed class AppSettings
         [SettingKey.Accent] = "project",
         [SettingKey.TintedOverlays] = false,
         [SettingKey.AnalyticsArchived] = true,
-        [SettingKey.AppIcon] = "tavlane",
-        [SettingKey.AppIconLook] = "light",
         [SettingKey.Density] = "comfortable",
         [SettingKey.ShowTaskId] = true,
         [SettingKey.ShowPriority] = true,
@@ -410,10 +406,6 @@ public enum ThemeTint { Window, Sidebar, Off }
 
 public enum SettingsTab { General, Appearance, Tasks, Agents, Data, About }
 
-public enum AppIconStyle { Tavlane, Columns, Roadmap, Checkmark, Stack, Cycle, Forward, Modules, Progress, Checklist, Focus }
-
-public enum AppIconLook { Light, Dark }
-
 public static class SettingTitles
 {
     public static string Title(this AppAppearance value) => value switch { AppAppearance.Light => "Light", AppAppearance.Dark => "Dark", _ => "System" };
@@ -461,13 +453,6 @@ public static class SettingTitles
     public static string Title(this FullScreenFrame value) => value == FullScreenFrame.Hide ? "Off in full screen" : "Same in full screen";
     public static string Title(this NewTaskPosition value) => value == NewTaskPosition.Top ? "At the top" : "At the bottom";
     public static string Title(this ThemeTint value) => value switch { ThemeTint.Sidebar => "Sidebar", ThemeTint.Off => "Off", _ => "Sidebar and window" };
-    public static string Title(this AppIconLook value) => value == AppIconLook.Dark ? "Dark" : "Light";
-    public static string Title(this AppIconStyle value) => value switch
-    {
-        AppIconStyle.Checkmark => "Check",
-        AppIconStyle.Columns => "Cards",
-        _ => value.ToString(),
-    };
 
     private static string SettingsRaw<T>(T value) where T : struct, Enum => AppSettings.RawValue(value);
 }

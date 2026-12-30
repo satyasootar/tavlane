@@ -54,12 +54,14 @@ public sealed partial class ProjectView
                 void Tool(string name, string id, Func<string, string> build) => tools.Children.Add(
                     SettingsPage.Copy(name, $"overview-access-{id}", $"Copy the set-up for {name}", () => build(CommandPath.Executable)));
                 Tool("Claude Code", "claude", McpCommand.Windows);
-                if (inWsl) Tool("Claude Code in WSL", "wsl", McpCommand.Wsl);
+                if (inWsl) Tool("Claude Code in WSL", "wsl", _ => McpCommand.Wsl(CommandPath.ForWsl));
                 Tool("Codex", "codex", McpCommand.Codex);
                 Tool("Gemini", "gemini", McpCommand.Gemini);
                 Tool("Cursor and others", "json", McpCommand.Json);
+                Tool("VS Code", "vscode", McpCommand.VsCode);
+                Tool("Copilot CLI", "copilot", McpCommand.Copilot);
                 says = Ui.Column(12, Ui.BodyStrong("Give your AI access"), command,
-                    Ui.Column(6, Ui.Text("Copy the set-up for your tool, and run it once in a terminal. Cursor and others take it in their mcp.json.", 12, null, Ui.TextSecondary, wrap: true), tools));
+                    Ui.Column(6, Ui.Text("Copy the set-up for your tool, and run it once in a terminal. Cursor, VS Code and others take it in their mcp.json.", 12, null, Ui.TextSecondary, wrap: true), tools));
             }
             var close = Ui.IconButton(LineIcon.Close, "Close", CloseAccess).Id("overview-access-close", "Close Give your AI access");
             close.VerticalAlignment = VerticalAlignment.Top;

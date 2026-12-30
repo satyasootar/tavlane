@@ -26,6 +26,11 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "ob_default_store_path")]
     private static partial IntPtr ob_default_store_path();
 
+    [LibraryImport(Library, EntryPoint = "ob_ready_default_store")]
+    private static partial IntPtr ob_ready_default_store();
+
+    [LibraryImport(Library, EntryPoint = "ob_is_packaged")]
+    private static partial int ob_is_packaged();
 
     [LibraryImport(Library, EntryPoint = "ob_guide")]
     private static partial IntPtr ob_guide();
@@ -115,6 +120,10 @@ internal static partial class Native
     }
 
     public static string DefaultStorePath() => Take(ob_default_store_path()) ?? "";
+
+    public static string ReadyDefaultStore() => Take(ob_ready_default_store()) ?? "{}";
+
+    public static bool IsPackaged() => ob_is_packaged() != 0;
 
     public static string Guide() => Take(ob_guide()) ?? "";
 

@@ -56,6 +56,10 @@ public sealed record Launch(string StorePath, string SettingsPath, bool IsTest, 
     /// never looks at it.
     public RectInt32? Window { get; init; }
 
+    /// The Microsoft Store version just copied the data of the version from GitHub, or could not.
+    public bool Copied { get; init; }
+    public string? Problem { get; init; }
+
     private static RectInt32? WindowFrom(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
@@ -83,8 +87,9 @@ public sealed record Launch(string StorePath, string SettingsPath, bool IsTest, 
                 Window = WindowFrom(Environment.GetEnvironmentVariable("APP_WINDOW")),
             };
         }
+        var (copied, problem) = ProjectStore.ReadyDefault();
         var store = ProjectStore.DefaultPath();
-        return new Launch(store, Path.Combine(Path.GetDirectoryName(store)!, "settings.json"), false, false, null);
+        return new Launch(store, Path.Combine(Path.GetDirectoryName(store)!, "settings.json"), false, false, null) { Copied = copied, Problem = problem };
     }
 
     public AppSettings LoadSettings() => IsTest ? AppSettings.ForTest(SettingsPath, Assignments) : AppSettings.Load(SettingsPath);

@@ -196,7 +196,7 @@ On Windows a page of the main window (`SettingsPage.cs`, OB-67), not a window of
 | # | Group | Settings | Check |
 |---|---|---|---|
 | 16.1 | General | Start with (Home/last project), ask before deleting, check for updates; sidebar: peek on the left edge, swipe, show modules and labels, show Up next | U |
-| 16.2 | Appearance | Theme as three pictures, accent, density, project theme (window/sidebar/off) with Edit theme, page frame (on, width, corners, full screen), tinted search and menus, animations, app icon and its look | U |
+| 16.2 | Appearance | Theme as three pictures, accent, density, project theme (window/sidebar/off) with Edit theme, page frame (on, width, corners, full screen), tinted search and menus, animations | U |
 | 16.3 | Tasks | New task position, card style, card fields, backlog column, Done lanes, done window | U |
 | 16.4 | Agents | The command on PATH (install, remove), a Test per tool (does the command answer, is the tool set up), set-ups for Claude Code, WSL, Codex, Gemini CLI, and an `mcp.json`, what an agent may do, instructions to copy, who used it last | C (last agent), U |
 | 16.5 | Data | Data file path and size + Open folder, daily automatic backups (14 kept), last backup, Show backups, Back up now, Import, Export, memory and disk, prototype data | C (backups), U |

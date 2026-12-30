@@ -25,6 +25,20 @@ public sealed class ProjectStore : IDisposable
 
     public static string DefaultPath() => Native.DefaultStorePath();
 
+    /// Before the default store is opened: on its first start the Microsoft Store version copies the data
+    /// of the version from GitHub (`Copied`). `Problem` says why that didn't work; nothing is open then.
+    public static (bool Copied, string? Problem) ReadyDefault()
+    {
+        using var answer = System.Text.Json.JsonDocument.Parse(Native.ReadyDefaultStore());
+        return (answer.RootElement.TryGetProperty("copied", out var copied) && copied.GetBoolean(),
+            answer.RootElement.TryGetProperty("error", out var error) ? error.GetString() : null);
+    }
+
+    /// Whether this is the Microsoft Store version, which runs from a package: the Store updates it, and
+    /// Windows registers its command. The one place that answers it; `SettingEntry.All` asks here too.
+    public static bool IsStoreVersion => isStoreVersion.Value;
+    private static readonly Lazy<bool> isStoreVersion = new(Native.IsPackaged);
+
     /// Copies the data from before the app was called Tavlane, when it has none yet. Only for the
     /// default store: a test run never asks for it.
 

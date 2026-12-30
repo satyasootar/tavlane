@@ -179,13 +179,12 @@ public sealed class SettingsPage
         string? section = null;
         foreach (var entry in SettingEntry.All.Where(entry => entry.Pane == tab && !entry.IsPane))
         {
-            // The frame's three values share one row under its switch, and the icon's look is beside its style.
-            if (entry.Id is SettingKey.PageCornerRadius or SettingKey.PageFrameInFullScreen or SettingKey.AppIconLook) continue;
+            // The frame's three values share one row under its switch.
+            if (entry.Id is SettingKey.PageCornerRadius or SettingKey.PageFrameInFullScreen) continue;
             if (entry.Section != section && entry.Section is { } heading && heading != SettingEntry.PageFrameSection)
                 column.Children.Add(SettingsFrame.Heading(heading));
             section = entry.Section;
             column.Children.Add(entry.Id == SettingKey.PageFrameWidth ? FrameRow() : Row(entry));
-            if (entry.Id == SettingKey.AppIcon) rows[SettingKey.AppIconLook] = rows[SettingKey.AppIcon];
         }
         // Whose logos the app shows; the licence files say the rest.
         if (tab == SettingsTab.About)
@@ -278,10 +277,10 @@ public sealed class SettingsPage
         }
     }
 
-    /// About's first row: the icon that is chosen, the name with the version, and one sentence.
+    /// About's first row: the icon, the name with the version, and one sentence.
     private Border VersionRow(FrameworkElement? control)
     {
-        var icon = new Image { Source = AppIcon.Source(Settings, 96), Width = 48, Height = 48 };
+        var icon = new Image { Source = AppIcon.Source(96), Width = 48, Height = 48 };
         AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return new Border
         {
@@ -423,7 +422,6 @@ public sealed class SettingsPage
         SettingKey.PageFrame => Switch(entry, "setting-page-frame"),
         SettingKey.TintedOverlays => Switch(entry, "setting-tinted-overlays"),
         SettingKey.Animations => Switch(entry, "setting-animations"),
-        SettingKey.AppIcon => IconControl(),
         SettingKey.NewTaskPosition => Segments(entry, NewTaskPosition.Bottom, value => value.Title(), "setting-new-task-position"),
         SettingKey.CardStyle => Segments(entry, CardStyle.Glass, value => value.Title(), "setting-card-style"),
         SettingKey.ShowBacklogColumn => Switch(entry, "setting-show-backlog"),
@@ -439,7 +437,7 @@ public sealed class SettingsPage
         if (entry == SettingEntry.CardsShow) return CardsShow(entry);
         if (entry == SettingEntry.AgentAccess) return null;
         if (entry == SettingEntry.AgentInstructions)
-            return Ui.Button("Copy", () => shell.Copy(ProjectStore.AgentGuide(), "Instructions copied"), icon: LineIcon.Copy).Id("setting-copy-instructions", "Copy the instructions");
+            return Ui.Button("Copy", () => shell.Copy(McpCommand.Guide(ProjectStore.AgentGuide(), CommandPath.Executable), "Instructions copied"), icon: LineIcon.Copy).Id("setting-copy-instructions", "Copy the instructions");
         if (entry == SettingEntry.DataFile) return Ui.Button("Open folder", () => Explorer.Select(Model.StorePath), icon: LineIcon.Folder).Id("setting-show-data", "Open the folder of your data");
         if (entry == SettingEntry.LastBackup)
             return Ui.Row(8,
@@ -456,8 +454,9 @@ public sealed class SettingsPage
         if (entry == SettingEntry.Export) return Ui.Button("Export", () => _ = DataTransfer.Export(shell)).Id("setting-export", "Export all projects");
         if (entry == SettingEntry.Import) return Ui.Button("Import", () => _ = DataTransfer.Import(shell)).Id("setting-import", "Import a file");
         if (entry == SettingEntry.ResourceUse) return ResourceUsageView.Memory();
-        if (entry == SettingEntry.Version) return Ui.Button("Check for updates", () => _ = shell.CheckForUpdates(quiet: false)).Id("setting-check-now");
+        if (entry == SettingEntry.Version) return Ui.Button(ProjectStore.IsStoreVersion ? "Open Microsoft Store" : "Check for updates", () => _ = shell.CheckForUpdates(quiet: false)).Id("setting-check-now");
         if (entry == SettingEntry.WhatsNew) return Web("Read", "setting-whats-new", "What is new", Updater.ReleasesPage);
+        if (entry == SettingEntry.Privacy) return Web("Read", "setting-privacy", "Privacy", $"https://github.com/{Updater.Repository}/blob/main/PRIVACY.md");
         if (entry == SettingEntry.SourceCode) return Web("Open", "setting-source", "Source code", $"https://github.com/{Updater.Repository}");
         if (entry == SettingEntry.Report)
             return Web("Report", "setting-report", "Report a problem",
@@ -567,56 +566,6 @@ public sealed class SettingsPage
         return Ui.Row(8, Segments(entry, ThemeTint.Window, value => value.Title(), "setting-theme-tint"), holder);
     }
 
-    private FrameworkElement IconControl()
-    {
-        AppIconStyle Chosen() => Settings.Choice(SettingKey.AppIcon, AppIconStyle.Tavlane);
-        Button change = null!;
-        change = Ui.Button("", () =>
-        {
-            var look = Settings.Choice(SettingKey.AppIconLook, AppIconLook.Dark);
-            var chosen = Chosen();
-            Flyout flyout = null!;
-            var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 72, ItemHeight = 84, MaximumRowsOrColumns = 5 };
-            tiles.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
-            foreach (var style in Enum.GetValues<AppIconStyle>())
-            {
-                var tile = new Button
-                {
-                    Content = Ui.Column(4,
-                        new Border
-                        {
-                            Child = new Image { Source = AppIcon.Bitmap(style, look, 96), Width = 40, Height = 40 },
-                            Padding = new Thickness(3),
-                            CornerRadius = new CornerRadius(10),
-                            BorderBrush = style == chosen ? Ui.Accent : Ui.Transparent,
-                            BorderThickness = new Thickness(2),
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                        },
-                        Ui.Small(style.Title(), style == chosen ? Ui.TextPrimary : Ui.TextSecondary).Align(HorizontalAlignment.Center)),
-                    Background = Ui.Transparent,
-                    BorderThickness = new Thickness(0),
-                    MinWidth = 0,
-                    Padding = new Thickness(4),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                }.Id($"setting-icon-{AppSettings.RawValue(style)}", style.Title());
-                tile.Click += (_, _) =>
-                {
-                    flyout.Hide();
-                    Settings.Set(SettingKey.AppIcon, style);
-                };
-                tiles.Children.Add(tile);
-            }
-            flyout = Motion.Opens(new Flyout { Content = tiles, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
-            if (Ui.UsesTintedOverlays) flyout.FlyoutPresenterStyle = Ui.OverlayStyle<FlyoutPresenter>();
-            Cursors.Watch(tiles);
-            flyout.ShowAt(change);
-        }).Id("setting-icon-change");
-        void Read() => Opens(change, Chosen().Title(), "App icon");
-        Read();
-        Also(SettingKey.AppIcon, Read);
-        return Ui.Row(8, change, Segments(SettingEntry.AppIconLook, AppIconLook.Dark, value => value.Title(), "setting-icon-look"));
-    }
-
     // Tasks
 
     /// What a card shows, in one list that stays open while several are turned on or off.
@@ -678,7 +627,9 @@ public sealed class SettingsPage
                 Add(Ui.Button("Install", () => Change(CommandPath.Install, "The command is installed")).Id("setting-command-path", "Install the tavlane command"));
                 return;
             }
-            Add(Ui.Row(7, Ui.Icon(LineIcon.TaskDone, 16, Ui.Done), Ui.Text("Installed", 13, null, Ui.TextSecondary)));
+            Add(Ui.Row(7, Ui.Icon(LineIcon.TaskDone, 16, Ui.Done), Ui.Text(ProjectStore.IsStoreVersion ? "Ready to use" : "Installed", 13, null, Ui.TextSecondary)));
+            // Windows registers and removes the Store version's command with the app.
+            if (ProjectStore.IsStoreVersion) return;
             Add(Ui.Button("Remove", () => Change(CommandPath.Uninstall, "The command is removed"), kind: ButtonKind.Quiet).Id("setting-command-remove", "Remove the tavlane command"));
             Add(Ui.Button("Install again", () => Change(CommandPath.Install, "The command is installed"), kind: ButtonKind.Quiet).Id("setting-command-path", "Install the tavlane command again"));
         }
@@ -686,55 +637,91 @@ public sealed class SettingsPage
         return host;
     }
 
-    /// A tool agents run in: its mark, Test, and its set-up to copy.
+    /// <summary>
+    /// A tool agents run in: its mark, its name over how it stands, Test, and its set-up to copy. The
+    /// line under the name says from the start whether the tool has the server, and what a test found.
+    /// </summary>
     private Border ToolRow(SettingEntry entry)
     {
-        var (tool, id, build) = entry.Id switch
+        var (tool, id, mark, build) = entry.Id switch
         {
-            "copyMcpCommand" => ("claude", "windows", (Func<string, string>)McpCommand.Windows),
+            "copyMcpCommand" => ("claude", "windows", "claude", (Func<string, string>)McpCommand.Windows),
             // Windows can't look into the files of a Linux tool, so there is nothing to test here.
-            "mcpWsl" => ("", "wsl", McpCommand.Wsl),
-            "mcpCodex" => ("codex", "codex", McpCommand.Codex),
-            "mcpGemini" => ("gemini", "gemini", McpCommand.Gemini),
-            "mcpJson" => ("cursor", "json", McpCommand.Json),
+            "mcpWsl" => ("", "wsl", "claude", _ => McpCommand.Wsl(CommandPath.ForWsl)),
+            "mcpCodex" => ("codex", "codex", "codex", McpCommand.Codex),
+            "mcpGemini" => ("gemini", "gemini", "gemini", McpCommand.Gemini),
+            "mcpJson" => ("cursor", "json", "cursor", McpCommand.Json),
+            "mcpVsCode" => ("vscode", "vscode", "vscode", McpCommand.VsCode),
+            "mcpCopilot" => ("copilot", "copilot", "copilot", McpCommand.Copilot),
+            "mcpClaudeDesktop" => ("claude-desktop", "claude-desktop", "claude", McpCommand.Json),
+            "mcpWindsurf" => ("windsurf", "windsurf", "windsurf", McpCommand.Json),
+            "mcpOpenCode" => ("opencode", "opencode", "opencode", McpCommand.OpenCode),
+            "mcpQwen" => ("qwen", "qwen", "qwen", McpCommand.Qwen),
             _ => throw new InvalidOperationException($"No control for the setting {entry.Id}"),
         };
         var name = tool == "cursor" ? "Cursor" : entry.Title;
+        var state = new Border();
+        void Says(string text, LineIcon? icon = null, Brush? ink = null, bool result = false)
+        {
+            var line = Ui.Text(text, 12, null, ink ?? Ui.TextSecondary, wrap: true);
+            if (result)
+            {
+                // Only the last test's line has the name the UI tests ask for.
+                if (testResult is { } last) AutomationProperties.SetAutomationId(last, "");
+                testResult = line.Id("setting-test-result", text);
+                AutomationProperties.SetLiveSetting(line, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            }
+            if (icon is not { } sign) { state.Child = line; return; }
+            var row = Ui.Columns("auto,*", Ui.Icon(sign, 13, ink ?? Ui.TextSecondary).Align(vertical: VerticalAlignment.Top).Margin(0, 2, 5, 0), line);
+            state.Child = row;
+        }
+        Says(entry.Help);
+        if (tool.Length > 0) state.Loaded += async (_, _) =>
+        {
+            if (await Task.Run(() => IsSetUp(tool)) && state.Child is TextBlock) Says("Set up", LineIcon.Check, Ui.Done);
+        };
         Button? test = null;
-        if (tool.Length > 0) test = Ui.Button("Test", async () => await Test(test!, tool, name, entry.Help), kind: ButtonKind.Quiet).Id($"setting-test-{tool}", $"Test {name}");
+        if (tool.Length > 0) test = Ui.Button("Test", async () =>
+        {
+            var ((worked, text), known) = await States.Busy(test!, Both());
+            if (!worked) Says(text, LineIcon.Warning, Ui.Late, result: true);
+            else if (known) Says($"Works: {name} can see {text}", LineIcon.Check, Ui.Done, result: true);
+            else Says($"The command works, but {name} is not set up yet. Copy the set-up. {entry.Help}", LineIcon.Warning, Ui.Today, result: true);
+
+            async Task<((bool, string), bool)> Both() => (await RunCommand(), await Task.Run(() => IsSetUp(tool)));
+        }, kind: ButtonKind.Quiet, icon: LineIcon.Play).Id($"setting-test-{tool}", $"Test {name}");
+        var copy = Ui.Button("Copy set-up", () => shell.Copy(build(CommandPath.Executable), $"Set-up for {name} copied", entry.Help), icon: LineIcon.Copy).Tip(entry.Help)
+            .Id($"setting-copy-mcp-{id}", $"Copy the set-up for {entry.Title}");
         return new Border
         {
             Child = Ui.Columns("auto,*,auto,auto",
-                AgentMarks.Mark(Model, tool.Length > 0 ? tool : "claude").Align(vertical: VerticalAlignment.Center).Margin(0, 0, 12, 0),
-                Ui.Text(entry.Title, 13, FontWeights.Medium).Align(vertical: VerticalAlignment.Center),
-                test?.Margin(12, 0, 0, 0),
-                Ui.Button("Copy set-up", () => shell.Copy(build(CommandPath.Executable), $"Set-up for {name} copied", entry.Help)).Tip(entry.Help)
-                    .Id($"setting-copy-mcp-{id}", $"Copy the set-up for {entry.Title}").Margin(12, 0, 0, 0)),
-            MinHeight = 44,
+                new Border
+                {
+                    Width = 32, Height = 32, CornerRadius = new CornerRadius(8), Background = Ui.Raised, BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
+                    Child = AgentMarks.Mark(Model, mark).Align(HorizontalAlignment.Center, VerticalAlignment.Center),
+                }.Align(vertical: VerticalAlignment.Center).Margin(0, 0, 12, 0),
+                Ui.Column(1, Ui.Text(entry.Title, 13, FontWeights.Medium), state).Align(vertical: VerticalAlignment.Center),
+                test?.Align(vertical: VerticalAlignment.Center).Margin(12, 0, 0, 0),
+                copy.Align(vertical: VerticalAlignment.Center).Margin(8, 0, 0, 0)),
+            MinHeight = 56,
+            Padding = new Thickness(0, 8, 0, 8),
             BorderBrush = Ui.Line,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Background = Ui.Transparent,
         };
     }
 
-    /// Runs the command as the tool would, and looks whether the tool knows it.
-    private async Task Test(Button button, string tool, string name, string then)
-    {
-        var ((worked, text), known) = await States.Busy(button, Both());
-        if (!worked) shell.ShowError(text);
-        else Model.Toasts.Show(known ? new Toast { Id = "setting-test-result", Title = $"{name} can see {text}" }
-            : new Toast { Id = "setting-test-result", Title = $"{name} is not set up yet", Text = $"Copy its set-up. {then}" });
+    private TextBlock? testResult;
 
-        async Task<((bool, string), bool)> Both() => (await RunCommand(), await Task.Run(() =>
-            AgentSetUp.IsSetUp(tool, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable)));
-    }
+    private static bool IsSetUp(string tool) =>
+        AgentSetUp.IsSetUp(tool, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable);
 
     /// `tavlane projects` on this app's data: how many it answers with, or what went wrong.
     private async Task<(bool Worked, string Text)> RunCommand()
     {
         try
         {
-            var start = new ProcessStartInfo(CommandPath.Executable)
+            var start = new ProcessStartInfo(CommandPath.File)
             {
                 ArgumentList = { "projects" },
                 UseShellExecute = false,
@@ -831,7 +818,15 @@ public static class Explorer
 public static partial class CommandPath
 {
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "bin");
-    public static string Executable => Path.Combine(Folder, "tavlane.exe");
+    public static string File => Path.Combine(Folder, "tavlane.exe");
+
+    /// How a set-up names the command: this copy's own path, or in the Microsoft Store version the plain
+    /// name, which Windows registers. The path in the package has the version in it and changes with each update.
+    public static string Executable => ProjectStore.IsStoreVersion ? "tavlane" : File;
+
+    /// WSL has no such names of its own: the fixed file Windows registers the name with.
+    public static string ForWsl => ProjectStore.IsStoreVersion
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "tavlane.exe") : File;
 
     private static List<string> Entries()
     {
@@ -843,9 +838,9 @@ public static partial class CommandPath
     private static bool Same(string entry) =>
         string.Equals(Environment.ExpandEnvironmentVariables(entry).TrimEnd('\\'), Folder, StringComparison.OrdinalIgnoreCase);
 
-    public static bool IsInstalled() => Entries().Any(Same);
+    public static bool IsInstalled() => ProjectStore.IsStoreVersion || Entries().Any(Same);
 
-    public static bool Install() => File.Exists(Path.Combine(Folder, "tavlane.exe")) &&
+    public static bool Install() => System.IO.File.Exists(File) &&
         (IsInstalled() || Write(Entries().Append(Folder)));
 
     public static bool Uninstall() => Write(Entries().Where(entry => !Same(entry)));
