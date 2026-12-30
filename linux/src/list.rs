@@ -291,6 +291,12 @@ fn line(app: &A, slot: &Rc<Slot>) -> Rc<Line> {
         }
     });
     line.root.add_controller(click);
+    let (a, own) = (app.clone(), Rc::downgrade(slot));
+    ui::on_double_click(&line.root, move || {
+        if let Some(id) = own.upgrade().and_then(|slot| slot.task()) {
+            a.open_page(&id);
+        }
+    });
     let (a, own, target) = (app.clone(), Rc::downgrade(slot), line.root.downgrade());
     ui::on_right_click(&line.root, move |x, y| {
         let task = own.upgrade().and_then(|slot| slot.task()).and_then(|id| a.task(&id));

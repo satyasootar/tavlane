@@ -14,9 +14,32 @@ export TAVLANE_STORE="$work/store.sqlite" XDG_CONFIG_HOME="$work/config" XDG_DAT
 # The app makes the store; the command only opens one that is there.
 xvfb-run -a sh -c '"$1" & p=$!; for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TAVLANE_STORE" ] && break; sleep 0.5; done; sleep 0.5; kill $p' - "$app" >/dev/null 2>&1 || true
 "$app" import ../samples/sample-data.json >/dev/null
+# One task with everything a task can have, and one an agent finished.
+export TAVLANE_ACTOR=claude
+"$app" edit OB-7 --start 2026-11-10 --notes "Short **bold** text, *italic*, \`code\`, and a [link](https://example.com).
+
+- [x] A box that is ticked
+- [ ] One that is not
+- A point
+
+> A quote
+
+### A heading
+
+\`\`\`rust
+let lane = Some(\"Review\"); // the name
+\`\`\`" --how-to-test "- [x] Export a file
+- [ ] Import it with Merge" >/dev/null
+"$app" link OB-7 blocks OB-8 >/dev/null
+"$app" link OB-9 blocks OB-7 >/dev/null
+"$app" link OB-7 evidence https://example.com/crash >/dev/null
+"$app" attach OB-7 ../assets/icons/tavlane-dark.png >/dev/null
+"$app" claim OB-7 --agent claude >/dev/null
+"$app" edit OB-14 --how-to-test "- [ ] Open the file" >/dev/null
+unset TAVLANE_ACTOR
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban search:kanban settings:kanban new-task:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar months:gantt drag:gantt undated:gantt"
+pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout

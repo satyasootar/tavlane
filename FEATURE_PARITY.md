@@ -30,7 +30,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 102 | 14 | 62 | 178 |
 | Windows | 137 | 26 | 15 | 178 |
-| Linux | 56 | 46 | 76 | 178 |
+| Linux | 65 | 48 | 65 | 178 |
 
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
@@ -39,8 +39,8 @@ type-checked and linted, macOS is not built yet, and neither has been seen on sc
 Headline gaps:
 
 - **macOS** is the most complete GUI (only one with connector management, commit details,
-  read-only outside-link chips), but like Linux it has **no internal task links in the
-  GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
+  read-only outside-link chips), but it has **no internal task links in the
+  GUI** — Windows and Linux have them, and the core/UniFFI bridge exposes them unused. Board
   display options (layout, backlog, density, swimlanes, done window, card fields/style)
   are still one global setting; Windows keeps them per project.
 - **Windows** matches macOS on everyday features but is capped by its bridge and wrapper:
@@ -49,8 +49,7 @@ Headline gaps:
   `save_project_settings`) — so no connectors UI, no outside links, and history restore
   only for a task, on its full page.
 - **Linux** has a solid core GUI but the longest missing list (no connectors,
-  links, commits, syntax highlighting, menu bar, settings search, edit sheet, launch
-  failure screen). Its single binary delegates all arguments to the core CLI, so it is
+  designs, settings search, launch failure screen). Its single binary delegates all arguments to the core CLI, so it is
   **CLI-complete** despite the GUI gaps.
 - **Cycles are missing in all three GUIs and in the CLI/MCP**: the core store has full CRUD
   (reachable only through UniFFI/FFI, called by no GUI); cycle data round-trips through
@@ -135,18 +134,18 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Inspector panel with Details/History tabs | ✅ 330pt right-side panel, Board tab (Kanban or List) | ✅ 400px panel laid over the page (340 to 640 by its edge, kept), in every Tasks view; is one line under the task that opens in place, not a tab; the facts are one row of buttons with pick lists | ✅ 360px column beside the page |
-| Expand panel to full edit sheet (⌘O) | ✅ | ✅ Ctrl+O opens the task as a page of its own, not a sheet: Back (Esc, Alt+Left, the mouse's back button) returns to the Tasks page as it was, the text saves as in the panel (Saved, Saving), the facts are lines at the right (the panel's row under 1,000 px), then Linked as cards, Files, and Activity; Ctrl+Up and Ctrl+Down go to the task before and after | ❌ no expand sheet anywhere |
-| Title/notes autosave with dirty indicator | ✅ 2s pause, Return, blur, or ✓ | ✅ 2s pause, ✓ buttons, Return, blur | ◐ Return or focus-leave only (title, notes, due); no ✓, no timer |
-| Status/Type/Priority/Module editing in panel | ✅ status moves task to top of lane | ✅ status moves task to top of lane | ✅ status moves task to end of lane |
-| Labels editor in panel | ✅ chips + "+" toggle menu | ✅ chips + toggle menu | ✅ checkboxes, saved when popover closes |
-| Start date editing (never after the due date) | ✅ calendar + No Start Date in the panel; Today / Tomorrow / In a week in the sheet | ✅ calendar and No start date in the panel, on the full page, and in New task (More) | ✅ typed `YYYY-MM-DD` field in the panel and the New work item form, like the due date |
-| Due date editing | ✅ calendar picker with Today / No Due Date in panel; quick presets in sheet | ◐ calendar + clear (✕) in panel, no Today shortcut there; presets in sheet | ◐ free-text YYYY-MM-DD entry, no calendar |
-| Created/Completed timestamps in panel | ◐ Completed and Committed rows; Created only in History | ✅ Created, Updated, Completed | ◐ Created only |
+| Inspector panel with Details/History tabs | ✅ 330pt right-side panel, Board tab (Kanban or List) | ✅ 400px panel laid over the page (340 to 640 by its edge, kept), in every Tasks view; is one line under the task that opens in place, not a tab; the facts are one row of buttons with pick lists | ✅ 400px panel laid over the page (340 to 640 by its edge, kept); History is one line under the task that opens in place; the facts are a row of buttons with pick lists; Add for the unset ones |
+| Expand panel to full edit sheet (⌘O) | ✅ | ✅ Ctrl+O opens the task as a page of its own, not a sheet: Back (Esc, Alt+Left, the mouse's back button) returns to the Tasks page as it was, the text saves as in the panel (Saved, Saving), the facts are lines at the right (the panel's row under 1,000 px), then Linked as cards, Files, and Activity; Ctrl+Up and Ctrl+Down go to the task before and after | ✅ Ctrl+O, a double click on a card or row, or the panel's button opens the task as a page of its own; Ctrl+Up and Ctrl+Down go through the list it came from; Alt+Left, Escape, and the mouse's back button go back |
+| Title/notes autosave with dirty indicator | ✅ 2s pause, Return, blur, or ✓ | ✅ 2s pause, ✓ buttons, Return, blur | ✅ 2s pause, Return in the title, on leaving, and on closing; Saved and Saving on the full page |
+| Status/Type/Priority/Module editing in panel | ✅ status moves task to top of lane | ✅ status moves task to top of lane | ✅ pick lists |
+| Labels editor in panel | ✅ chips + "+" toggle menu | ✅ chips + toggle menu | ✅ a pick list that stays open, with New label |
+| Start date editing (never after the due date) | ✅ calendar + No Start Date in the panel; Today / Tomorrow / In a week in the sheet | ✅ calendar and No start date in the panel, on the full page, and in New task (More) | ✅ a calendar, a few near days, or words (`jan 3`), in the panel and on the full page |
+| Due date editing | ✅ calendar picker with Today / No Due Date in panel; quick presets in sheet | ◐ calendar + clear (✕) in panel, no Today shortcut there; presets in sheet | ✅ a calendar, a few near days, or words (`fri`), in the panel and on the full page |
+| Created/Completed timestamps in panel | ◐ Completed and Committed rows; Created only in History | ✅ Created, Updated, Completed | ◐ Added and Changed on the full page; Completed only in History |
 | New/Edit work-item sheet | ✅ 820pt; due date presets only (no calendar) | ✅ New task: 640px window for a new work item (an existing one opens as its full page); a calendar for both dates, how to test, pictures in the description; words in the title are read as facts (`!high`, `tomorrow`, `#Blog`); a draft left behind is kept; pasted lines make a task each | ◐ 520px create-only dialog (no edit mode); no labels or commit fields; free-text due; create-then-update in two steps, always at the lane end |
-| Images on a work item (attach, preview, delete; PNG, JPEG, WebP, GIF kept by the core beside the store) | ❌ CLI (`attach`, `attachments`, `detach`; MCP `attachments`, `get_attachment`, `remove_attachment`) | ✅ pictures between the lines of the description and How to test, where they were pasted, dropped, or added with the Image button (a line `![](name)`; the other apps show it as text), also in New task; a click opens one large; deleting one from the text deletes its file, with Undo until the field is left; images the command or an agent attached show at the end within a second; per-project clean-up in a task's menu | ❌ CLI |
+| Images on a work item (attach, preview, delete; PNG, JPEG, WebP, GIF kept by the core beside the store) | ❌ CLI (`attach`, `attachments`, `detach`; MCP `attachments`, `get_attachment`, `remove_attachment`) | ✅ pictures between the lines of the description and How to test, where they were pasted, dropped, or added with the Image button (a line `![](name)`; the other apps show it as text), also in New task; a click opens one large; deleting one from the text deletes its file, with Undo until the field is left; images the command or an agent attached show at the end within a second; per-project clean-up in a task's menu | ◐ in the text where a line names one, or under Files; pasted, dropped, or chosen; one opens large with Delete; not in New task |
 | "Create more" (keep entering tasks) | ✅ | ✅ | ❌ |
-| Copy task ID | ✅ panel, menus (⌥⌘C for full commit hash) | ✅ panel and card menu | ◐ card and row menu; not in the panel |
+| Copy task ID | ✅ panel, menus (⌥⌘C for full commit hash) | ✅ panel and card menu | ✅ panel and card menu |
 | Delete task with optional confirmation | ✅ setting "Ask before deleting" | ✅ same setting; 10 s of Undo after it | ◐ always confirms; no setting |
 
 ## 5. Markdown notes editor
@@ -154,14 +153,14 @@ Headline gaps:
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
 | Live Preview: caret line raw, other lines formatted | ✅ all lines formatted when unfocused | ◐ rendered preview surface when unfocused, the same sizes as the editing view; while editing no line shows its markers, the caret's line included (a code block keeps its two ``` lines in gray, has no panel, and a checkbox shows as `[ ]`) | ✅ marks hidden off the caret line |
-| Block/inline subset (headings, lists, quotes, rules, bold, italic, strike, code, links) | ✅ | ✅ | ◐ h4–h6 render at h3 size; no nested inline marks; `__bold__` renders as italic; only `- [x]` counts as done; rules dimmed, not drawn (`***`/`___` unsupported); list markers and `[ ]` not redrawn |
-| Clickable checklist toggle | ❌ drawn glyphs; complete by editing text | ✅ a checkbox in the preview surface; a click on the `[ ]` while editing | ❌ not clickable |
-| Clickable links | ✅ in the editor (`.link` attribute, AppKit's own link click; no custom handler) | ◐ preview surface only; http/https/mailto only | ❌ underlined but not activated |
+| Block/inline subset (headings, lists, quotes, rules, bold, italic, strike, code, links) | ✅ | ✅ | ◐ no nested inline marks; `__bold__` renders as italic; `***`/`___` rules unsupported |
+| Clickable checklist toggle | ❌ drawn glyphs; complete by editing text | ✅ a checkbox in the preview surface; a click on the `[ ]` while editing | ✅ a click ticks it without beginning to edit |
+| Clickable links | ✅ in the editor (`.link` attribute, AppKit's own link click; no custom handler) | ◐ preview surface only; http/https/mailto only | ✅ a click opens one, Ctrl+click while the text is edited; http/https/mailto only |
 | Fenced code panel + language label + copy button | ✅ one rounded panel per fence | ◐ panel + copy in preview; no panel/copy in edit mode | ❌ dimmed fences, single mono style |
-| Syntax highlighting in fences | ✅ 14 grammars, 41 fence aliases | ✅ same 14 grammars, 44 fence aliases | ❌ |
+| Syntax highlighting in fences | ✅ 14 grammars, 41 fence aliases | ✅ same 14 grammars, 44 fence aliases | ✅ the same languages and colors as Windows |
 | ⌘B / ⌘I wrap selection | ✅ (⌘B bold, ⌘I italic) | ✅ Ctrl+B/I; pressed again in bold or italic text they take it off; with nothing selected they take the word at the caret | ◐ Ctrl+B/I, toggles off when the selection includes the marks; does nothing without a selection (macOS/Windows insert an empty pair) |
-| Formatting toolbar on every description field (work item Notes and How to test, the sheet's Description and How to test, the project Description): paragraph, headings 1 to 3, bold, italic, strikethrough, bulleted, numbered, checklist, quote, link, image; More: inline code, code block, rule | ❌ | ✅ a `CommandBar` with a shortcut for each (Ctrl+Alt+0 to 3, Ctrl+Shift+X/7/8/9/./K, Ctrl+E); buttons that don't fit fold into More; a link's address is typed in the Link button's box; Image attaches a file to the work item (task panel only) and draws nothing in the text; the fields of the task's full page have no toolbar: selected text brings up a small bar (Bold, Italic, Code, Link, List, Checklist) | ❌ |
-| List keys while editing: Enter starts the next item (numbers count on), Enter on an empty item ends the list, Backspace at the start of a heading, item, or quote removes its marker | ❌ | ✅ also Backspace and Delete step over hidden markers | ❌ |
+| Formatting toolbar on every description field (work item Notes and How to test, the sheet's Description and How to test, the project Description): paragraph, headings 1 to 3, bold, italic, strikethrough, bulleted, numbered, checklist, quote, link, image; More: inline code, code block, rule | ❌ | ✅ a `CommandBar` with a shortcut for each (Ctrl+Alt+0 to 3, Ctrl+Shift+X/7/8/9/./K, Ctrl+E); buttons that don't fit fold into More; a link's address is typed in the Link button's box; Image attaches a file to the work item (task panel only) and draws nothing in the text; the fields of the task's full page have no toolbar: selected text brings up a small bar (Bold, Italic, Code, Link, List, Checklist) | ◐ a bar beside selected text: bold, italic, code, link, list, checklist; Ctrl+B and Ctrl+I |
+| List keys while editing: Enter starts the next item (numbers count on), Enter on an empty item ends the list, Backspace at the start of a heading, item, or quote removes its marker | ❌ | ✅ also Backspace and Delete step over hidden markers | ◐ Enter starts the next item (numbers count on) and ends the list on an empty one; no Tab to indent |
 | Editor grows with text then scrolls | ✅ between min/max heights | ◐ grows in panel; capped with scroll in sheet | ◐ panel: fills the remaining height and scrolls; new-item dialog grows uncapped |
 
 ## 6. Home, overview, filters, modules, labels, pins
@@ -206,19 +205,19 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Internal links blocks/relates/evidence in GUI | ✅ Add Link sheet (⌘L), Links section, badges, open target, http evidence, remove | ✅ Add Link dialog (Ctrl+L), badges, open target, launch http evidence, remove; on the task's full page a link is picked from a list of tasks, prototypes, and diagrams (a task then asks Relates to, Blocks, or Blocked by), and a typed web address is a link | ❌ CLI (`link`/`unlink`) |
+| Internal links blocks/relates/evidence in GUI | ✅ Add Link sheet (⌘L), Links section, badges, open target, http evidence, remove | ✅ Add Link dialog (Ctrl+L), badges, open target, launch http evidence, remove; on the task's full page a link is picked from a list of tasks, prototypes, and diagrams (a task then asks Relates to, Blocks, or Blocked by), and a typed web address is a link | ✅ Link (Ctrl+L) in the panel and on the full page: tasks as relates to, blocks, or waits for, prototypes, diagrams, and web addresses; open, remove with Undo |
 | Blocked chip on board (unfinished blocker) | ✅ board cards only | ✅ board cards only | ❌ |
 | Outside (connector) links shown on a task | ✅ read-only chips; click opens URL (disabled without one), copy ID/URL | ❌ | ❌ CLI (`connections`) |
 | Outside links create/disconnect in GUI | ❌ CLI/connector only | ❌ CLI only | ❌ CLI only |
-| Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ◐ the Commit fact in the task panel and on the full page: a list of the last commits of the project's repository, or type an id (resolved by the core); unlink; Undo; no commit date shown | ❌ GUI; values preserved untouched through edits / CLI |
+| Commit ID set/view/unlink in GUI | ✅ field with resolve, unlink, copy full hash; Show/Hide Commit Date ⌥⌘D | ◐ the Commit fact in the task panel and on the full page: a list of the last commits of the project's repository, or type an id (resolved by the core); unlink; Undo; no commit date shown | ◐ the Commit fact: the last commits of the project's folder, or type an id; unlink; Undo; no commit date shown |
 | Commit details (full `git show`, open on GitHub/GitNav) | ✅ local sheet + external destinations (setting), Open Commit ⌥⌘O | ❌ | ❌ |
-| History tab per task | ✅ actor + sync outcome (applied/older/refused) | ✅ actor with its mark + relative time; filter by actor | ◐ field, values, timestamp; no actor, no outcome |
-| Restore a single history change in GUI | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ◐ Restore on an Activity entry of the task's full page sets its field back to what that entry made it (`t<seq>`); no project-level (`e<seq>`) | ❌ CLI (`restore-change`) |
+| History tab per task | ✅ actor + sync outcome (applied/older/refused) | ✅ actor with its mark + relative time; filter by actor | ◐ in words with who made each change, and when; no outcome, no filter by actor |
+| Restore a single history change in GUI | ◐ task changes (`t<seq>`) only; no project-level (`e<seq>`) | ◐ Restore on an Activity entry of the task's full page sets its field back to what that entry made it (`t<seq>`); no project-level (`e<seq>`) | ◐ Restore on an entry, with Undo; no project-level (`e<seq>`) |
 | Archive/restore task + archived-items view | ✅ sheet per project | ✅ the Archive page (sidebar, app menu, command bar): tasks, design pages, prototypes, and projects of all projects in one list, with a filter, search, several rows at once, Open for reading, and Undo | ✅ page per project (rows cannot be opened) |
 | Delete archived task for good | ✅ always confirms (ignores the delete setting) | ✅ always confirms; a project asks for its key | ✅ confirms |
 | Who made and who finished a work item, with the agent's mark | ❌ CLI (`created_by`, `completed_by`; `tasks --created-by`, `--completed-by`) | ◐ the Board card, the panel's and the full page's History; Display switch "Made by". The provider's own logo for Cursor and Mistral, letter tiles for the others (their files could not be got yet); not in Filters, Home, or the other views yet | ❌ CLI |
 | Agent chip / held-by display | ✅ card, row, panel (blocked highlighted on card/row) | ✅ card, row, panel | ✅ card, row, panel |
-| Approve or send back a task that waits in review | ❌ move it by hand | ✅ a box on the task's full page: who finished it, Approve (to Done) and Send back (a dated note in the description, back to In Progress), both with Undo | ❌ move it by hand |
+| Approve or send back a task that waits in review | ❌ move it by hand | ✅ a box on the task's full page: who finished it, Approve (to Done) and Send back (a dated note in the description, back to In Progress), both with Undo | ✅ a box on the task's full page: who finished it, Approve, and Send back (a dated note, back to In Progress), both with Undo |
 | Release a held task from GUI | ✅ panel, menus, palette, ⌥⌘L | ✅ panel, menus, palette, Ctrl+Alt+L | ✅ panel button and card menu |
 | Claim a task / set yourself Working or Blocked in GUI | ❌ by design (apps never claim) | ❌ by design | ❌ by design |
 
@@ -350,8 +349,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
     seven outside-link and connector-state methods (`outside_links`, `outside_link`,
     `connect_task`, `set_outside_state`, `disconnect_task`, `connector_state`,
     `set_connector_state`). Wrapped but unused: cycles, `SearchTasks`, `CreateProject`.
-  - Linux: item links (incl. `blocked_task_ids`), outside links and connector state, cycles,
-    `create_project`, `update_task_from`, `restore_change`,
+  - Linux: outside links and connector state, cycles, `create_project`,
     `save_project_settings`, `suggest_project_key`, `rename_project`, repository and commit.
 - **FFI gaps:** the dispatch lacks `commit_details` and `resolve_commit`, and the connector hub (`connector/app.rs`) is
   UniFFI-only: commit details and connectors on Windows need an ABI addition.

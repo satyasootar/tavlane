@@ -10,8 +10,11 @@ mod board;
 mod calendar;
 mod dialogs;
 mod gantt;
+mod handoff;
+mod history;
 mod icons;
 mod lines;
+mod links;
 mod list;
 mod markdown;
 mod menu;
@@ -22,15 +25,20 @@ mod panel;
 mod pen;
 mod pickers;
 mod picks;
+mod pictures;
 mod progress;
 mod sidebar;
 mod spreadsheet;
+mod syntax;
 mod table;
+mod task_page;
+mod task_view;
 mod theme;
 mod timeline;
 mod toasts;
 mod ui;
 mod update;
+mod wrap;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -169,7 +177,12 @@ pub struct State {
     pub no_date_folded: bool,
     /// The Timeline's scale: see `timeline::SCALES`.
     pub timeline_scale: usize,
-    pub history_tab: bool,
+    /// The selected task shows as a page of its own, not in the panel; what was selected before it, and
+    /// the tasks before and after it where it was opened.
+    pub full: bool,
+    pub before: Option<String>,
+    pub steps: Vec<String>,
+    pub panel_width: i32,
     pub sidebar: bool,
     /// 0 follows the system, 1 light, 2 dark.
     pub appearance: u8,
@@ -229,12 +242,16 @@ pub struct App {
     /// The three lines at the left of the title strip.
     pub menu: gtk::MenuButton,
     pub page: gtk::Box,
+    /// The open task over the right of the page, what dims the page under it in a narrow window, and the
+    /// task as a page of its own.
     pub panel: gtk::Box,
+    pub scrim: gtk::Box,
+    pub full_page: gtk::Box,
     pub st: RefCell<State>,
     /// Scroll positions by name, so a rebuilt board stays where it was.
     pub scroll: RefCell<HashMap<String, gtk::Adjustment>>,
-    /// What the task panel last showed; it is rebuilt only when this changes, so typing survives.
-    pub panel_key: RefCell<Option<panel::Key>>,
+    pub task_panel: RefCell<Option<Rc<panel::Panel>>>,
+    pub task_page: RefCell<Option<Rc<task_page::Page>>>,
     /// What the sidebar and the page were last built from: they are built again only when it changes.
     pub sidebar_key: RefCell<String>,
     pub page_key: RefCell<String>,
@@ -402,12 +419,75 @@ impl App {
         sidebar::build(self);
         pages::build(self);
         panel::build(self);
+        task_page::build(self);
+    }
+
+    /// The window's width; before it has one, the width it will open with.
+    pub fn width(&self) -> i32 {
+        Some(self.win.width()).filter(|width| *width > 0).unwrap_or(self.win.default_width())
+    }
+
+    /// Writes what is still being typed, before something else reads it or the window closes.
+    pub fn save_texts(self: &Rc<Self>) {
+        panel::save(self);
+        task_page::save(self);
+    }
+
+    /// Shows a task as a page of its own, over the page that is open.
+    pub fn open_page(self: &Rc<Self>, id: &str) {
+        let Ok(Some(task)) = self.store.task(id.to_string()) else { return };
+        {
+            let mut s = self.st.borrow_mut();
+            if s.pid != task.project_id {
+                s.pid = task.project_id.clone();
+                s.filter = Filter::default();
+                s.selected = None;
+                s.steps.clear();
+            }
+            if !s.full {
+                s.before = s.selected.take();
+                s.steps = s.lanes.iter().flat_map(|lane| pages::shown(&s, lane)).map(|t| t.id.clone()).collect();
+            }
+            s.full = true;
+            s.selected = Some(task.id);
+            s.focused = None;
+        }
+        self.refresh();
+    }
+
+    /// Back to the page the task was opened from, and to what was selected there.
+    pub fn close_page(self: &Rc<Self>) {
+        {
+            let mut s = self.st.borrow_mut();
+            s.full = false;
+            s.selected = s.before.take();
+        }
+        self.refresh();
+    }
+
+    /// The task before or after the open one, in the list it was opened from.
+    pub fn step_page(self: &Rc<Self>, step: isize) {
+        let next = {
+            let s = self.st.borrow();
+            let at = s.selected.as_ref().and_then(|id| s.steps.iter().position(|other| other == id));
+            at.and_then(|at| at.checked_add_signed(step)).and_then(|at| s.steps.get(at)).cloned()
+        };
+        next.inspect(|id| self.open_page(id));
+    }
+
+    /// Opens a diagram page or a prototype by the id people see.
+    pub fn open_design(self: &Rc<Self>, id: &str) {
+        toasts::show(self, &format!("This version doesn't show designs yet: {id}"), None);
     }
 
     /// The title strip's path: `Personal Website › Tasks`.
     fn name_path(&self) {
-        let (project, page) = {
+        let (project, page, task) = {
             let s = self.st.borrow();
+            let open = s.selected.as_ref().filter(|_| s.full);
+            let task = open.and_then(|id| s.tasks.iter().find(|t| &t.id == id)).map(|t| t.number);
+            let key = s.projects.iter().find(|p| p.id == s.pid).map_or("", |p| p.key.as_str());
+            let task = task.map(|number| format!("{key}-{number}"));
             let project = s.projects.iter().find(|p| p.id == s.pid && s.view != View::Home).map(|p| p.name.clone());
             let page = match s.view {
                 View::Home => "Home",
@@ -418,14 +498,18 @@ impl App {
                 View::Labels => "Labels",
                 View::Archived => "Archive",
             };
-            (project, page)
+            (project, page, task)
         };
         ui::clear(&self.path);
         if let Some(project) = project {
             self.path.append(&ui::lbl(&project, ""));
             self.path.append(&ui::glyph(ui::Glyph::Icon("chevron"), 12));
         }
-        self.path.append(&ui::lbl(page, "here"));
+        self.path.append(&ui::lbl(page, if task.is_some() { "" } else { "here" }));
+        if let Some(task) = task {
+            self.path.append(&ui::glyph(ui::Glyph::Icon("chevron"), 12));
+            self.path.append(&ui::lbl(&task, "here"));
+        }
     }
 
     pub fn save_settings(&self) {
@@ -434,7 +518,7 @@ impl App {
         let layout =
             Layout::ALL.iter().find(|(layout, _, _)| *layout == s.layout).map(|(_, name, _)| *name).unwrap_or("");
         let mut text = format!(
-            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nswim={}\nfolded={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\ncalendarWeek={}\nfirstDay={}\nnoDateFolded={}\nscale={}\n",
+            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nswim={}\nfolded={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\ncalendarWeek={}\nfirstDay={}\nnoDateFolded={}\nscale={}\npanel={}\n",
             s.pid,
             if s.modules_list { "list" } else { "cards" },
             s.appearance,
@@ -455,7 +539,8 @@ impl App {
             s.calendar_week,
             s.first_day,
             s.no_date_folded,
-            s.timeline_scale
+            s.timeline_scale,
+            s.panel_width
         );
         for (project, sheet) in &s.sheets {
             text += &format!("table.{project}={}\n", sheet.format());
@@ -473,6 +558,9 @@ impl App {
             s.view = view;
             s.filter = Filter::default();
             s.chosen.clear();
+            if std::mem::take(&mut s.full) {
+                s.selected = None;
+            }
         }
         self.refresh();
     }
@@ -486,6 +574,9 @@ impl App {
                 s.filter = Filter::default();
                 s.chosen.clear();
             }
+            if std::mem::take(&mut s.full) {
+                s.selected = None;
+            }
             if matches!(s.view, View::Archived | View::Home) {
                 s.view = View::Items;
             }
@@ -495,7 +586,11 @@ impl App {
     }
 
     pub fn select(self: &Rc<Self>, id: Option<String>) {
-        self.st.borrow_mut().selected = id;
+        {
+            let mut s = self.st.borrow_mut();
+            s.selected = id;
+            s.full = false;
+        }
         self.refresh();
     }
 
@@ -507,6 +602,7 @@ impl App {
             s.view = View::Items;
             s.filter = Filter::default();
             s.selected = Some(task.id.clone());
+            s.full = false;
         }
         self.save_settings();
         self.refresh();
@@ -519,7 +615,7 @@ impl App {
         let before = task.clone();
         change(&mut task);
         if task != before {
-            self.act(self.store.update_task(task));
+            self.act(self.store.update_task_from(before, task));
         }
     }
 
@@ -529,6 +625,9 @@ impl App {
             let mut s = self.st.borrow_mut();
             s.view = View::Items;
             s.filter = filter;
+            if std::mem::take(&mut s.full) {
+                s.selected = None;
+            }
         }
         self.refresh();
     }
@@ -717,6 +816,7 @@ fn load_settings(state: &mut State) {
     state.backlog_column = true;
     state.done_days = 30;
     state.timeline_scale = 1;
+    state.panel_width = panel::WIDTH;
     state.updates = true;
     let Ok(text) = std::fs::read_to_string(settings_path()) else { return };
     for line in text.lines() {
@@ -762,6 +862,7 @@ fn load_settings(state: &mut State) {
             "calendarWeek" => state.calendar_week = value == "true",
             "firstDay" => state.first_day = value.parse().unwrap_or(0),
             "noDateFolded" => state.no_date_folded = value == "true",
+            "panel" => state.panel_width = value.parse().unwrap_or(panel::WIDTH).clamp(340, 640),
             "scale" => state.timeline_scale = value.parse().unwrap_or(1),
             _ if key.starts_with("table.") => {
                 state.sheets.insert(key[6..].to_string(), spreadsheet::Choices::parse(value));
@@ -788,6 +889,15 @@ fn test_page(app: &A) -> Option<String> {
     match page.as_str() {
         "task" => {
             s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
+        }
+        "page" | "review" => {
+            let lanes: Vec<String> =
+                s.lanes.iter().filter(|l| l.status == TaskStatus::Doing).map(|l| l.id.clone()).collect();
+            let wanted = |t: &&TaskItem| {
+                if page == "page" { !t.notes.is_empty() } else { Some(&t.lane_id) == lanes.last() }
+            };
+            s.selected = s.tasks.iter().find(wanted).map(|t| t.id.clone());
+            s.full = true;
         }
         "swimlanes" => s.swim = Swim::Module,
         "week" => s.calendar_week = true,
@@ -872,9 +982,18 @@ fn build(application: &gtk::Application) {
     let toasts = toasts::Toasts::new();
     let over = gtk::Overlay::new();
     over.set_child(Some(&page));
+    over.set_hexpand(true);
+    over.set_vexpand(true);
+    let scrim = ui::hbox(0);
+    scrim.add_css_class("ob-scrim");
+    let full_page = ui::vbox(0);
+    for shade in [&scrim, &panel, &full_page] {
+        shade.set_visible(false);
+        over.add_overlay(shade);
+    }
+    panel.set_halign(gtk::Align::End);
     over.add_overlay(&toasts.host);
     content.append(&over);
-    content.append(&panel);
     let main = ui::vbox(0);
     main.set_hexpand(true);
     main.append(&handle);
@@ -905,9 +1024,12 @@ fn build(application: &gtk::Application) {
         menu,
         page,
         panel,
+        scrim,
+        full_page,
         st: RefCell::new(state),
         scroll: RefCell::default(),
-        panel_key: RefCell::default(),
+        task_panel: RefCell::default(),
+        task_page: RefCell::default(),
         sidebar_key: RefCell::default(),
         page_key: RefCell::default(),
         board: RefCell::default(),
@@ -940,11 +1062,13 @@ fn build(application: &gtk::Application) {
     let a = app.clone();
     win.connect_realize(move |win| {
         let Some(surface) = win.surface() else { return };
-        let a = a.clone();
+        let (a, tier) = (a.clone(), Cell::new(0));
         surface.connect_width_notify(move |surface| {
-            let compact = surface.width() < 1100;
-            if a.st.borrow().compact != compact {
-                a.st.borrow_mut().compact = compact;
+            // The sidebar is a strip, the panel dims the page, a task's page has no facts at its right.
+            let now = [1100, 1052, 1000].iter().filter(|least| surface.width() < **least).count()
+                + usize::from(surface.width() < 1224) * 8;
+            if tier.replace(now) != now {
+                a.st.borrow_mut().compact = surface.width() < 1100;
                 a.refresh();
             }
         });
@@ -1006,10 +1130,33 @@ fn build(application: &gtk::Application) {
         if a.st.borrow().selected.is_none() {
             return glib::Propagation::Proceed;
         }
-        a.select(None);
+        if a.st.borrow().full {
+            a.close_page()
+        } else {
+            a.select(None)
+        }
         glib::Propagation::Stop
     });
     win.add_controller(keys);
+    let a = app.clone();
+    let beside = gtk::GestureClick::new();
+    beside.connect_pressed(move |_, _, _, _| a.select(None));
+    app.scrim.add_controller(beside);
+    // The mouse's back button.
+    let back = gtk::GestureClick::builder().button(8).build();
+    let a = app.clone();
+    back.connect_pressed(move |_, _, _, _| {
+        let full = a.st.borrow().full;
+        if full {
+            a.close_page();
+        }
+    });
+    win.add_controller(back);
+    let a = app.clone();
+    win.connect_close_request(move |_| {
+        a.save_texts();
+        glib::Propagation::Proceed
+    });
 
     // Agents write through their own connection; `data_version` moves only then. One cheap query a
     // second while the window exists, and a backup check once an hour.

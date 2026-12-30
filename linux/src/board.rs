@@ -59,6 +59,37 @@ pub struct Board {
     heads: Vec<Head>,
     places: Vec<Rc<Place>>,
     bands: Vec<(Rc<Group>, gtk::Label)>,
+    /// All of it, which gets room at its end for the task panel over it.
+    body: gtk::Box,
+}
+
+impl Board {
+    /// The task panel covers this much of the board's right.
+    pub fn cover(&self, wide: i32) {
+        self.body.set_margin_end(wide);
+    }
+
+    /// Scrolls just enough sideways to bring a card out from under the panel, once the panel has its size.
+    pub fn bring_out(&self, app: &A, id: &str) {
+        let find = |place: &Rc<Place>| place.cards.borrow().iter().find(|c| c.id == id).map(|c| c.widget.clone());
+        let Some(card) = self.places.iter().find_map(find) else { return };
+        let (body, bar, panel) = (self.body.clone(), app.adjustment("board"), app.panel.clone());
+        glib::timeout_add_local_once(Duration::from_millis(60), move || {
+            let Some(at) = card.compute_bounds(&body) else { return };
+            let (left, right) = (f64::from(at.x()), f64::from(at.x() + at.width()));
+            let room = bar.page_size() - f64::from(panel.width());
+            let from = bar.value();
+            let to = if right > from + room - 16.0 { (right + 16.0 - room).min(left - 16.0) } else { from };
+            let to = if left < to + 16.0 { (left - 16.0).max(0.0) } else { to };
+            if (to - from).abs() > 1.0 {
+                let own = bar.clone();
+                motion::run(&body, 220, move |left| {
+                    own.set_value(to + (from - to) * left);
+                    true
+                });
+            }
+        });
+    }
 }
 
 /// The card in the air, by the pointer or by the keyboard; the List uses it for its rows.
@@ -528,6 +559,8 @@ fn card(app: &A, s: &State, key: &str, place: &Rc<Place>, task: &TaskItem) -> gt
         }
         a.select(Some(id.clone()));
     });
+    let (a, id) = (app.clone(), task.id.clone());
+    ui::on_double_click(&card, move || a.open_page(&id));
     let (a, id, target) = (app.clone(), task.id.clone(), card.downgrade());
     ui::on_right_click(&card, move |x, y| {
         // The task as it is now: a card outlives changes that don't show on it.
@@ -1008,7 +1041,7 @@ fn columns(s: &State) -> Vec<&Lane> {
 }
 
 pub fn build(app: &A, s: &State) -> (gtk::Widget, Board) {
-    let mut board = Board { heads: Vec::new(), places: Vec::new(), bands: Vec::new() };
+    let mut board = Board { heads: Vec::new(), places: Vec::new(), bands: Vec::new(), body: ui::hbox(0) };
     let body = if s.swim == Swim::None {
         let lanes = ui::hbox(12);
         lanes.add_css_class("ob-board");
@@ -1022,6 +1055,7 @@ pub fn build(app: &A, s: &State) -> (gtk::Widget, Board) {
     } else {
         swimlanes(app, s, &mut board)
     };
+    board.body = body.clone();
     let scroller = gtk::ScrolledWindow::builder()
         .vscrollbar_policy(gtk::PolicyType::Never)
         .hadjustment(&app.adjustment("board"))

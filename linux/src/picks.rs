@@ -21,17 +21,197 @@ pub enum Pick {
     Due,
     Start,
     Kind,
+    Commit,
 }
 
-struct Row {
+pub struct Row {
     glyph: Option<Glyph>,
     text: String,
+    /// What stands at the end of the line, like a task's id. It is searched too.
+    note: String,
     on: bool,
     run: Box<dyn Fn()>,
 }
 
 fn row(glyph: Option<Glyph>, text: &str, on: bool, run: impl Fn() + 'static) -> Row {
-    Row { glyph, text: text.to_string(), on, run: Box::new(run) }
+    Row { glyph, text: text.to_string(), note: String::new(), on, run: Box::new(run) }
+}
+
+impl Row {
+    pub fn new(glyph: Glyph, text: &str, note: &str, run: impl Fn() + 'static) -> Row {
+        Row { note: note.to_string(), ..row(Some(glyph), text, false, run) }
+    }
+}
+
+/// A list to pick one thing from, with a field to find it in. `head` stands over the field; `other` makes
+/// a line of what was typed when that is a thing itself, like a web address.
+pub fn list(
+    app: &A,
+    at: &impl IsA<gtk::Widget>,
+    hint: &str,
+    head: Option<gtk::Widget>,
+    rows: Vec<Row>,
+    other: impl Fn(&str) -> Option<Row> + 'static,
+    then: Then,
+) {
+    let pop = ui::popover("ob-pop");
+    let body = ui::vbox(4);
+    body.set_size_request(300, -1);
+    if let Some(head) = head {
+        body.append(&head);
+    }
+    let find = gtk::Entry::new();
+    find.set_placeholder_text(Some(hint));
+    body.append(&find);
+    let lines = ui::vbox(0);
+    let line = {
+        let (weak, then) = (pop.downgrade(), then.clone());
+        move |one: Row| {
+            let line = ui::hbox(8);
+            line.append(&ui::glyph(one.glyph.unwrap_or(Glyph::Icon("link")), 14));
+            let name = ui::lbl(&one.text, "");
+            name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            name.set_max_width_chars(1);
+            name.set_hexpand(true);
+            line.append(&name);
+            line.append(&ui::lbl(&one.note, "faint small"));
+            let (weak, then) = (weak.clone(), then.clone());
+            ui::button(&line, "bare menu-item", "", move || {
+                if let Some(pop) = weak.upgrade() {
+                    ui::shut(&pop);
+                }
+                (one.run)();
+                then();
+            })
+        }
+    };
+    let none = ui::lbl("Nothing has that name.", "faint small");
+    none.set_margin_start(8);
+    let all: Vec<(String, gtk::Button)> = rows
+        .into_iter()
+        .map(|one| {
+            let words = format!("{} {}", one.text, one.note).to_lowercase();
+            let button = line(one);
+            lines.append(&button);
+            (words, button)
+        })
+        .collect();
+    let typed = ui::vbox(0);
+    // Fifty lines at a time: a project may have thousands of tasks, and what is meant is found by typing.
+    let (all, holder) = (Rc::new(all), typed.clone());
+    let show = {
+        let (all, none) = (all.clone(), none.clone());
+        move |words: &str| {
+            let low = words.to_lowercase();
+            let mut left = 50;
+            for (name, button) in all.iter() {
+                let fits = left > 0 && low.split_whitespace().all(|word| name.contains(word));
+                button.set_visible(fits);
+                left -= i32::from(fits);
+            }
+            ui::clear(&holder);
+            let own = other(words);
+            none.set_visible(left == 50 && own.is_none());
+            if let Some(own) = own {
+                holder.append(&line(own));
+            }
+        }
+    };
+    show("");
+    find.connect_changed(move |find| show(&find.text()));
+    let own = typed.clone();
+    find.connect_activate(move |_| {
+        let first = own.first_child().and_downcast::<gtk::Button>();
+        if let Some(first) = first.or_else(|| all.iter().map(|(_, b)| b).find(|b| b.is_visible()).cloned()) {
+            first.emit_clicked();
+        }
+    });
+    body.append(&typed);
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .max_content_height(300)
+        .propagate_natural_height(true)
+        .child(&lines)
+        .build();
+    body.append(&scroller);
+    body.append(&none);
+    pop.set_child(Some(&body));
+    ui::show_at(app, &pop, at, 0, at.as_ref().height(), gtk::PositionType::Bottom);
+    find.grab_focus();
+}
+
+/// A new label of the project, made and put on the tasks at once.
+pub fn new_label(app: &A, ids: Rc<Vec<String>>, at: &impl IsA<gtk::Widget>) {
+    let pop = ui::popover("ob-pop");
+    let body = ui::vbox(8);
+    body.set_size_request(200, -1);
+    body.append(&ui::lbl("New label", "medium"));
+    let name = gtk::Entry::new();
+    name.set_placeholder_text(Some("Name"));
+    body.append(&name);
+    let color = Rc::new(std::cell::RefCell::new("blue".to_string()));
+    let dots = crate::wrap::row(2);
+    let mut all: Vec<(&str, gtk::Button)> = Vec::new();
+    for token in ui::TOKENS {
+        let own = color.clone();
+        let dot = ui::button(&ui::glyph(Glyph::Dot(ui::label_color(token)), 14), "bare", token, move || {
+            own.replace(token.to_string());
+        });
+        dots.append(&dot);
+        all.push((token, dot));
+    }
+    let all = Rc::new(all);
+    let mark = {
+        let (all, color) = (all.clone(), color.clone());
+        move || {
+            for (token, dot) in all.iter() {
+                if *color.borrow() == *token {
+                    dot.add_css_class("ob-chosen")
+                } else {
+                    dot.remove_css_class("ob-chosen")
+                }
+            }
+        }
+    };
+    mark();
+    for (_, dot) in all.iter() {
+        let mark = mark.clone();
+        dot.connect_clicked(move |_| mark());
+    }
+    body.append(&dots);
+    let (a, weak, field) = (app.clone(), pop.downgrade(), name.clone());
+    let make = move || {
+        let text = field.text().trim().to_string();
+        let pid = a.st.borrow().pid.clone();
+        if text.is_empty() {
+            return field.add_css_class("ob-wrong");
+        }
+        match a.store.create_label(pid, text, color.borrow().clone()) {
+            Ok(label) => {
+                if let Some(pop) = weak.upgrade() {
+                    ui::shut(&pop);
+                }
+                for id in ids.iter() {
+                    let Some(mut labels) = a.task(id).map(|task| task.label_ids) else { continue };
+                    labels.push(label.id.clone());
+                    a.act(a.store.set_task_labels(id.clone(), labels));
+                }
+                a.refresh();
+            }
+            Err(error) => {
+                field.add_css_class("ob-wrong");
+                field.set_tooltip_text(Some(&error.to_string()));
+            }
+        }
+    };
+    let on_enter = make.clone();
+    name.connect_activate(move |_| on_enter());
+    let button = ui::text_button("Create label", "pill primary", make);
+    button.set_halign(gtk::Align::End);
+    body.append(&button);
+    pop.set_child(Some(&body));
+    ui::show_at(app, &pop, at, 0, at.as_ref().height(), gtk::PositionType::Bottom);
+    name.grab_focus();
 }
 
 /// Runs a store call of the C ABI's table, which has what `ProjectStore` doesn't export.
@@ -212,6 +392,26 @@ fn rows(app: &A, what: Pick, ids: &Rc<Vec<String>>) -> Vec<Row> {
                 })
             })
             .collect(),
+        Pick::Commit => {
+            let answer = tavlane_core::ffi::call(&app.store, "recent_commits", &json!({ "project_id": s.pid }));
+            let last = answer["ok"].as_array().cloned().unwrap_or_default();
+            let had = tasks.iter().any(|t| t.commit_id.is_some());
+            let none = had.then(|| (String::new(), "No commit".to_string()));
+            last.iter()
+                .map(|one| (one["id"].as_str().unwrap_or("").to_string(), one["title"].as_str().unwrap_or("").into()))
+                .chain(none)
+                .map(|(id, title): (String, String)| {
+                    let (a, ids) = own();
+                    let short: String = id.chars().take(7).collect();
+                    let on = !id.is_empty() && all(&|t| t.commit_id.as_ref() == Some(&id));
+                    let new = json!({ "commit_id": id });
+                    let line = row(Some(Glyph::Icon("link")), &title, on, move || {
+                        change(&a, &ids, &new, |t| json!({ "commit_id": t.commit_id.clone().unwrap_or_default() }))
+                    });
+                    Row { note: short, ..line }
+                })
+                .collect()
+        }
         Pick::Due | Pick::Start => {
             [("Today", Some(0)), ("Tomorrow", Some(1)), ("Next week", Some(7)), ("No date", None)]
                 .into_iter()
@@ -278,7 +478,8 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
     body.set_size_request(168, -1);
     let list = ui::vbox(0);
     let rows = rows(app, what, &ids);
-    let (many, dates, count) = (rows.len() > 8, matches!(what, Pick::Due | Pick::Start), rows.len());
+    let commit = what == Pick::Commit;
+    let (many, dates, count) = (rows.len() > 8 || commit, matches!(what, Pick::Due | Pick::Start), rows.len());
     let mut chosen = None;
     let mut lines = Vec::new();
     for (index, one) in rows.into_iter().enumerate() {
@@ -288,13 +489,21 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         }
         let name = ui::lbl(&one.text, "");
         name.set_hexpand(true);
+        if commit {
+            name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            name.set_width_chars(28);
+            name.set_max_width_chars(28);
+        }
         line.append(&name);
+        if !one.note.is_empty() {
+            line.append(&ui::lbl(&one.note, "mono faint"));
+        }
         let tick = ui::glyph(Glyph::Icon("check"), 14);
         tick.set_opacity(if one.on { 1.0 } else { 0.0 });
         line.append(&tick);
         // Priority counts up to Urgent, 4; the others count their lines.
         let digit = if what == Pick::Priority { count - 1 - index } else { index + 1 };
-        if !dates && digit < 10 {
+        if !dates && !commit && digit < 10 {
             line.append(&ui::lbl(&digit.to_string(), "kbd"));
         }
         let (weak, run, then) = (pop.downgrade(), one.run, then.clone());
@@ -313,13 +522,32 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         if one.on && chosen.is_none() {
             chosen = Some(button.clone());
         }
-        lines.push((one.text.to_lowercase(), digit, button));
+        lines.push((format!("{} {}", one.text, one.note).to_lowercase(), digit, button));
     }
-    if lines.is_empty() {
-        list.append(&ui::lbl("This project has no labels yet.", "dim small"));
+    if what == Pick::Label {
+        let (a, ids, weak, at) = (app.clone(), ids.clone(), pop.downgrade(), at.clone().upcast::<gtk::Widget>());
+        let line = ui::hbox(8);
+        line.append(&ui::glyph(Glyph::Icon("plus"), 14));
+        line.append(&ui::lbl("New label…", ""));
+        let new = ui::button(&line, "bare menu-item", "", move || {
+            if let Some(pop) = weak.upgrade() {
+                ui::shut(&pop);
+            }
+            // What it was opened from may have been drawn again.
+            let at = if at.is_mapped() { at.clone() } else { a.page.clone().upcast() };
+            new_label(&a, ids.clone(), &at);
+        });
+        list.append(&new);
+    } else if lines.is_empty() && commit {
+        list.append(&ui::lbl("Type a commit's id. Link the project's folder", "faint small"));
+        list.append(&ui::lbl("to pick from its last commits.", "faint small"));
     }
     let find = gtk::Entry::new();
-    find.set_placeholder_text(Some(if dates { "today, fri, jan 3" } else { "Find" }));
+    find.set_placeholder_text(Some(match what {
+        Pick::Commit => "Find, or a commit's id",
+        _ if dates => "today, fri, jan 3",
+        _ => "Find",
+    }));
     find.set_margin_bottom(4);
     find.set_visible(many || dates);
     body.append(&find);
@@ -335,6 +563,13 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
         if !dates {
             if let Some((_, _, first)) = all.iter().find(|(_, _, button)| button.is_visible()) {
                 first.emit_clicked();
+            } else if commit && !find.text().trim().is_empty() {
+                if let Some(pop) = weak.upgrade() {
+                    ui::shut(&pop);
+                }
+                let new = json!({ "commit_id": find.text().trim() });
+                change(&a, &own, &new, |t| json!({ "commit_id": t.commit_id.clone().unwrap_or_default() }));
+                after();
             }
             return;
         }
@@ -377,7 +612,7 @@ pub fn open(app: &A, what: Pick, ids: Vec<String>, at: &impl IsA<gtk::Widget>, t
             return glib::Propagation::Proceed;
         }
         let line = letter.to_digit(10).and_then(|digit| lines.iter().find(|(_, own, _)| *own == digit as usize));
-        match line.filter(|_| !dates) {
+        match line.filter(|_| !dates && !commit) {
             Some((_, _, button)) => button.emit_clicked(),
             None => begin(letter),
         }

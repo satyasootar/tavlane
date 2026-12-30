@@ -10,8 +10,8 @@ use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskI
 
 use crate::ui::{self, Glyph, Item};
 use crate::{
-    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, dialogs, list, panel, picks, progress, table,
-    timeline, toasts,
+    A, Filter, Layout, SHOW, State, Swim, View, board, calendar, dialogs, handoff, list, picks, progress, table,
+    task_view, timeline,
 };
 
 /// The Tasks page's bar, made again when the filter or the view changes while the page under it stays.
@@ -326,23 +326,20 @@ pub fn task_items(app: &A, task: &TaskItem) -> Vec<Item> {
         a.toggle_pin(PinKind::Task, &id, pinned)
     }));
     if task.agent_session.holds() {
-        let (a, id, agent) = (app.clone(), task.id.clone(), task.agent.clone());
-        items.push(ui::item(&format!("Release from {}", task.agent), move || {
-            // Only the claim shown here: if another agent took it over since, nothing changes.
-            a.act(a.store.release_task(id.clone(), Some(agent.clone()), None));
-        }));
+        let (a, held) = (app.clone(), task.clone());
+        items.push(ui::item(&format!("Take back from {}", task.agent), move || task_view::take_back(&a, &held)));
     }
     let (a, id) = (app.clone(), task.id.clone());
     items.push(ui::item("Archive", move || picks::archive(&a, vec![id.clone()])));
-    let (a, id, copied) = (app.clone(), task.id.clone(), task.number);
-    items.insert(
-        0,
-        ui::item("Copy ID", move || {
-            let Some(key) = a.project().map(|p| p.key) else { return };
-            a.win.clipboard().set_text(&format!("{key}-{copied}"));
-            toasts::show(&a, &format!("{key}-{copied} copied"), None);
-        }),
-    );
+    let id = task.id.clone();
+    let (a, own) = (app.clone(), task.id.clone());
+    items.insert(0, ui::item("Copy ID", move || task_view::copy_id(&a, &own)));
+    let (a, own) = (app.clone(), task.id.clone());
+    items.insert(0, ui::item("Hand off", move || handoff::show(&a, &own)));
+    if !s.full {
+        let (a, own) = (app.clone(), task.id.clone());
+        items.insert(0, ui::item("Open full page", move || a.open_page(&own)));
+    }
     let a = app.clone();
     items.push(ui::item("Delete", move || board::delete_task(&a, &id)));
     items
@@ -863,16 +860,12 @@ fn padded() -> gtk::Box {
 /// The project's notes as a card to type in, saved on leaving the field like a work item's notes.
 fn description(app: &A, project: &Project) -> gtk::Box {
     let card = block("compose", "Description");
-    let field = gtk::TextView::new();
+    let field = crate::markdown::field(app);
     field.buffer().set_text(&project.notes);
-    crate::markdown::attach(&field);
-    field.set_wrap_mode(gtk::WrapMode::WordChar);
-    field.add_css_class("ob-plain");
-    field.add_css_class("ob-notes");
     let focus = gtk::EventControllerFocus::new();
     let (a, pid, view) = (app.clone(), project.id.clone(), field.clone());
     focus.connect_leave(move |_| {
-        let text = panel::notes_text(&view);
+        let text = view.text();
         // The project as it is now: its name or theme may have changed since the page was built.
         let stored = a.st.borrow().projects.iter().find(|p| p.id == pid).cloned();
         match stored {
@@ -906,7 +899,7 @@ fn description(app: &A, project: &Project) -> gtk::Box {
     over.set_child(Some(&scroller));
     over.add_overlay(&hint);
     card.append(&over);
-    app.overview.replace(Some((project.id.clone(), field)));
+    app.overview.replace(Some((project.id.clone(), field.upcast())));
     card
 }
 

@@ -298,6 +298,19 @@ pub fn on_click(widget: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
     widget.add_controller(keys);
 }
 
+pub fn on_double_click(widget: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
+    let f = std::rc::Rc::new(f);
+    let click = gtk::GestureClick::new();
+    click.connect_released(move |_, times, _, _| {
+        if times == 2 {
+            // After what the second click does as a click.
+            let f = f.clone();
+            glib::idle_add_local_once(move || f());
+        }
+    });
+    widget.add_controller(click);
+}
+
 pub fn on_right_click(widget: &impl IsA<gtk::Widget>, f: impl Fn(f64, f64) + 'static) {
     let click = gtk::GestureClick::new();
     click.set_button(3);
@@ -454,28 +467,6 @@ pub fn chip(icon: Option<gtk::DrawingArea>, text: &str, class: &str) -> (gtk::Bo
         c.append(&gtk::Label::new(Some(text)));
     }
     (c, width)
-}
-
-/// Lays chips out in rows no wider than `max`.
-// shortcut: widths are estimates from the character count, not measured; switch to a real flow
-// layout if chips ever clip.
-pub fn flow(chips: Vec<(gtk::Box, i32)>, max: i32) -> gtk::Box {
-    let rows = vbox(5);
-    let mut row = hbox(5);
-    let mut used = 0;
-    for (chip, width) in chips {
-        if used > 0 && used + width > max {
-            rows.append(&row);
-            row = hbox(5);
-            used = 0;
-        }
-        row.append(&chip);
-        used += width + 5;
-    }
-    if used > 0 {
-        rows.append(&row);
-    }
-    rows
 }
 
 /// The path of the icon drawn for an SF Symbol name. Names from older Mac versions come without

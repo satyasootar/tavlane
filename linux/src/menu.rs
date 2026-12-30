@@ -108,6 +108,35 @@ pub const COMMANDS: &[Command] = &[
         a.move_selected(-1)
     }),
     command(Menu::Task, "mark-done", "Mark as done", &["<Ctrl>Return"], task, |a| a.done_selected()),
+    command(
+        Menu::Task,
+        "open-task",
+        "Open full page",
+        &["<Ctrl>o"],
+        |s| s.current().is_some() && !s.full,
+        |a| {
+            let id = a.st.borrow().current().map(|task| task.id.clone());
+            id.inspect(|id| a.open_page(id));
+        },
+    ),
+    command(Menu::Task, "previous-task", "Previous task", &["<Ctrl>Up"], |s| s.full, |a| a.step_page(-1)),
+    command(Menu::Task, "next-task", "Next task", &["<Ctrl>Down"], |s| s.full, |a| a.step_page(1)),
+    command(
+        Menu::Task,
+        "add-link",
+        "Link",
+        &["<Ctrl>l"],
+        |s| s.selected.is_some(),
+        |a| {
+            let full = a.st.borrow().full;
+            if full { crate::task_page::add_link(a) } else { crate::panel::add_link(a) }
+        },
+    ),
+    command(Menu::Task, "hand-off", "Hand off", &["<Ctrl><Shift>h"], task, |a| {
+        let id = a.st.borrow().current().map(|task| task.id.clone());
+        id.inspect(|id| crate::handoff::show(a, id));
+    }),
+    command(Menu::Task, "back", "Go back", &["<Alt>Left"], |s| s.full, |a| a.close_page()),
     command(Menu::Task, "close-task", "Close the task", &[], |s| s.selected.is_some(), |a| a.select(None)),
     command(Menu::App, "search", "Search and commands", &["<Ctrl>k"], always, dialogs::palette),
     command(Menu::App, "settings", "Settings", &["<Ctrl>comma"], always, dialogs::settings),
