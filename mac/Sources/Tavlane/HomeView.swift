@@ -266,6 +266,7 @@ struct ProgressLine: View {
 /// A row 36 pt high that opens something.
 struct HomeLine<Content: View>: View {
     var isSelected = false
+    var height: CGFloat = 36
     let open: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewState private var isHovered = false
@@ -273,7 +274,7 @@ struct HomeLine<Content: View>: View {
     var body: some View {
         HStack(spacing: 6, content: content)
             .padding(.trailing, 8)
-            .frame(height: 36)
+            .frame(height: height)
             .background(isSelected ? Tone.selected : isHovered ? Tone.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
@@ -298,11 +299,13 @@ struct TaskLine: View {
     /// In place of the date.
     var says: String?
     var isSelected = false
+    /// On a card: 32 pt, without the priority, and with a date only where there is one.
+    var isCompact = false
     let open: () -> Void
 
     var body: some View {
         let isFinishing = model.finishingTaskID == task.id
-        HomeLine(isSelected: isSelected, open: open) {
+        HomeLine(isSelected: isSelected, height: isCompact ? 32 : 36, open: open) {
             Button { model.finishWithTick(task) } label: {
                 Group {
                     if !isFinishing, let lane = model.lanes(forProject: task.projectId).first(where: { $0.id == task.laneId }) {
@@ -320,8 +323,8 @@ struct TaskLine: View {
             Text(model.identifier(of: task)).font(Typo.small.monospacedDigit()).foregroundStyle(Tone.text3).frame(minWidth: 58, alignment: .leading)
             Text(task.title).lineLimit(1)
             Spacer(minLength: 8)
-            if task.priority != .noPriority { PriorityIcon(priority: task.priority) }
-            Text(says ?? HomeText.due(task.dueDate)).font(Typo.small).foregroundStyle(ink)
+            if task.priority != .noPriority, !isCompact { PriorityIcon(priority: task.priority) }
+            if !isCompact || task.dueDate != nil { Text(says ?? HomeText.due(task.dueDate)).font(Typo.small).foregroundStyle(ink) }
         }
         .opacity(isFinishing ? 0.4 : 1)
         .animation(Motion.curve(0.24), value: isFinishing)

@@ -9,14 +9,16 @@ struct ProjectView: View {
     var body: some View {
         VStack(spacing: 0) {
             switch model.projectTab {
-            case .workItems: WorkBar(model: model)
-            case .design: EmptyView()
+            case .workItems: if !model.showsInsights { WorkBar(model: model) }
+            // These draw their own.
+            case .design, .modules: EmptyView()
             default: ProjectHeader(model: model, project: project)
             }
             Group {
                 switch model.projectTab {
                 case .overview: OverviewView(model: model, project: project)
-                case .workItems: WorkItemsView(model: model)
+                case .workItems:
+                    if model.showsInsights { InsightsView(model: model, project: project) } else { WorkItemsView(model: model) }
                 case .modules: ModulesView(model: model)
                 case .labels: LabelsView(model: model)
                 case .design: DesignPage(model: model, project: project)
@@ -46,7 +48,6 @@ private struct ProjectHeader: View {
 private struct TabActions: View {
     @Bindable var model: AppModel
     let project: Project
-    @AppStorage(SettingKey.modulesView) private var modulesLayout: ModulesLayout = .cards
 
     var body: some View {
         switch model.projectTab {
@@ -55,23 +56,8 @@ private struct TabActions: View {
                 Button("Project settings", systemImage: "slider.horizontal.3") { model.projectBeingEdited = project }.control(.quiet)
                 HandOffButton(model: model, request: HandOffRequest(id: project.key))
             }
-        case .workItems, .design:
+        case .workItems, .design, .modules:
             EmptyView()
-        case .modules:
-            HStack(spacing: 10) {
-                Menu {
-                    Picker("View", selection: $modulesLayout) {
-                        ForEach(ModulesLayout.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label(modulesLayout.title, systemImage: modulesLayout.symbol)
-                }
-                .glassMenu()
-                .help("View")
-                Button("New Module") { model.isCreatingModule = true }
-                    .glassButton(prominent: true)
-            }
         case .labels:
             Button("Edit Labels") { model.projectBeingEdited = project }
                 .glassButton(prominent: true)
@@ -101,92 +87,6 @@ struct WorkItemsView: View {
         case .calendar: CalendarLayoutView(model: model)
         case .gantt: GanttView(model: model)
         }
-    }
-}
-
-struct WorkItemRow: View {
-    let model: AppModel
-    let task: TaskItem
-    var showsProject = false
-    /// For narrow cards: only the project icon and the due date next to the title.
-    var isCompact = false
-
-    var body: some View {
-        if isCompact { compact } else { full }
-    }
-
-    private var compact: some View {
-        HStack(spacing: 10) {
-            KindIcon(kind: task.kind)
-            Text(model.identifier(of: task))
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 56, alignment: .leading)
-            Text(task.title)
-                .lineLimit(1)
-                .foregroundStyle(task.status == .done ? .secondary : .primary)
-            Spacer(minLength: 8)
-            if task.priority == .urgent || task.priority == .high {
-                PriorityIcon(priority: task.priority)
-            }
-            if let dueDate = task.dueDate {
-                DueChip(dueDate: dueDate, isDone: task.status == .done)
-            }
-            if showsProject, let project = model.project(of: task) {
-                ProjectTile(icon: project.icon, size: 16)
-                    .help(project.name)
-            }
-        }
-        .padding(.vertical, 3)
-    }
-
-    private var full: some View {
-        HStack(spacing: 10) {
-            KindIcon(kind: task.kind)
-            Text(model.identifier(of: task))
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 56, alignment: .leading)
-            if model.renamingTaskID == task.id && !showsProject {
-                TitleField(title: task.title, font: .body) { title in
-                    if let title { model.renameTask(task, to: title) } else { model.renamingTaskID = nil }
-                }
-            } else {
-                Text(task.title)
-                    .lineLimit(1)
-                    .foregroundStyle(task.status == .done ? .secondary : .primary)
-                    .simultaneousGesture(TapGesture(count: 2).onEnded {
-                        if !showsProject { model.renamingTaskID = task.id }
-                    })
-            }
-            Spacer(minLength: 8)
-            if showsProject, let project = model.project(of: task) {
-                HStack(spacing: 4) {
-                    ProjectTile(icon: project.icon, size: 14)
-                    Text(project.name).lineLimit(1)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            if let module = model.module(of: task) {
-                Chip {
-                    Image(systemName: "shippingbox")
-                    Text(module.name).lineLimit(1)
-                }
-                .foregroundStyle(.secondary)
-            }
-            ForEach(model.labels(of: task).prefix(2), id: \.id) { LabelChip(label: $0) }
-            if task.agentSession.holds {
-                AgentChip(task: task)
-            }
-            if let dueDate = task.dueDate {
-                DueChip(dueDate: dueDate, isDone: task.status == .done)
-            }
-            if task.priority != .noPriority {
-                Chip { PriorityIcon(priority: task.priority) }
-            }
-        }
-        .padding(.vertical, 3)
     }
 }
 

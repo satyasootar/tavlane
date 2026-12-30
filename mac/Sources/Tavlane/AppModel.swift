@@ -86,6 +86,7 @@ final class AppModel {
             focusedTaskID = nil
             addingTaskInLaneID = nil
             isAddingLane = false
+            showsInsights = false
             canvases.leave()
             clearFilters()
             if case .project(let id) = destination {
@@ -99,6 +100,7 @@ final class AppModel {
         didSet {
             // Design, chosen again, is its page and not the prototype over it.
             canvases.prototypeID = nil
+            showsInsights = false
             guard projectTab != oldValue else { return }
             selectedTaskID = nil
             addingTaskInLaneID = nil
@@ -107,9 +109,11 @@ final class AppModel {
     var selectedTaskID: String? {
         didSet {
             if renamingTaskID != nil && renamingTaskID != selectedTaskID { renamingTaskID = nil }
-            if selectedTaskID == nil { showsTaskPage = false }
+            if selectedTaskID == nil { showsTaskPage = false } else { showsInsights = false }
         }
     }
+    /// Insights show in place of the Tasks page, until a task, a tab, or a place is chosen.
+    private(set) var showsInsights = false
     /// The selected task has the whole page (`TaskPage`), over the one it was opened from.
     private(set) var showsTaskPage = false
     /// Where Back goes: the place, its name, and what was selected there.
@@ -343,10 +347,10 @@ final class AppModel {
         spaceID.flatMap(project(withID:))
     }
 
-    /// The task panel shows over the page while a task is selected on Tasks or the Overview.
+    /// The task panel shows over the page while a task is selected on Tasks, the Overview, or Modules.
     var showsInspector: Bool {
         guard case .project = destination else { return false }
-        return [.workItems, .overview].contains(projectTab) && selectedTask != nil && !showsTaskPage
+        return [.workItems, .overview, .modules].contains(projectTab) && selectedTask != nil && !showsTaskPage
     }
 
     func history(of task: TaskItem) -> [TaskChange] {
@@ -563,6 +567,17 @@ final class AppModel {
         defaults.set(display.rawValue, forKey: SettingKey.doneDisplay)
     }
 
+    /// The numbers of the open project, in place of its Tasks page.
+    func openInsights() {
+        guard let project = selectedProject ?? spaceProject else { return }
+        destination = .project(project.id)
+        projectTab = .workItems
+        selectedTaskID = nil
+        showsInsights = true
+    }
+
+    func closeInsights() { showsInsights = false }
+
     /// Opens the task as a page of its own, over the one that shows.
     func openFull(_ task: TaskItem) {
         if !showsTaskPage {
@@ -597,6 +612,14 @@ final class AppModel {
         guard showsTaskPage, let id = selectedTaskID, let index = taskPageList.firstIndex(of: id),
               taskPageList.indices.contains(index + offset) else { return }
         selectedTaskID = taskPageList[index + offset]
+    }
+
+    /// Shows the tasks in these lanes, or only the late ones.
+    func showWorkItems(lanes: [Lane], late: Bool = false) {
+        clearFilters()
+        laneFilter = Set(lanes.map(\.id))
+        overdueFilter = late
+        projectTab = .workItems
     }
 
     /// Shows the tasks of one module, label, or lane; all of them without one.

@@ -83,6 +83,7 @@ enum SnapshotRunner {
                 SnapshotPage(name: "timeline", destination: destination, layout: .gantt),
                 SnapshotPage(name: "labels", destination: destination, tab: .labels),
                 SnapshotPage(name: "modules", destination: destination, tab: .modules),
+                SnapshotPage(name: "insights", destination: destination, showsInsights: true),
                 SnapshotPage(name: "design", destination: destination, tab: .design),
                 SnapshotPage(name: "search", destination: destination, searches: true),
             ]
@@ -1374,6 +1375,7 @@ enum SnapshotRunner {
         var selectsHeldTask = false
         var dragsTask = false
         var searches = false
+        var showsInsights = false
         var priorities: Set<Priority> = []
     }
 
@@ -1384,6 +1386,7 @@ enum SnapshotRunner {
         model.priorityFilter = page.priorities
         model.isSearching = page.searches
         model.selectedTaskID = page.selectsTask ? firstInProgressTask(in: model)?.id : nil
+        if page.showsInsights { model.openInsights() }
         model.dragging = page.dragsTask ? sampleDrag(in: model) : nil
     }
 

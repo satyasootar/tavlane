@@ -246,9 +246,10 @@ private nonisolated enum ListTier: Int, Comparable {
     static func < (one: Self, two: Self) -> Bool { one.rawValue < two.rawValue }
 }
 
-/// A task on its way to another place in the List.
+/// A task on its way to another place in the List or to another module, or a module on its way among the others.
 struct TaskDrag: Codable, Transferable {
     let id: String
+    var isModule = false
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .data)

@@ -113,7 +113,7 @@ struct OverviewView: View {
             GeometryReader { space in
                 let room = max(space.size.width - 3 * CGFloat(max(parts.count - 1, 0)) - 4 * CGFloat(parts.count), 0)
                 HStack(spacing: 3) {
-                    ForEach(parts, id: \.lane.id) { part in
+                    ForEach(parts) { part in
                         RoundedRectangle(cornerRadius: 2)
                             .fill(ink(part.lane))
                             .frame(width: 4 + room * CGFloat(part.count) / CGFloat(max(tasks.count, 1)))
@@ -128,7 +128,7 @@ struct OverviewView: View {
             .frame(height: 8)
             .accessibilityHidden(true)
             FlowLayout(spacing: 4) {
-                ForEach(parts, id: \.lane.id) { part in
+                ForEach(parts) { part in
                     Button { model.showWorkItems(lane: part.lane) } label: {
                         HStack(spacing: 6) {
                             Circle().fill(ink(part.lane)).frame(width: 7, height: 7)

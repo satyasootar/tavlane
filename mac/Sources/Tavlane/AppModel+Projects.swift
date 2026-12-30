@@ -225,9 +225,19 @@ extension AppModel {
     }
 
     func deleteModule(_ module: Module) {
-        attempt { try store.deleteModule(id: module.id) }
+        guard let removed: JSONValue = attempt({ try store.call("remove_module", ["id": module.id]) }) else { return }
         reloadTasks()
         reloadPins()
+        happened("module-deleted", "\(module.name) is deleted. Its tasks stay.") { [self] in
+            attempt { try store.run("restore_module", ["removed": removed.plain]) }
+            reloadTasks()
+            reloadPins()
+        }
+    }
+
+    func moveModule(_ id: String, to index: Int) {
+        attempt { try store.run("move_module", ["id": id, "index": index]) }
+        withAnimation(Motion.makeRoom) { reloadTasks() }
     }
 
     // MARK: Lanes

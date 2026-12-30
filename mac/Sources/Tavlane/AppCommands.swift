@@ -222,6 +222,9 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("d", modifiers: [.command, .shift])
             .disabled(!hasProject)
+            Button("Insights") { model?.openInsights() }
+                .keyboardShortcut("y", modifiers: [.command, .shift])
+                .disabled(!hasSpace)
             Menu("Modules View") {
                 ForEach(ModulesLayout.allCases) { layout in
                     let selected = model?.defaults.choice(SettingKey.modulesView, default: ModulesLayout.cards) == layout

@@ -21,6 +21,7 @@ struct WorkBar: View {
                     .menuControl(.quiet)
                     .help("Show only some tasks")
                 DisplayMenu(model: model)
+                Button { model.openInsights() } label: { Image(systemName: "chart.bar") }.iconControl("Insights")
             }
             .pageBar()
             if model.hasActiveFilters { chips }

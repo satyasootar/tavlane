@@ -150,7 +150,11 @@ private struct TitleStrip: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(ink.faint)
-                Text(model.projectTab.title).foregroundStyle(ink.title)
+                if model.showsInsights {
+                    Text(model.projectTab.title).foregroundStyle(ink.text).onTapGesture { model.closeInsights() }
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(ink.faint)
+                }
+                Text(model.showsInsights ? "Insights" : model.projectTab.title).foregroundStyle(ink.title)
             } else {
                 Text("Home").foregroundStyle(ink.title)
             }

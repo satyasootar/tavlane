@@ -48,6 +48,47 @@ struct ModuleProgress {
     }
 }
 
+/// A module as a small plan: its open tasks in the order to do them, and how far it is. The rules of `ModulePlan`
+/// in `ModuleProgress.cs`, with its test: change both.
+struct ModulePlan: Identifiable {
+    /// Nil for the tasks without a module.
+    let module: Module?
+    let open: [TaskItem]
+    let done: Int
+    let total: Int
+
+    var id: String { module?.id ?? "" }
+    var name: String { module?.name ?? "No module" }
+    var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
+    var says: String { "\(done) of \(total)" }
+    var isFinished: Bool { module != nil && total > 0 && open.isEmpty }
+    /// A module has no date of its own: the earliest due date of its open tasks.
+    var nextDue: String? { open.compactMap(\.dueDate).min() }
+
+    /// Every module in its order, counted in one pass; then the tasks without one, when some are open.
+    static func of(_ modules: [Module], _ tasks: [TaskItem], _ lanes: [Lane]) -> [ModulePlan] {
+        var place: [String: Int] = [:]
+        for lane in lanes { place[lane.id] = lane.status == .backlog ? lanes.count : place.count }
+        // Late first, the longest late at the top; then what is being worked on; then board order.
+        func key(_ task: TaskItem) -> (Int, String, Int) {
+            if let due = task.dueDate, Day.isOverdue(due) { return (0, due, 0) }
+            return (task.status == .doing ? 1 : 2, "", place[task.laneId] ?? lanes.count)
+        }
+        let byModule = Dictionary(grouping: tasks, by: { $0.moduleId ?? "" })
+        func plan(_ module: Module?) -> ModulePlan {
+            let all = byModule[module?.id ?? ""] ?? []
+            // By place too where the keys are equal, since a sort may turn those around.
+            let open = all.filter { $0.status != .done }.enumerated()
+                .map { (key: key($0.element), at: $0.offset, task: $0.element) }
+                .sorted { $0.key == $1.key ? $0.at < $1.at : $0.key < $1.key }
+                .map { $0.task }
+            return ModulePlan(module: module, open: open, done: all.count - open.count, total: all.count)
+        }
+        let loose = plan(nil)
+        return modules.map(plan) + (loose.open.isEmpty ? [] : [loose])
+    }
+}
+
 extension AppModel {
     /// The progress of every module of a project that has work items, by module id: one pass over
     /// the project's work items for all the rings of a sidebar page.

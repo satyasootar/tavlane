@@ -18,6 +18,8 @@ enum SettingKey {
     static let showBacklogColumn = "showBacklogColumn"
     static let workLayout = "workLayout"
     static let modulesView = "modulesView"
+    static let insightsMonths = "insightsMonths"
+    static let insightsArchived = "insightsArchived"
     static let doneWindow = "doneWindow"
     static let doneDisplay = "doneDisplay"
     static let laneFolds = "foldedLanes"
@@ -71,6 +73,7 @@ enum SettingKey {
             showBacklogColumn: true,
             workLayout: WorkLayout.kanban.rawValue,
             modulesView: ModulesLayout.cards.rawValue,
+            insightsArchived: true,
             doneWindow: DoneWindow.month.rawValue,
             doneDisplay: DoneDisplay.collapsed.rawValue,
             swimlanes: SwimlaneGroup.none.rawValue,

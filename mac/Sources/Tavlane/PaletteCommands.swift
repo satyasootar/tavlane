@@ -91,6 +91,11 @@ struct PaletteCommand: Identifiable {
                 model.projectTab = .design
                 model.isAddingPrototype = true
             })
+            commands.append(PaletteCommand(id: "insights", title: "Insights of \(name)", symbol: "chart.bar", shortcut: "⇧⌘Y",
+                                           keywords: "analytics numbers finished weeks chart") { model in
+                model.destination = .project(project.id)
+                model.openInsights()
+            })
             for layout in WorkLayout.allCases {
                 commands.append(PaletteCommand(id: "layout-\(layout)", title: "Show Tasks as \(layout.title)",
                                                symbol: layout.symbol,

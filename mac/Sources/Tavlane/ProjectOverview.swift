@@ -5,6 +5,12 @@ import TavlaneCore
 /// and its notes as a summary (the first paragraph) and a brief (the rest). The rules of `ProjectOverview.cs` in
 /// the Windows app, with its tests: change both.
 enum ProjectOverview {
+    struct LanePart: Identifiable {
+        let lane: Lane
+        let count: Int
+        var id: String { lane.id }
+    }
+
     /// A first paragraph longer than this is part of the brief: it would push the page down.
     static let summaryLimit = 400
     private static let block = #"^\s*(#{1,6}\s|[-*+]\s|>|```|\d+[.)]\s|---|\*\*\*|___)"#
@@ -34,15 +40,15 @@ enum ProjectOverview {
                 if a.0 != b.0 { return a.0.lexicographicallyPrecedes(b.0) }
                 return (a.1.sortOrder, a.1.createdAt) < (b.1.sortOrder, b.1.createdAt)
             }
-            .map(\.1).prefix(count))
+            .map { $0.1 }.prefix(count))
     }
 
     /// The lanes with tasks in them and how many, from Done back to the Backlog.
-    static func parts(_ lanes: [Lane], _ tasks: [TaskItem]) -> [(lane: Lane, count: Int)] {
+    static func parts(_ lanes: [Lane], _ tasks: [TaskItem]) -> [LanePart] {
         let counts = Dictionary(grouping: tasks, by: \.laneId).mapValues(\.count)
         func rank(_ lane: Lane) -> Int { lane.status == .done ? 3 : lane.status == .doing ? 2 : lane.status == .todo ? 1 : 0 }
         return lanes.sorted { (rank($0), $0.sortOrder) > (rank($1), $1.sortOrder) }
-            .compactMap { lane in counts[lane.id].map { (lane, $0) } }
+            .compactMap { lane in counts[lane.id].map { LanePart(lane: lane, count: $0) } }
     }
 
     /// The first paragraph as plain text, that paragraph as it is written, and the brief after it. Notes that begin
