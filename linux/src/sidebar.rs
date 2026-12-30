@@ -92,22 +92,8 @@ pub fn build(app: &A) {
         strip(app)
     }
     if let Some(name) = focused.filter(|name| !name.is_empty()) {
-        focus_named(app.sidebar.upcast_ref(), &name);
+        ui::focus_named(app.sidebar.upcast_ref(), &name);
     }
-}
-
-fn focus_named(at: &gtk::Widget, name: &str) -> bool {
-    if at.widget_name() == name {
-        return at.grab_focus();
-    }
-    let mut child = at.first_child();
-    while let Some(widget) = child {
-        if focus_named(&widget, name) {
-            return true;
-        }
-        child = widget.next_sibling();
-    }
-    false
 }
 
 /// The window's buttons, where the desktop has them at the left; they take no room otherwise.

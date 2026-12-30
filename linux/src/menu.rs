@@ -2,7 +2,7 @@
 //! action of the window (`win.<id>`), so GTK shows its keys in the menu and leaves out what can't run now.
 
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
 use crate::{A, Layout, State, View, dialogs, ui};
@@ -46,7 +46,7 @@ fn project(s: &State) -> bool {
     !s.pid.is_empty()
 }
 fn task(s: &State) -> bool {
-    s.selected.is_some()
+    s.focused.is_some() || s.selected.is_some()
 }
 
 fn layout(app: &A, layout: Layout) {
@@ -68,6 +68,7 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::View, "view-board", "Board", &["<Ctrl><Shift>1"], project, |a| layout(a, Layout::Kanban)),
     command(Menu::View, "view-list", "List", &["<Ctrl><Shift>2"], project, |a| layout(a, Layout::List)),
     command(Menu::View, "view-timeline", "Timeline", &["<Ctrl><Shift>5"], project, |a| layout(a, Layout::Gantt)),
+    command(Menu::View, "fold-done", "Fold or open Done", &["<Ctrl><Shift>d"], project, |a| a.fold_done()),
     command(Menu::View, "sidebar", "Sidebar as icons", &["<Ctrl>s"], always, |a| a.toggle_sidebar()),
     command(Menu::Go, "home", "Home", &["<Ctrl>0"], always, |a| a.go(View::Home)),
     command(Menu::Go, "tab-overview", "Overview", &["<Ctrl>1"], project, |a| a.go(View::Overview)),
@@ -105,7 +106,7 @@ pub const COMMANDS: &[Command] = &[
         a.move_selected(-1)
     }),
     command(Menu::Task, "mark-done", "Mark as done", &["<Ctrl>Return"], task, |a| a.done_selected()),
-    command(Menu::Task, "close-task", "Close the task", &[], task, |a| a.select(None)),
+    command(Menu::Task, "close-task", "Close the task", &[], |s| s.selected.is_some(), |a| a.select(None)),
     command(Menu::App, "search", "Search and commands", &["<Ctrl>k"], always, dialogs::palette),
     command(Menu::App, "settings", "Settings", &["<Ctrl>comma"], always, dialogs::settings),
     command(Menu::App, "shortcuts", "Keyboard shortcuts", &["<Ctrl>slash"], always, shortcuts),
@@ -141,6 +142,20 @@ pub fn install(app: &A, application: &gtk::Application) {
     menu.connect_activate(move |_, _| button.popup());
     app.win.add_action(&menu);
     application.set_accels_for_action("win.menu", &["F10"]);
+}
+
+/// Runs the command of Ctrl Shift and a digit. GTK compares keys by what they type, and with Shift a
+/// digit's key types something else, another thing on each keyboard: so this asks which key it is.
+pub fn digit(app: &A, code: u32, mods: gdk::ModifierType) -> bool {
+    let both = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK;
+    if !mods.contains(both) || mods.contains(gdk::ModifierType::ALT_MASK) {
+        return false;
+    }
+    let typed = gtk::prelude::WidgetExt::display(&app.win).map_keycode(code).unwrap_or_default();
+    let digit = typed.iter().find_map(|(_, key)| key.to_unicode().filter(char::is_ascii_digit));
+    let Some(keys) = digit.map(|digit| format!("<Ctrl><Shift>{digit}")) else { return false };
+    let command = COMMANDS.iter().find(|c| c.keys.contains(&keys.as_str()) && (c.on)(&app.st.borrow()));
+    command.map(|command| (command.run)(app)).is_some()
 }
 
 /// What can run now: the others are not in the menu, and their keys do nothing.
@@ -181,7 +196,7 @@ pub fn model(app: &A) -> gio::Menu {
     if !app.st.borrow().pid.is_empty() {
         groups.append_submenu(Some("Project"), &of(Menu::Project));
     }
-    if app.st.borrow().selected.is_some() {
+    if task(&app.st.borrow()) {
         groups.append_submenu(Some("Task"), &of(Menu::Task));
     }
     root.append_section(None, &groups);

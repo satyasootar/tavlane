@@ -62,7 +62,7 @@ fn field(title: &str, value: &impl IsA<gtk::Widget>) -> gtk::Box {
 }
 
 /// Cancel and the main button, right-aligned.
-fn buttons(window: &gtk::Window, action: &str, f: impl Fn() + 'static) -> gtk::Box {
+pub fn buttons(window: &gtk::Window, action: &str, f: impl Fn() + 'static) -> gtk::Box {
     let row = ui::hbox(8);
     row.set_margin_top(6);
     row.append(&ui::spacer());

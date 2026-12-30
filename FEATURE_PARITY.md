@@ -30,7 +30,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 102 | 14 | 62 | 178 |
 | Windows | 137 | 26 | 15 | 178 |
-| Linux | 34 | 52 | 92 | 178 |
+| Linux | 50 | 46 | 82 | 178 |
 
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
@@ -48,7 +48,7 @@ Headline gaps:
   C# wrapper (`ProjectStore.cs`) skips some dispatched methods (including
   `save_project_settings`) — so no connectors UI, no outside links, and history restore
   only for a task, on its full page.
-- **Linux** has a solid core GUI but the longest missing list (no swimlanes, connectors,
+- **Linux** has a solid core GUI but the longest missing list (no connectors,
   links, commits, syntax highlighting, menu bar, settings search, edit sheet, launch
   failure screen). Its single binary delegates all arguments to the core CLI, so it is
   **CLI-complete** despite the GUI gaps.
@@ -96,18 +96,18 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Work Items header: count of the items the view shows, icon view switcher with a shortcut per view, one Filters button with a chip per filter in use | ◐ tab named Board; a Layout menu and a Filters menu, no count, no view shortcuts, no chips but the module chip | ◐ a 48 px page bar: the views as tabs with a shortcut each (Board, List, Table, Calendar, Timeline), Filter with a chip per filter in use and its count, View, Insights; no count of the items (the sidebar has the open ones) | ◐ tab named Board; layout buttons and a Filters menu, no count, no view shortcuts, no chips but the module pill |
-| Kanban board with backlog-first column toggle | ✅ lanes 240–300pt, shrink to 240 before scrolling | ✅ lanes 268px, the board scrolls sideways when they don't fit | ✅ 304px columns |
-| Board cards: type/id/title/property chips | ✅ priority, ≤2 labels or "N labels", module, due, agent | ✅ priority, start and due date as one range (red when overdue), module, labels (one "N labels" chip past one), agent, blocked; the chips change the value in place; an item without dates gets a calendar button on hover | ◐ every label as its own chip (no ≤2 / "N labels" cap); labels and module only on the current project's board; no blocked chip |
+| Work Items header: count of the items the view shows, icon view switcher with a shortcut per view, one Filters button with a chip per filter in use | ◐ tab named Board; a Layout menu and a Filters menu, no count, no view shortcuts, no chips but the module chip | ◐ a 48 px page bar: the views as tabs with a shortcut each (Board, List, Table, Calendar, Timeline), Filter with a chip per filter in use and its count, View, Insights; no count of the items (the sidebar has the open ones) | ◐ the same 48 px bar: Board, List, and Timeline as tabs (Ctrl+Shift+1, 2, 5), Filter, Display, and a second bar with a chip per filter, "4 of 11 tasks", and Clear; no Table, Calendar, or Insights yet |
+| Kanban board with backlog-first column toggle | ✅ lanes 240–300pt, shrink to 240 before scrolling | ✅ lanes 268px, the board scrolls sideways when they don't fit | ✅ 268px columns, the board scrolls sideways |
+| Board cards: type/id/title/property chips | ✅ priority, ≤2 labels or "N labels", module, due, agent | ✅ priority, start and due date as one range (red when overdue), module, labels (one "N labels" chip past one), agent, blocked; the chips change the value in place; an item without dates gets a calendar button on hover | ✅ id, bug mark, priority, title, first label, module, due date, who is working on it, Blocked; type, start date, and maker in Display, off by default |
 | Priority fades to neutral gray on done items | ❌ stays in priority color (Urgent stays red) | ✅ Urgent badge and signal bars use gray/tertiary on board, list, and Home; green reserved for Done/Improvement | ❌ stays in priority color |
 | Card density Comfortable/Compact | ✅ | ✅ | ✅ |
 | Click card selects; click title again renames inline | ✅ board; in List, double-click the title renames | ◐ board only; in List, double-click opens the task's full page | ◐ click selects; no inline rename (panel title only) |
-| Drag card between lanes / reorder in lane | ✅ live lifted overlay, glides into slot | ✅ ghost card, 185ms landing glide | ◐ GTK system drag, snapshot icon, hovered column tinted; no insertion indicator or reflow |
-| Swimlanes None/Module/Priority/Label, collapsible | ✅ (collapse state session-only) | ✅ (collapse state in-memory) | ❌ no swimlanes |
-| Swimlane drag reassigns module/priority/label | ✅ | ◐ reassigns; dropping into another cell of the same lane doesn't reorder | ❌ |
-| Inline new-task field per lane | ◐ top/bottom position setting, stays open after each task; header "+" opens the New Work Item sheet when swimlanes are on | ◐ position setting, stays open after each task; New task stays pinned under the cards while they scroll; no field with swimlanes on (header "+" does nothing there) | ◐ field always at the column bottom; header "+" only switches insert to top; closes after each task; no setting |
-| Add lane | ✅ starts In Progress | ✅ starts In Progress | ◐ only from a lane's "…" menu (backlog's included); starts To Do, change via its "Type: …" items |
-| Lane rename / retype (Counts As) / move / delete | ✅ "…" and right-click menus; delete sends tasks to the previous board lane, else next, else Backlog | ✅ same | ◐ "…" menu only (no right-click); delete sends tasks to Backlog |
+| Drag card between lanes / reorder in lane | ✅ live lifted overlay, glides into slot | ✅ ghost card, 185ms landing glide | ✅ the desktop's own drag: the card lifts, turned a little, a gap opens where it lands and the cards slide; Undo for 5 seconds |
+| Swimlanes None/Module/Priority/Label, collapsible | ✅ (collapse state session-only) | ✅ (collapse state in-memory) | ✅ kept, folded groups too |
+| Swimlane drag reassigns module/priority/label | ✅ | ◐ reassigns; dropping into another cell of the same lane doesn't reorder | ✅ and lands at the gap |
+| Inline new-task field per lane | ◐ top/bottom position setting, stays open after each task; header "+" opens the New Work Item sheet when swimlanes are on | ◐ position setting, stays open after each task; New task stays pinned under the cards while they scroll; no field with swimlanes on (header "+" does nothing there) | ✅ the header's plus opens it at the top; stays open after each task; with swimlanes the plus opens New task |
+| Add lane | ✅ starts In Progress | ✅ starts In Progress | ✅ in Display and the column menu; starts In Progress |
+| Lane rename / retype (Counts As) / move / delete | ✅ "…" and right-click menus; delete sends tasks to the previous board lane, else next, else Backlog | ✅ same | ✅ the header's menu or a right-click; a double click renames; Delete asks where the tasks go, with Undo |
 | Empty-lane hints | ✅ "Drop tasks here" / "No matching tasks"; "Empty" in swimlane cells | ◐ plain lanes only; swimlane cells are an empty bordered box | ❌ no empty-lane hint (cards + New task row only) |
 | Gantt view (bars from start to due date by module, three scales, today mark) | ◐ read-only: click selects the item into the panel; no dragging, no dependency arrows; zoom not remembered | ✅ named Timeline: drag a bar to move both dates, or an end for one, with Undo; Alt with an arrow moves it by a day; `blocks` links show as curves for the task under the pointer or the keyboard; open tasks without dates open as lines under the last module and drag onto a day or take one from Set date; a module folds; the first to start is on top; a bar holds the status ring and the due date, with a Late edge once overdue; a line per module from its first to its last date | ◐ read-only, one scale (weeks): no zoom, no title beside a bar (tooltip); no dragging, no dependency arrows |
 | Gantt scales Week/Month/Quarter kept per project, ISO week numbers in the header, Duration column, today column, arrows to bars out of view, row count | ❌ Days/Weeks/Months zoom, not remembered; no week numbers, no duration | ✅ the scale is a menu (Days, Weeks, Months) and Ctrl with the wheel; the week number is in a day's tooltip; today is a line; the duration shows on a task's line under the pointer | ❌ one scale (weeks); no week numbers, no duration |
@@ -118,18 +118,18 @@ Headline gaps:
 | Table: sort by a column (header click: up, down, board order; or the menu of each header, which also hides the column and fits it to its content), hide columns, change widths, drag a column to another place, kept per project | ❌ | ✅ | ❌ |
 | Insights for a project (called Analytics before; from the Tasks page bar, the app menu, and the command bar): how many tasks are done this week, open, late, and in progress, each a button that shows those tasks | ❌ | ✅ a page in place of the Tasks page; the numbers come from the core (`project_analytics`); archived tasks count only in what was finished, or nowhere when the period menu says so | ❌ |
 | Insights charts: finished tasks over the last 12 weeks or months with the same numbers as a table to copy; open tasks by status; who finished them (you or an agent); open tasks by priority, label, module, and type | ❌ | ✅ drawn by the app; under three finished tasks only the four numbers and a line show; the period and whether archived tasks count are kept | ❌ |
-| List view grouped by lane | ◐ no drag; always shows backlog, ignores swimlanes | ◐ rows drag within and between groups; groups read In Progress, To Do, Backlog, Done; always shows backlog, ignores swimlanes | ◐ no drag; always shows backlog; opening a row clears active filters |
-| List rows: chips that change the value in place (status, priority, start and due date as one range, module, labels), every group folds (kept per project), quick add and Load more under each group | ❌ read-only chips; no folding, no quick add in the list | ✅ the row's status ring, label, module, priority, and due date each open their list in place, as do the keys S P L M D; every row is there (made as it scrolls into view), so no Load more; every group folds, a Done one by the Done lanes setting | ❌ read-only chips; no folding, no quick add in the list |
-| List: tick several rows (Shift-click a range) and change status, priority, label, module, or due date on all, or archive them, saved together with one Undo | ❌ | ✅ | ❌ |
-| List by keyboard: arrows between rows, Left and Right fold and open a group, Space ticks, Ctrl+Return finishes, a group's band stays at the top while its rows scroll | ❌ | ✅ | ❌ |
-| Task context menu (card and row) | ✅ rename, pin, status/priority/type/labels, copy ID, release, archive, delete | ✅ same + Open…, Add Link… | ◐ Move to lane (lands at its end), pin, release, archive, delete; no rename, copy ID, or field pickers |
-| Delete key deletes selected task, Esc deselects | ✅ ⌫ on board and List (honours confirm setting); Esc on board and in panel | ◐ board: Delete (honours confirm setting) and Esc; no Esc in List or panel | ◐ Esc closes the panel; no Delete key |
-| Keyboard move to prev/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ◐ Ctrl+`[`/`]` puts the task at the end of the lane (top on macOS/Windows); Ctrl+Enter |
+| List view grouped by lane | ◐ no drag; always shows backlog, ignores swimlanes | ◐ rows drag within and between groups; groups read In Progress, To Do, Backlog, Done; always shows backlog, ignores swimlanes | ✅ In Progress, To Do, Backlog, Done; only the rows near the view exist; rows drag within and between groups |
+| List rows: chips that change the value in place (status, priority, start and due date as one range, module, labels), every group folds (kept per project), quick add and Load more under each group | ❌ read-only chips; no folding, no quick add in the list | ✅ the row's status ring, label, module, priority, and due date each open their list in place, as do the keys S P L M D; every row is there (made as it scrolls into view), so no Load more; every group folds, a Done one by the Done lanes setting | ✅ status, label, module, priority, and due date each open their list; every group folds, quick add at its top |
+| List: tick several rows (Shift-click a range) and change status, priority, label, module, or due date on all, or archive them, saved together with one Undo | ❌ | ✅ | ✅ |
+| List by keyboard: arrows between rows, Left and Right fold and open a group, Space ticks, Ctrl+Return finishes, a group's band stays at the top while its rows scroll | ❌ | ✅ | ✅ and S, P, L, M, D open the lists |
+| Task context menu (card and row) | ✅ rename, pin, status/priority/type/labels, copy ID, release, archive, delete | ✅ same + Open…, Add Link… | ◐ copy ID, move to lane, pin, release, archive, delete; no rename or field pickers in the menu (S, P, L, M, D open them) |
+| Delete key deletes selected task, Esc deselects | ✅ ⌫ on board and List (honours confirm setting); Esc on board and in panel | ◐ board: Delete (honours confirm setting) and Esc; no Esc in List or panel | ✅ Delete on a card or row (asks first); Esc clears the ticked rows, then closes the panel |
+| Keyboard move to prev/next lane, mark done | ✅ `[` `]` and ⌘↩ | ✅ Ctrl+`[`/`]` and Ctrl+Enter | ✅ on the card or row with the keyboard, else the open task; to the top of the lane |
 | Done lanes time window (7d/30d/all) | ✅ | ✅ | ✅ |
-| Done lanes collapse/hide (Expanded / Collapsed rail / Hidden) | ❌ | ✅ per-project setting, collapsed by default, List drawer, drag-to-Done drop target, Ctrl+Shift+D | ❌ |
-| Any lane folds to a narrow strip (kept per project) that still takes a dropped card | ❌ | ✅ Collapse button in the lane header and the lane menu, open by clicking the strip or Return on it; shared with the List view's groups | ❌ |
-| Board by keyboard: arrows between cards and lanes, pick a card up with Space and move it with the arrows (each step announced), Ctrl+[ and Ctrl+] a lane left or right, Ctrl+Return finishes | ❌ | ✅ | ❌ |
-| Undo after a card is moved to Done (a message for 5 seconds) | ❌ | ✅ | ❌ |
+| Done lanes collapse/hide (Expanded / Collapsed rail / Hidden) | ❌ | ✅ per-project setting, collapsed by default, List drawer, drag-to-Done drop target, Ctrl+Shift+D | ◐ a strip, folded at first, kept, Ctrl+Shift+D; no Hidden |
+| Any lane folds to a narrow strip (kept per project) that still takes a dropped card | ❌ | ✅ Collapse button in the lane header and the lane menu, open by clicking the strip or Return on it; shared with the List view's groups | ✅ |
+| Board by keyboard: arrows between cards and lanes, pick a card up with Space and move it with the arrows (each step announced), Ctrl+[ and Ctrl+] a lane left or right, Ctrl+Return finishes | ❌ | ✅ | ✅ each step said in a message |
+| Undo after a card is moved to Done (a message for 5 seconds) | ❌ | ✅ | ✅ after every move |
 
 ## 4. Task detail & creation
 
@@ -146,7 +146,7 @@ Headline gaps:
 | New/Edit work-item sheet | ✅ 820pt; due date presets only (no calendar) | ✅ New task: 640px window for a new work item (an existing one opens as its full page); a calendar for both dates, how to test, pictures in the description; words in the title are read as facts (`!high`, `tomorrow`, `#Blog`); a draft left behind is kept; pasted lines make a task each | ◐ 520px create-only dialog (no edit mode); no labels or commit fields; free-text due; create-then-update in two steps, always at the lane end |
 | Images on a work item (attach, preview, delete; PNG, JPEG, WebP, GIF kept by the core beside the store) | ❌ CLI (`attach`, `attachments`, `detach`; MCP `attachments`, `get_attachment`, `remove_attachment`) | ✅ pictures between the lines of the description and How to test, where they were pasted, dropped, or added with the Image button (a line `![](name)`; the other apps show it as text), also in New task; a click opens one large; deleting one from the text deletes its file, with Undo until the field is left; images the command or an agent attached show at the end within a second; per-project clean-up in a task's menu | ❌ CLI |
 | "Create more" (keep entering tasks) | ✅ | ✅ | ❌ |
-| Copy task ID | ✅ panel, menus (⌥⌘C for full commit hash) | ✅ panel and card menu | ❌ no clipboard code in the GUI |
+| Copy task ID | ✅ panel, menus (⌥⌘C for full commit hash) | ✅ panel and card menu | ◐ card and row menu; not in the panel |
 | Delete task with optional confirmation | ✅ setting "Ask before deleting" | ✅ same setting; 10 s of Undo after it | ◐ always confirms; no setting |
 
 ## 5. Markdown notes editor

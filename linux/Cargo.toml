@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 gtk4 = { version = "0.11.5", features = ["v4_12"] }
+serde_json = "1"
 tavlane-core = { path = "../core" }
 
 [profile.release]

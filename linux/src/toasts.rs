@@ -1,0 +1,70 @@
+//! One message at a time at the bottom of the page: what just happened, with its Undo, for five seconds.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gtk::glib;
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+use crate::{A, ui};
+
+pub struct Toasts {
+    pub host: gtk::Box,
+    timer: RefCell<Option<glib::SourceId>>,
+}
+
+impl Toasts {
+    pub fn new() -> Toasts {
+        let host = ui::vbox(0);
+        host.set_halign(gtk::Align::Center);
+        host.set_valign(gtk::Align::End);
+        host.set_margin_bottom(20);
+        host.set_visible(false);
+        Toasts { host, timer: RefCell::default() }
+    }
+}
+
+pub fn hide(app: &A) {
+    if let Some(timer) = app.toasts.timer.take() {
+        timer.remove();
+    }
+    ui::clear(&app.toasts.host);
+    app.toasts.host.set_visible(false);
+}
+
+pub fn show(app: &A, text: &str, undo: Option<Box<dyn Fn()>>) {
+    hide(app);
+    // The role makes a screen reader say it.
+    let card = gtk::Box::builder().spacing(12).accessible_role(gtk::AccessibleRole::Status).build();
+    card.add_css_class("ob-toast");
+    card.append(&ui::lbl(text, ""));
+    if let Some(undo) = undo {
+        let a = app.clone();
+        card.append(&ui::text_button("Undo", "pill", move || {
+            undo();
+            hide(&a);
+        }));
+    }
+    // The clock stands still while the pointer or the keyboard is on the message.
+    let over = Rc::new((gtk::EventControllerMotion::new(), gtk::EventControllerFocus::new()));
+    card.add_controller(over.0.clone());
+    card.add_controller(over.1.clone());
+    app.toasts.host.append(&card);
+    app.toasts.host.set_visible(true);
+    let (a, left) = (app.clone(), Cell::new(20));
+    let timer = glib::timeout_add_local(Duration::from_millis(250), move || {
+        if !over.0.contains_pointer() && !over.1.contains_focus() {
+            left.set(left.get() - 1);
+        }
+        if left.get() > 0 {
+            return glib::ControlFlow::Continue;
+        }
+        // Breaking removes the timer: `hide` must not do it again.
+        a.toasts.timer.replace(None);
+        hide(&a);
+        glib::ControlFlow::Break
+    });
+    app.toasts.timer.replace(Some(timer));
+}

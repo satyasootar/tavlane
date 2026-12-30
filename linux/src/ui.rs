@@ -204,8 +204,11 @@ glib::wrapper! {
 
 /// A box for `on_click`: Tab reaches it.
 pub fn tab_stop(orientation: gtk::Orientation, spacing: i32) -> gtk::Box {
-    let stop: TabStop =
-        glib::Object::builder().property("orientation", orientation).property("spacing", spacing).build();
+    let stop: TabStop = glib::Object::builder()
+        .property("orientation", orientation)
+        .property("spacing", spacing)
+        .property("accessible-role", gtk::AccessibleRole::Button)
+        .build();
     stop.upcast()
 }
 
@@ -239,6 +242,21 @@ pub fn clear(container: &gtk::Box) {
     while let Some(child) = container.first_child() {
         container.remove(&child);
     }
+}
+
+/// Gives the keyboard to the widget of that name under `at`.
+pub fn focus_named(at: &gtk::Widget, name: &str) -> bool {
+    if at.widget_name() == name {
+        return at.grab_focus();
+    }
+    let mut child = at.first_child();
+    while let Some(widget) = child {
+        if focus_named(&widget, name) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
 }
 
 /// Makes a row or card act on a click, and on Return or Space when Tab has brought focus to it.
@@ -294,8 +312,12 @@ pub fn item(text: &str, f: impl Fn() + 'static) -> Item {
 
 /// The ring of a lane: an In Progress lane after the first is three quarters full.
 pub fn lane_glyph(lanes: &[Lane], lane: &Lane, size: i32) -> gtk::DrawingArea {
+    glyph(lane_ring(lanes, lane), size)
+}
+
+pub fn lane_ring(lanes: &[Lane], lane: &Lane) -> Glyph {
     let first = lanes.iter().find(|l| l.status == TaskStatus::Doing).is_none_or(|l| l.id == lane.id);
-    glyph(Glyph::Status(lane.status, lane.status == TaskStatus::Doing && !first), size)
+    Glyph::Status(lane.status, lane.status == TaskStatus::Doing && !first)
 }
 
 /// A popover of the app's own look.
@@ -314,7 +336,7 @@ pub fn menu(items: Vec<Item>) -> gtk::Popover {
         let weak = pop.downgrade();
         let b = button(&lbl(&text, ""), "bare menu-item", "", move || {
             if let Some(pop) = weak.upgrade() {
-                pop.popdown();
+                shut(&pop);
             }
             f();
         });
@@ -334,16 +356,44 @@ pub fn menu_button(child: &impl IsA<gtk::Widget>, tip: &str, items: Vec<Item>) -
     b
 }
 
+/// How long GTK may take to give the keyboard to the window's first button after a popover closed.
+pub const SETTLED: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Closes a popover with the keyboard taken off it first: GTK would hand it to the window's first
+/// button a frame later, over what the pressed line opens.
+pub fn shut(pop: &gtk::Popover) {
+    if let Some(root) = pop.root().filter(|root| root.focus().is_some_and(|now| now.is_ancestor(pop))) {
+        root.set_focus(gtk::Widget::NONE);
+    }
+    pop.popdown();
+}
+
+/// Gives the keyboard back to what had it as a popover opened, and drops the popover.
+fn gives_back(pop: &gtk::Popover) {
+    let Some(root) = pop.root() else { return };
+    let before = root.focus().map(|widget| widget.downgrade());
+    pop.connect_closed(move |pop| {
+        // Closed by Escape or a press beside it: GTK moves the keyboard whatever is done now.
+        let moves = root.focus().is_some_and(|now| now.is_ancestor(pop));
+        let (pop, root, before) = (pop.clone(), root.clone(), before.clone());
+        glib::timeout_add_local_once(SETTLED, move || {
+            pop.unparent();
+            if (moves || root.focus().is_none())
+                && let Some(before) = before.and_then(|w| w.upgrade()).filter(|w| w.is_mapped())
+            {
+                before.grab_focus();
+            }
+        });
+    });
+}
+
 /// A menu at the pointer, for right-clicks. It is built when asked for and dropped when it closes.
 pub fn context_menu(parent: &impl IsA<gtk::Widget>, x: f64, y: f64, items: Vec<Item>) {
     let pop = menu(items);
     pop.set_parent(parent);
     pop.set_has_arrow(false);
     pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    pop.connect_closed(|pop| {
-        let pop = pop.clone();
-        glib::idle_add_local_once(move || pop.unparent());
-    });
+    gives_back(&pop);
     pop.popup();
 }
 
@@ -364,10 +414,7 @@ pub fn show_at(
     pop.set_position(side);
     pop.set_halign(gtk::Align::Start);
     pop.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
-    pop.connect_closed(|pop| {
-        let pop = pop.clone();
-        glib::idle_add_local_once(move || pop.unparent());
-    });
+    gives_back(pop);
     pop.popup();
 }
 
@@ -466,6 +513,12 @@ pub fn glyph(g: Glyph, size: i32) -> gtk::DrawingArea {
     area.set_content_width(size);
     area.set_content_height(size);
     area.set_valign(gtk::Align::Center);
+    set_glyph(&area, g);
+    area
+}
+
+/// Another drawing in the same place.
+pub fn set_glyph(area: &gtk::DrawingArea, g: Glyph) {
     area.set_draw_func(move |area, cr, w, _| {
         let fg = area.color();
         cr.scale(w as f64 / 16.0, w as f64 / 16.0);
@@ -475,7 +528,6 @@ pub fn glyph(g: Glyph, size: i32) -> gtk::DrawingArea {
         cr.set_source_rgba(fg.red() as f64, fg.green() as f64, fg.blue() as f64, fg.alpha() as f64);
         draw(&g, cr);
     });
-    area
 }
 
 /// A module's progress as a ring the size of an icon: Done in green from the top, then each In

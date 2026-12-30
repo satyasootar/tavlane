@@ -39,7 +39,7 @@ pub use git::{CommitDetails, GitCommit};
 pub use home::{Home, HomeKind, HomeProject, HomeReason, HomeRecent, HomeToday, HomeWorking};
 pub use model::{
     AgentSession, Cycle, ItemLink, Lane, LinkKind, Module, NewProject, OutsideLink, Pin, PinKind, Priority, Project,
-    TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, ThemeMode,
+    SwimlaneMove, TaskChange, TaskItem, TaskKind, TaskLabel, TaskStatus, ThemeMode,
 };
 pub use prototype::{NewFile, Prototype, PrototypeComment, PrototypeFile, PrototypeVersion, VersionChange};
 pub use search::SearchResults;

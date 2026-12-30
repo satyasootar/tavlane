@@ -6,19 +6,23 @@
 //! executable is the `tavlane` agent command and never opens a display.
 
 mod assets;
+mod board;
 mod dialogs;
 mod gantt;
 mod icons;
 mod lines;
+mod list;
 mod markdown;
 mod menu;
 mod motion;
 mod pages;
 mod panel;
 mod pickers;
+mod picks;
 mod progress;
 mod sidebar;
 mod theme;
+mod toasts;
 mod ui;
 mod update;
 
@@ -66,12 +70,15 @@ pub struct Filter {
     pub kinds: Vec<TaskKind>,
     pub priorities: Vec<Priority>,
     pub labels: Vec<String>,
-    pub module: Option<String>,
+    pub modules: Vec<String>,
+    pub lanes: Vec<String>,
+    /// Only open items past their due date.
+    pub late: bool,
 }
 
 impl Filter {
     pub fn module(id: &str) -> Filter {
-        Filter { module: Some(id.to_string()), ..Filter::default() }
+        Filter { modules: vec![id.to_string()], ..Filter::default() }
     }
 
     pub fn label(id: &str) -> Filter {
@@ -86,9 +93,33 @@ impl Filter {
         (self.kinds.is_empty() || self.kinds.contains(&task.kind))
             && (self.priorities.is_empty() || self.priorities.contains(&task.priority))
             && (self.labels.is_empty() || self.labels.iter().any(|id| task.label_ids.contains(id)))
-            && self.module.as_ref().is_none_or(|id| task.module_id.as_ref() == Some(id))
+            && (self.modules.is_empty() || task.module_id.as_ref().is_some_and(|id| self.modules.contains(id)))
+            && (self.lanes.is_empty() || self.lanes.contains(&task.lane_id))
+            && (!self.late || pages::is_overdue(task, &ui::today()))
     }
 }
+
+/// The rows a Board is cut into, beside its columns.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Swim {
+    #[default]
+    None,
+    Module,
+    Priority,
+    Label,
+}
+
+impl Swim {
+    pub const ALL: [(Swim, &'static str, &'static str); 4] = [
+        (Swim::None, "none", "None"),
+        (Swim::Module, "module", "Module"),
+        (Swim::Priority, "priority", "Priority"),
+        (Swim::Label, "label", "Label"),
+    ];
+}
+
+/// What cards and rows can show, in the order of `State::show`.
+pub const SHOW: [&str; 8] = ["ID", "Priority", "Due date", "Labels", "Module", "Type", "Start date", "Made by"];
 
 #[derive(Default)]
 pub struct State {
@@ -105,18 +136,25 @@ pub struct State {
     pub labels: Vec<TaskLabel>,
     pub modules: Vec<Module>,
     pub pins: Vec<Pin>,
+    /// Tasks that wait for another open one.
+    pub blocked: Vec<String>,
     pub selected: Option<String>,
+    /// The task whose card or row has the keyboard: the commands on a task work on it first.
+    pub focused: Option<String>,
+    /// The rows ticked in the List.
+    pub chosen: Vec<String>,
+    /// Lanes and swimlanes folded or opened by hand, by id; a Done lane starts folded.
+    pub folded: HashMap<String, bool>,
+    pub swim: Swim,
     pub history_tab: bool,
     pub sidebar: bool,
     /// 0 follows the system, 1 light, 2 dark.
     pub appearance: u8,
     pub accent: String,
-    /// What cards show: id, priority, due date, labels, module.
-    pub show: [bool; 5],
+    /// What cards show: see `SHOW`.
+    pub show: [bool; 8],
     pub backlog_column: bool,
     pub dense: bool,
-    /// Solid cards instead of the default glass ones, which let the theme show through, as on the Mac.
-    pub solid: bool,
     /// Done lanes show items finished in this many days; 0 shows all.
     pub done_days: i64,
     /// The app icon chosen in Settings, like `tavlane-dark`.
@@ -140,6 +178,16 @@ impl State {
     /// The current project's work items in a module.
     pub fn module_tasks(&self, id: &str) -> Vec<&TaskItem> {
         self.tasks.iter().filter(|task| task.module_id.as_deref() == Some(id)).collect()
+    }
+
+    pub fn folded(&self, lane: &Lane) -> bool {
+        self.folded.get(&lane.id).copied().unwrap_or(lane.status == TaskStatus::Done)
+    }
+
+    /// The task commands work on: the one with the keyboard, else the open one.
+    pub fn current(&self) -> Option<&TaskItem> {
+        let id = self.focused.as_ref().or(self.selected.as_ref())?;
+        self.tasks.iter().find(|t| &t.id == id)
     }
 
     /// Hidden by Ctrl S, and in a narrow window: then it is the strip of icons.
@@ -167,8 +215,16 @@ pub struct App {
     /// What the sidebar and the page were last built from: they are built again only when it changes.
     pub sidebar_key: RefCell<String>,
     pub page_key: RefCell<String>,
-    /// The lanes of the open Board or List: a change to a task replaces its card or row, not the page.
-    pub groups: RefCell<Option<pages::Groups>>,
+    /// The open Board or List: a change to a task replaces its card or row, not the page.
+    pub board: RefCell<Option<Rc<board::Board>>>,
+    pub list: RefCell<Option<Rc<list::List>>>,
+    /// The Tasks page's bar, made again without the page under it.
+    pub bar: RefCell<Option<pages::Bar>>,
+    /// The card or row in the air.
+    pub drag: RefCell<Option<board::Drag>>,
+    /// How many cards a lane has made so far: more come as it is scrolled.
+    pub limits: RefCell<HashMap<String, usize>>,
+    pub toasts: toasts::Toasts,
     /// The Overview's description field and its project, while that page shows: the page isn't
     /// rebuilt while the field has focus, so typing survives.
     pub overview: RefCell<Option<(String, gtk::TextView)>>,
@@ -293,13 +349,17 @@ impl App {
         s.tasks = self.store.tasks(pid.clone()).unwrap_or_default();
         s.labels = self.store.labels(pid.clone()).unwrap_or_default();
         s.modules = self.store.modules(pid.clone()).unwrap_or_default();
-        s.pins = self.store.pins(pid).unwrap_or_default();
+        s.pins = self.store.pins(pid.clone()).unwrap_or_default();
+        s.blocked = self.store.blocked_task_ids(Some(pid)).unwrap_or_default();
         s.version = self.store.data_version().unwrap_or(0);
         if let Some(id) = &s.selected
             && !s.tasks.iter().any(|t| &t.id == id)
         {
             s.selected = None;
         }
+        let State { tasks, chosen, focused, .. } = &mut *s;
+        chosen.retain(|id| tasks.iter().any(|t| &t.id == id));
+        focused.take_if(|id| !tasks.iter().any(|t| &t.id == id));
     }
 
     fn rebuild(self: &Rc<Self>) {
@@ -348,7 +408,7 @@ impl App {
         let layout =
             Layout::ALL.iter().find(|(layout, _, _)| *layout == s.layout).map(|(_, name, _)| *name).unwrap_or("");
         let text = format!(
-            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\n",
+            "project={}\nlayout={layout}\nmodulesView={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nswim={}\nfolded={}\ndone={}\nicon={}\nupdates={}\nchecked={}\nanimations={}\ntint={}\nplanning={}\nupNext={}\n",
             s.pid,
             if s.modules_list { "list" } else { "cards" },
             s.appearance,
@@ -356,7 +416,8 @@ impl App {
             s.sidebar,
             s.backlog_column,
             s.dense,
-            s.solid,
+            Swim::ALL.iter().find(|(swim, _, _)| *swim == s.swim).map_or("none", |(_, name, _)| name),
+            s.folded.iter().map(|(id, on)| format!("{id}:{}", u8::from(*on))).collect::<Vec<_>>().join(","),
             s.done_days,
             s.icon,
             s.updates,
@@ -378,6 +439,7 @@ impl App {
             let mut s = self.st.borrow_mut();
             s.view = view;
             s.filter = Filter::default();
+            s.chosen.clear();
         }
         self.refresh();
     }
@@ -389,6 +451,7 @@ impl App {
                 s.pid = pid.to_string();
                 s.selected = None;
                 s.filter = Filter::default();
+                s.chosen.clear();
             }
             if matches!(s.view, View::Archived | View::Home) {
                 s.view = View::Items;
@@ -478,22 +541,93 @@ impl App {
         self.refresh();
     }
 
-    /// Moves the selected work item `step` lanes along the board, to the end of that lane.
+    /// Folds a lane or a swimlane, or opens it.
+    pub fn fold(self: &Rc<Self>, id: &str, on: bool) {
+        self.st.borrow_mut().folded.insert(id.to_string(), on);
+        self.save_settings();
+        self.refresh();
+    }
+
+    /// Folds the Done lanes, or opens them when all are folded.
+    pub fn fold_done(self: &Rc<Self>) {
+        {
+            let mut s = self.st.borrow_mut();
+            let done: Vec<Lane> = s.lanes.iter().filter(|l| l.status == TaskStatus::Done).cloned().collect();
+            let on = !done.iter().all(|lane| s.folded(lane));
+            s.folded.extend(done.into_iter().map(|lane| (lane.id, on)));
+        }
+        self.save_settings();
+        self.refresh();
+    }
+
+    /// Takes the keyboard off a widget that is about to go. GTK would give it to a neighbour a frame
+    /// later, over what `refocus` or a redraw chose.
+    pub fn let_go(&self, widget: &impl IsA<gtk::Widget>) {
+        if gtk::prelude::RootExt::focus(&self.win).is_some_and(|w| &w == widget.as_ref() || w.is_ancestor(widget)) {
+            gtk::prelude::GtkWindowExt::set_focus(&self.win, gtk::Widget::NONE);
+        }
+    }
+
+    /// Gives the keyboard back to the card or row it was last on.
+    pub fn refocus(&self) {
+        let Some(id) = self.st.borrow().focused.clone() else { return };
+        if gtk::prelude::RootExt::focus(&self.win).is_some_and(|w| w.is_ancestor(&self.page) && w.is_mapped()) {
+            return;
+        }
+        if let Some(list) = self.list.borrow().as_ref() {
+            list.focus(&id);
+        } else {
+            ui::focus_named(self.page.upcast_ref(), &format!("card-{id}"));
+        }
+    }
+
+    /// Finds the card or row the keyboard is on or in. A popover opened from it keeps it: what is chosen
+    /// there is for that task.
+    fn follow_focus(self: &Rc<Self>) {
+        let Some(now) = gtk::prelude::RootExt::focus(&self.win) else { return };
+        if now.ancestor(gtk::Popover::static_type()).is_some() {
+            return;
+        }
+        let card = std::iter::successors(Some(now), |widget| widget.parent())
+            .find_map(|widget| widget.widget_name().strip_prefix("card-").map(str::to_string));
+        let row = || self.list.borrow().as_ref().and_then(|list| list.focused()).map(|(name, _)| name);
+        let id = card.or_else(row).filter(|id| self.task(id).is_some());
+        self.set_focused(id);
+    }
+
+    /// Notes which task has the keyboard, and turns the commands for it on.
+    pub fn set_focused(self: &Rc<Self>, id: Option<String>) {
+        let mut s = self.st.borrow_mut();
+        if s.focused != id {
+            s.focused = id;
+            drop(s);
+            menu::update(self);
+        }
+    }
+
+    /// Moves the task with the keyboard, or the open one, `step` lanes along the board, to that lane's top.
     pub fn move_selected(self: &Rc<Self>, step: i64) {
         let target = {
             let s = self.st.borrow();
-            let Some(task) = s.selected.as_ref().and_then(|id| s.tasks.iter().find(|t| &t.id == id)) else { return };
+            let Some(task) = s.current() else { return };
             let Some(at) = s.lanes.iter().position(|l| l.id == task.lane_id) else { return };
             let Some(lane) = usize::try_from(at as i64 + step).ok().and_then(|i| s.lanes.get(i)) else { return };
-            (task.id.clone(), lane.id.clone(), s.tasks.iter().filter(|t| t.lane_id == lane.id).count() as u32)
+            (task.id.clone(), lane.id.clone())
         };
-        self.act(self.store.move_task(target.0, target.1, target.2));
+        board::move_task(self, &target.0, &target.1, 0, None);
     }
 
     pub fn done_selected(self: &Rc<Self>) {
-        let selected = self.st.borrow().selected.clone();
-        if let Some(id) = selected {
-            self.act(self.store.set_task_status(id, TaskStatus::Done));
+        let target = {
+            let s = self.st.borrow();
+            let done = s.lanes.iter().find(|l| l.status == TaskStatus::Done);
+            s.current().filter(|t| t.status != TaskStatus::Done).zip(done).map(|(t, l)| (t.id.clone(), l.id.clone()))
+        };
+        let Some((id, lane)) = target else { return };
+        let list = self.list.borrow().clone();
+        match list {
+            Some(list) => list.finish(self, id, lane),
+            None => board::move_task(self, &id, &lane, 0, None),
         }
     }
 
@@ -537,7 +671,7 @@ fn load_settings(state: &mut State) {
     state.animations = true;
     state.planning = true;
     state.up_next = true;
-    state.show = [true; 5];
+    state.show = [true, true, true, true, true, false, false, false];
     state.backlog_column = true;
     state.done_days = 30;
     state.updates = true;
@@ -559,7 +693,16 @@ fn load_settings(state: &mut State) {
             "show" => value.chars().zip(state.show.iter_mut()).for_each(|(c, on)| *on = c != '0'),
             "backlog" => state.backlog_column = value != "false",
             "dense" => state.dense = value == "true",
-            "solid" => state.solid = value == "true",
+            "swim" => {
+                state.swim = Swim::ALL.iter().find(|(_, name, _)| *name == value).map(|s| s.0).unwrap_or_default()
+            }
+            "folded" => {
+                state.folded = value
+                    .split(',')
+                    .filter_map(|part| part.split_once(':'))
+                    .map(|(id, on)| (id.to_string(), on == "1"))
+                    .collect()
+            }
             "done" => state.done_days = value.parse().unwrap_or(30),
             "icon" => state.icon = value.into(),
             "updates" => state.updates = value != "false",
@@ -592,8 +735,23 @@ fn test_page(app: &A) -> Option<String> {
         "archived" => View::Archived,
         _ => View::Items,
     };
-    if page == "task" {
-        s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
+    match page.as_str() {
+        "task" => {
+            s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
+        }
+        "swimlanes" => s.swim = Swim::Module,
+        "filtered" => s.filter.kinds = vec![TaskKind::Improvement],
+        "nothing" => {
+            s.filter = Filter { kinds: vec![TaskKind::Bug], priorities: vec![Priority::Low], ..s.filter.clone() }
+        }
+        "chosen" => {
+            s.chosen = s.tasks.iter().filter(|t| t.status == TaskStatus::Todo).take(2).map(|t| t.id.clone()).collect()
+        }
+        "folded" => {
+            let lanes: Vec<Lane> = s.lanes.clone();
+            s.folded = lanes.iter().map(|l| (l.id.clone(), l.status == TaskStatus::Todo)).collect();
+        }
+        _ => {}
     }
     Some(page)
 }
@@ -655,7 +813,11 @@ fn build(application: &gtk::Application) {
     handle.set_child(Some(&strip));
     let content = ui::hbox(0);
     content.set_vexpand(true);
-    content.append(&page);
+    let toasts = toasts::Toasts::new();
+    let over = gtk::Overlay::new();
+    over.set_child(Some(&page));
+    over.add_overlay(&toasts.host);
+    content.append(&over);
     content.append(&panel);
     let main = ui::vbox(0);
     main.set_hexpand(true);
@@ -692,7 +854,12 @@ fn build(application: &gtk::Application) {
         panel_key: RefCell::default(),
         sidebar_key: RefCell::default(),
         page_key: RefCell::default(),
-        groups: RefCell::default(),
+        board: RefCell::default(),
+        list: RefCell::default(),
+        bar: RefCell::default(),
+        drag: RefCell::default(),
+        limits: RefCell::default(),
+        toasts,
         overview: RefCell::default(),
         preview: RefCell::default(),
         css,
@@ -759,11 +926,25 @@ fn build(application: &gtk::Application) {
         button.set_popover(Some(&pop));
     });
 
+    let a = app.clone();
+    win.connect_focus_widget_notify(move |_| {
+        // Not in this call: a redraw that moves the keyboard still reads the state.
+        let a = a.clone();
+        glib::idle_add_local_once(move || a.follow_focus());
+    });
     let keys = gtk::EventControllerKey::new();
     let a = app.clone();
     // Escape alone: every other key is a command's (menu.rs). A field or a popover has it first.
-    keys.connect_key_pressed(move |_, key, _, _| {
-        if key != gdk::Key::Escape || a.st.borrow().selected.is_none() {
+    keys.connect_key_pressed(move |_, key, code, mods| {
+        if key != gdk::Key::Escape {
+            return if menu::digit(&a, code, mods) { glib::Propagation::Stop } else { glib::Propagation::Proceed };
+        }
+        if !a.st.borrow().chosen.is_empty() {
+            a.st.borrow_mut().chosen.clear();
+            a.refresh();
+            return glib::Propagation::Stop;
+        }
+        if a.st.borrow().selected.is_none() {
             return glib::Propagation::Proceed;
         }
         a.select(None);
@@ -793,11 +974,22 @@ fn build(application: &gtk::Application) {
         Some("settings") => dialogs::settings(&app),
         Some("new-task") => dialogs::new_task(&app, None),
         // These hang on the window, so they open once it is there.
-        Some(over @ ("theme" | "projects" | "menu")) => {
+        Some(over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date")) => {
             let (a, over) = (app.clone(), over.to_string());
             glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || match over.as_str() {
                 "projects" => sidebar::show_projects(&a),
                 "menu" => a.menu.popup(),
+                "filter" => pages::show_filter(&a, &a.page),
+                "display" => pages::show_display(&a, &a.page),
+                "toast" => {
+                    let id = a.st.borrow().tasks.first().map(|t| t.id.clone());
+                    a.set_focused(id);
+                    a.done_selected();
+                }
+                "date" => {
+                    let id = a.st.borrow().tasks.first().map(|t| t.id.clone());
+                    picks::show(&a, picks::Pick::Due, id.into_iter().collect(), &a.page);
+                }
                 _ => {
                     if let Some(project) = a.project() {
                         dialogs::edit_theme(&a, &project);

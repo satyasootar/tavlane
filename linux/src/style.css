@@ -175,3 +175,62 @@ button.ob-accent.ob-on { box-shadow: inset 0 0 0 2px @text; }
 .ob-over .ob-row.ob-sel { background: @selected; }
 .ob-over .ob-late { color: @late; }
 separator { background: @line; min-height: 1px; min-width: 1px; }
+
+/* The Board (board.rs), the List (list.rs), and the messages. */
+.ob-strong13 { font-weight: 600; font-size: 13px; }
+.ob-small.ob-strong13 { font-size: 12px; }
+.ob-accent { color: @accent; }
+.ob-today { color: @today; }
+.ob-board { padding: 8px 12px 12px 12px; }
+.ob-lane-head { min-height: 32px; margin-bottom: 4px; padding-left: 4px; }
+.ob-lane .ob-card, .ob-cell .ob-card, .ob-gap { margin-bottom: 8px; }
+.ob-dense .ob-lane .ob-card, .ob-dense .ob-cell .ob-card { margin-bottom: 6px; }
+.ob-cell { padding: 4px 4px 0 4px; border-radius: 8px; transition: background-color 150ms; }
+.ob-cell.ob-drop { background: @sunk; }
+.ob-gap { background: @selected; border: 1px dashed @strong; border-radius: 8px; }
+.ob-carried { opacity: 0.45; }
+.ob-agent { border-top: 1px solid @line; padding-top: 7px; margin-top: 2px; }
+.ob-dot-live, .ob-dot-stuck { min-width: 7px; min-height: 7px; border-radius: 9999px; background: @accent; }
+.ob-dot-stuck { background: @today; }
+button.ob-strip-lane { min-width: 0; padding: 8px 0; border: none; box-shadow: none; border-radius: 8px; background: @sunk; color: @text2; animation: ob-fade 200ms; }
+button.ob-strip-lane:hover, .ob-drop > button.ob-strip-lane { background: @selected; color: @text; }
+button.ob-band { min-height: 32px; border: none; box-shadow: none; font-weight: 400; color: @text; }
+button.ob-band:hover { background: @hover; }
+.ob-turns { transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.ob-turns.ob-open { transform: rotate(90deg); }
+@keyframes ob-tick { from { transform: scale(0.4); opacity: 0.2; } 60% { transform: scale(1.2); } to { transform: none; opacity: 1; } }
+.ob-tick { animation: ob-tick 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* What shows only with the pointer or the keyboard on its row or header. */
+.ob-ghost, .ob-unset { opacity: 0; }
+.ob-lane-head:hover .ob-ghost, .ob-ghost:focus-within, .ob-ghost:checked, .ob-ghost.ob-shown,
+.ob-list > row:hover .ob-ghost, .ob-list > row:hover .ob-unset, .ob-list > row:focus-within .ob-ghost, .ob-list > row:focus-within .ob-unset { opacity: 1; }
+
+.ob-list { background: none; color: @text; padding: 8px 16px 80px 16px; }
+.ob-list > row { background: none; padding: 0; border-radius: 6px; }
+.ob-list > row:focus-visible { outline: 2px solid @accent; outline-offset: -2px; }
+.ob-list .ob-lrow { border-bottom: none; border-radius: 6px; transition: opacity 200ms; }
+.ob-list .ob-lrow.ob-finishing { opacity: 0.5; }
+.ob-list .ob-band { margin-top: 6px; }
+.ob-band:hover { background: @hover; }
+.ob-sticky { border-bottom: 1px solid @line; border-radius: 0 0 6px 6px; }
+button.ob-value { min-height: 26px; min-width: 0; padding: 0 5px; border: none; box-shadow: none; border-radius: 6px; background: none; font-weight: 400; color: @text2; }
+button.ob-value:hover { background: @selected; }
+button.ob-value:focus-visible { outline: 2px solid @accent; outline-offset: -1px; }
+.ob-line-above { box-shadow: inset 0 2px 0 0 @accent; }
+.ob-line-below { box-shadow: inset 0 -2px 0 0 @accent; }
+
+.ob-filter-bar { min-height: 39px; padding: 0 12px; border-bottom: 1px solid @line; }
+.ob-toast { background: @raised; color: @text; border: 1px solid @strong; border-radius: 10px; padding: 6px 8px 6px 14px; min-height: 28px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); animation: ob-rise 140ms cubic-bezier(0.16, 1, 0.3, 1); }
+calendar { background: none; border: none; color: @text; font-size: 12px; }
+calendar > header { border: none; }
+calendar > header > button { min-height: 24px; min-width: 24px; padding: 0; background: none; border: none; box-shadow: none; color: @text2; }
+calendar > grid > label.day-number { min-width: 24px; min-height: 24px; border-radius: 6px; }
+calendar > grid > label.day-number:hover { background: @hover; }
+calendar > grid > label.today { box-shadow: inset 0 0 0 1px @strong; }
+calendar > grid > label.day-number:checked, calendar > grid > label.day-number:selected { background: @accent; color: @page; }
+/* What takes a drop has its own look here, not the desktop theme's frame. */
+.ob-page *:drop(active) { outline: none; box-shadow: none; border-color: transparent; }
+.ob-page .ob-line-above:drop(active), .ob-page .ob-line-above { box-shadow: inset 0 2px 0 0 @accent; }
+.ob-page .ob-line-below:drop(active), .ob-page .ob-line-below { box-shadow: inset 0 -2px 0 0 @accent; }
+.ob-lane .ob-card:focus-visible, .ob-cell .ob-card:focus-visible { outline-offset: -2px; }
