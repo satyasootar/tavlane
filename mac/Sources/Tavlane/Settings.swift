@@ -26,6 +26,7 @@ enum SettingKey {
     static let calendarFirstDay = "calendarFirstDay"
     static let calendarNoDateFolded = "calendarNoDateFolded"
     static let ganttScale = "ganttScale"
+    static let panelWidth = "panelWidth"
     static let showStartDate = "showStartDate"
     static let showCreatedBy = "showCreatedBy"
     static let swimlanes = "swimlanes"

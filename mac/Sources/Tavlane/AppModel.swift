@@ -132,8 +132,17 @@ final class AppModel {
         }
     }
     var selectedTaskID: String? {
-        didSet { if renamingTaskID != nil && renamingTaskID != selectedTaskID { renamingTaskID = nil } }
+        didSet {
+            if renamingTaskID != nil && renamingTaskID != selectedTaskID { renamingTaskID = nil }
+            if selectedTaskID == nil { showsTaskPage = false }
+        }
     }
+    /// The selected task has the whole page (`TaskPage`), over the one it was opened from.
+    private(set) var showsTaskPage = false
+    /// Where Back goes: the place, its name, and what was selected there.
+    @ObservationIgnored private var beforeTaskPage: (destination: Destination?, tab: ProjectTab, selected: String?)?
+    /// The tasks Next and Previous go through: those of the page it was opened from.
+    @ObservationIgnored private var taskPageList: [String] = []
     /// The task whose title is being edited in place on its card or row.
     var renamingTaskID: String?
     var addingTaskInLaneID: String?
@@ -351,7 +360,7 @@ final class AppModel {
     /// The task panel shows beside the page while a work item is selected on the Board tab.
     var showsInspector: Bool {
         guard case .project = destination else { return false }
-        return projectTab == .workItems && selectedTask != nil
+        return projectTab == .workItems && selectedTask != nil && !showsTaskPage
     }
 
     func history(of task: TaskItem) -> [TaskChange] {
@@ -568,9 +577,40 @@ final class AppModel {
         defaults.set(display.rawValue, forKey: SettingKey.doneDisplay)
     }
 
-    /// Opens the task whole, over the page.
+    /// Opens the task as a page of its own, over the one that shows.
     func openFull(_ task: TaskItem) {
-        openInSheet(task)
+        if !showsTaskPage {
+            beforeTaskPage = (destination, projectTab, selectedTaskID)
+            taskPageList = lanes.filter { $0.projectId == task.projectId }.flatMap { tasks(in: $0) }.filter(matchesFilters).map(\.id)
+        }
+        if destination != .project(task.projectId) {
+            destination = .project(task.projectId)
+            taskPageList = []
+        }
+        selectedTaskID = task.id
+        showsTaskPage = true
+    }
+
+    /// What the page's Back button says.
+    var taskPageCameFrom: String {
+        guard let before = beforeTaskPage, case .project = before.destination else { return "Home" }
+        return before.tab == .workItems ? "Tasks" : before.tab.title
+    }
+
+    func closeTaskPage() {
+        guard showsTaskPage else { return }
+        showsTaskPage = false
+        guard let before = beforeTaskPage else { return }
+        beforeTaskPage = nil
+        if destination != before.destination { destination = before.destination }
+        if projectTab != before.tab { projectTab = before.tab }
+        selectedTaskID = before.selected
+    }
+
+    func stepTaskPage(by offset: Int) {
+        guard showsTaskPage, let id = selectedTaskID, let index = taskPageList.firstIndex(of: id),
+              taskPageList.indices.contains(index + offset) else { return }
+        selectedTaskID = taskPageList[index + offset]
     }
 
     /// Shows the work items of one module or label.

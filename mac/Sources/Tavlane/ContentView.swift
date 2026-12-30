@@ -247,6 +247,7 @@ private struct PageCard: View {
     let model: AppModel
     let inset: CGFloat
     let cornerRadius: Double
+    @ViewState private var width: CGFloat = 1200
 
     var body: some View {
         let radius = cornerRadius.clamped(to: PageFrame.cornerRadii)
@@ -257,12 +258,30 @@ private struct PageCard: View {
         page
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .modifier(PageEnter(value: place))
+            // Under the task's own page it stays as it is, scroll place included.
+            .opacity(model.showsTaskPage ? 0 : 1)
+            .allowsHitTesting(!model.showsTaskPage)
+            .accessibilityHidden(model.showsTaskPage)
+            .overlay {
+                if model.showsInspector && width < 760 {
+                    Color.black.opacity(0.18)
+                        .onTapGesture { model.selectedTaskID = nil }
+                        .transition(.opacity)
+                }
+            }
             .overlay(alignment: .trailing) {
                 if model.showsInspector, let task = model.selectedTask {
-                    TaskPanel(model: model, task: task)
+                    TaskPanel(model: model, task: task, page: width)
                         .transition(.panel)
                 }
             }
+            .overlay {
+                if model.showsTaskPage, let task = model.selectedTask {
+                    TaskPage(model: model, task: task).transition(.pageEnter)
+                }
+            }
+            .animation(Motion.enter, value: model.showsTaskPage)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
             .overlay(alignment: .bottom) { ToastHost(queue: model.toasts) }
             .background(Tone.page)

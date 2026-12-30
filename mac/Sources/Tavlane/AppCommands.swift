@@ -222,9 +222,15 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(selectedTask?.commitId == nil || model?.taskDraft != nil)
-            Button("Open…") { if let model, let selectedTask { model.openInSheet(selectedTask) } }
+            Button("Open Full Page") { if let model, let task = model.commandTask { model.openFull(task) } }
                 .keyboardShortcut("o")
-                .disabled(selectedTask == nil)
+                .disabled(model?.commandTask == nil)
+            Button("Next Task") { model?.stepTaskPage(by: 1) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .control])
+                .disabled(model?.showsTaskPage != true)
+            Button("Previous Task") { model?.stepTaskPage(by: -1) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .control])
+                .disabled(model?.showsTaskPage != true)
             Button("Rename") { if let model, let selectedTask { model.renamingTaskID = selectedTask.id } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(selectedTask == nil)

@@ -748,6 +748,17 @@ enum SnapshotRunner {
         press("]", [.command])
         try? await Task.sleep(for: .milliseconds(400))
         log("SHORTCUT ⌘] with a task selected -> \(model.selectedTask.map { "\($0.status)" } ?? "-")")
+        if let task = model.selectedTask {
+            press("o", [.command])
+            try? await Task.sleep(for: .milliseconds(600))
+            log("TASKPAGE ⌘O -> \(model.showsTaskPage)")
+            if !model.showsTaskPage { failures += 1 }
+            if let output = ProcessInfo.processInfo.environment["APP_SNAPSHOT"] {
+                capture(window, to: URL(filePath: output).appending(path: "task-page.png"))
+            }
+            model.closeTaskPage()
+            if model.showsTaskPage || model.selectedTaskID != task.id { fail("TASKPAGE Back lost the open task") }
+        }
         model.selectedTaskID = nil
     }
 

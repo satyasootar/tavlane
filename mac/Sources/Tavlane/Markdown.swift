@@ -16,6 +16,10 @@ struct MarkdownEditor: NSViewRepresentable {
     /// Without a `maxHeight` it is always as tall as its text.
     var minHeight: CGFloat = 0
     var maxHeight: CGFloat?
+    /// Selected text gets a small bar with Bold, Italic, Code, Link, List, and Checklist.
+    var showsSelectionBar = false
+    /// Takes a picture that is pasted; false when the clipboard has none.
+    var onPastePicture: () -> Bool = { false }
     /// Called when the editor gains (true) or loses (false) the keyboard.
     var onFocusChange: (Bool) -> Void = { _ in }
 
@@ -120,10 +124,27 @@ struct MarkdownEditor: NSViewRepresentable {
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view else { return }
             if currentActiveRange(view) != activeRange { restyle() }
+            placeSelectionBar()
+        }
+
+        private lazy var bar = SelectionBar()
+
+        /// The bar comes once the selection rests, over its first line, and never takes the keyboard.
+        private func placeSelectionBar() {
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showSelectionBar), object: nil)
+            guard parent.showsSelectionBar else { return }
+            if view?.selectedRange().length == 0 || view?.isFocused != true { return bar.close() }
+            perform(#selector(showSelectionBar), with: nil, afterDelay: 0.25)
+        }
+
+        @objc private func showSelectionBar() {
+            guard let view, view.isFocused, view.selectedRange().length > 0 else { return bar.close() }
+            bar.show(over: view)
         }
 
         func focusChanged(_ isFocused: Bool) {
             restyle()
+            if !isFocused && parent.showsSelectionBar { bar.close() }
             parent.onFocusChange(isFocused)
         }
 
@@ -239,6 +260,66 @@ final class MarkdownTextView: NSTextView {
         setSelectedRange(NSRange(location: range.location + markerLength, length: (selected as NSString).length))
     }
 
+    /// Puts a link around the selection, with the address chosen, so typing or pasting sets it.
+    fileprivate func linkSelection() {
+        let range = selectedRange()
+        let selected = (string as NSString).substring(with: range)
+        insertText("[\(selected)](https://)", replacementRange: range)
+        setSelectedRange(NSRange(location: range.location + (selected as NSString).length + 3, length: 8))
+    }
+
+    /// Starts each chosen line with `marker`, or takes it away where all have it.
+    fileprivate func markLines(with marker: String) {
+        let text = string as NSString
+        let range = text.paragraphRange(for: selectedRange())
+        var lines = text.substring(with: range).components(separatedBy: "\n")
+        let written = lines.indices.filter { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+        let hasAll = written.allSatisfy { lines[$0].hasPrefix(marker) }
+        for index in written {
+            let bare = lines[index].replacing(/^(- \[[ xX]\] |[-*+] )/, with: "")
+            lines[index] = hasAll ? bare : marker + bare
+        }
+        let new = lines.joined(separator: "\n")
+        insertText(new, replacementRange: range)
+        setSelectedRange(NSRange(location: range.location, length: (new as NSString).length))
+    }
+
+    fileprivate func format(_ mark: SelectionBar.Mark) {
+        switch mark {
+        case .bold: wrapSelection(in: "**")
+        case .italic: wrapSelection(in: "_")
+        case .code: wrapSelection(in: "`")
+        case .link: linkSelection()
+        case .list: markLines(with: "- ")
+        case .checklist: markLines(with: "- [ ] ")
+        }
+    }
+
+    /// A press on a checklist's box turns it, without starting to edit.
+    private func toggleBox(at point: NSPoint) -> Bool {
+        guard let layoutManager, let textContainer, textStorage?.length ?? 0 > 0 else { return false }
+        let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
+        guard layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+            .insetBy(dx: -4, dy: -2).contains(place) else { return false }
+        let index = layoutManager.characterIndexForGlyph(at: glyph)
+        let text = string as NSString
+        guard index < text.length else { return false }
+        let line = text.paragraphRange(for: NSRange(location: index, length: 0))
+        let box = text.range(of: "^[ \\t]*[-*+] \\[[ xX]\\] ", options: .regularExpression, range: line)
+        guard box.location != NSNotFound, index < NSMaxRange(box) else { return false }
+        let mark = NSRange(location: NSMaxRange(box) - 3, length: 1)
+        let new = text.substring(with: mark) == " " ? "x" : " "
+        guard shouldChangeText(in: mark, replacementString: new) else { return false }
+        textStorage?.replaceCharacters(in: mark, with: new)
+        didChangeText()
+        return true
+    }
+
+    override func paste(_ sender: Any?) {
+        if coordinator?.parent.onPastePicture() != true { super.paste(sender) }
+    }
+
     /// The code blocks on screen: their panels and the code a copy button copies.
     private var codeBlocks: [(panel: NSRect, code: String)] = []
     private var copiedBlock: Int?
@@ -298,6 +379,7 @@ final class MarkdownTextView: NSTextView {
             }
             return
         }
+        if toggleBox(at: point) { return }
         super.mouseDown(with: event)
     }
 
@@ -761,5 +843,68 @@ enum SyntaxHighlighter {
             for match in htmlComment.matches(in: line, range: all) { colors.append((match.range, .secondaryLabelColor)) }
         }
         return colors
+    }
+}
+
+/// The small bar over selected text.
+final class SelectionBar: NSObject {
+    enum Mark: Int, CaseIterable {
+        case bold, italic, code, link, list, checklist
+
+        var look: (symbol: String, name: String) {
+            switch self {
+            case .bold: ("bold", "Bold (⌘B)")
+            case .italic: ("italic", "Italic (⌘I)")
+            case .code: ("chevron.left.forwardslash.chevron.right", "Code")
+            case .link: ("link", "Link")
+            case .list: ("list.bullet", "List")
+            case .checklist: ("checklist", "Checklist")
+            }
+        }
+    }
+
+    private weak var view: MarkdownTextView?
+    private lazy var popover: NSPopover = {
+        let buttons = Mark.allCases.map { mark in
+            let image = NSImage(systemSymbolName: mark.look.symbol, accessibilityDescription: mark.look.name) ?? NSImage()
+            let button = NSButton(image: image, target: self, action: #selector(press(_:)))
+            button.tag = mark.rawValue
+            button.isBordered = false
+            button.toolTip = mark.look.name
+            // A click leaves the selection and the keyboard in the text.
+            button.refusesFirstResponder = true
+            button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            return button
+        }
+        let row = NSStackView(views: buttons)
+        row.spacing = 2
+        row.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 4, right: 4)
+        let controller = NSViewController()
+        controller.view = row
+        let popover = NSPopover()
+        popover.contentViewController = controller
+        popover.behavior = .applicationDefined
+        popover.animates = false
+        return popover
+    }()
+
+    func show(over view: MarkdownTextView) {
+        self.view = view
+        let first = NSRange(location: view.selectedRange().location, length: 1)
+        guard let window = view.window else { return }
+        let onScreen = view.firstRect(forCharacterRange: first, actualRange: nil)
+        let place = view.convert(window.convertFromScreen(onScreen), from: nil)
+        guard view.visibleRect.intersects(place) else { return close() }
+        if popover.isShown { popover.positioningRect = place } else { popover.show(relativeTo: place, of: view, preferredEdge: .minY) }
+    }
+
+    func close() {
+        if popover.isShown { popover.close() }
+    }
+
+    @objc private func press(_ sender: NSButton) {
+        guard let mark = Mark(rawValue: sender.tag) else { return }
+        view?.format(mark)
     }
 }

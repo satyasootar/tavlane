@@ -216,8 +216,12 @@ extension AppModel {
     /// Hands a task an agent holds back, so another agent can claim it. The app never claims.
     func releaseTask(_ task: TaskItem) {
         guard task.agentSession.holds else { return }
-        attempt { try store.releaseTask(id: task.id, agent: task.agent, claim: nil) }
+        guard attempt({ try store.releaseTask(id: task.id, agent: task.agent, claim: nil) }) != nil else { return }
         reloadTasks()
+        happened("task-released", "\(identifier(of: task)) is taken back from \(task.agent)") { [self] in
+            attempt { try store.run("undo_release", ["id": task.id]) }
+            reloadTasks()
+        }
     }
 
     func restoreTask(_ task: TaskItem) {
