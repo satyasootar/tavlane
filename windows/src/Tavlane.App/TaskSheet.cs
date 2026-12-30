@@ -34,6 +34,9 @@ public sealed class TaskSheet(MainWindow shell)
     private TextBlock readText = null!, missing = null!, keptFrom = null!;
     private Button project = null!, keepText = null!, addLines = null!, clear = null!, add = null!;
     private ToggleSwitch another = null!;
+    /// "Added as WEB-12" in the head, while more are added.
+    private StackPanel added = null!;
+    private bool? addFilled;
     private TaskDraft? draft;
     private IReadOnlyList<Lane> lanes = Array.Empty<Lane>();
     private bool open;
@@ -87,6 +90,7 @@ public sealed class TaskSheet(MainWindow shell)
         before = FocusManager.GetFocusedElement(shell.Root.XamlRoot) as FrameworkElement;
         missing.Visibility = Visibility.Collapsed;
         another.IsOn = false;
+        added.Visibility = Visibility.Collapsed;
         layer!.Visibility = Visibility.Visible;
         layer.UpdateLayout();
         FocusTitle();
@@ -134,11 +138,26 @@ public sealed class TaskSheet(MainWindow shell)
 
         project = Ui.Subtle(new Grid(), PickProject).Id("sheet-project");
         project.Height = 28;
-        project.Padding = new Thickness(8, 0, 8, 0);
-        project.Margin = new Thickness(-8, 0, 0, 0);
-        var heading = Ui.Row(6, project, Ui.Icon(LineIcon.ChevronRight, 12, Ui.TextTertiary), Ui.BodyStrong("New task"));
-        var top = Ui.Columns("*,auto", heading, Ui.IconButton(LineIcon.Close, "Close", Close, "Esc").Id("sheet-close"));
-        top.Margin = new Thickness(20, 14, 14, 0);
+        project.Padding = new Thickness(6, 0, 6, 0);
+        project.VerticalAlignment = VerticalAlignment.Center;
+        // One line over the panel: what this is, the project it goes to, the draft or what was added last, and at the right the window's own buttons.
+        added = Ui.Row(6).Id("sheet-added");
+        added.VerticalAlignment = VerticalAlignment.Center;
+        keptFrom = Ui.Small("", Ui.TextSecondary).Id("sheet-draft");
+        keptFrom.VerticalAlignment = VerticalAlignment.Center;
+        clear = Slim(Ui.Button("Clear", () =>
+        {
+            Model.ClearDraft();
+            FocusTitle();
+        }, kind: ButtonKind.Quiet).Id("sheet-draft-clear", "Clear the draft"));
+        another = new ToggleSwitch { OnContent = "Add another", OffContent = "Add another", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }.Id("sheet-create-more", "Add another");
+        var heading = Ui.Row(8, Ui.Icon(LineIcon.Plus, 16, Ui.TextSecondary), Ui.BodyStrong("New task"));
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        var top = Ui.Columns("auto,auto,*,auto,auto,auto", heading, project, Ui.Row(6, added, keptFrom, clear).Margin(4, 0, 0, 0), another.Margin(0, 0, 8, 0),
+            Ui.IconButton(LineIcon.Expand, "Add it and open its full page", AddAndOpen).Id("sheet-open-full", "Add the task and open its full page"),
+            Ui.IconButton(LineIcon.Close, "Close", Close, "Esc").Id("sheet-close"));
+        top.MinHeight = 44;
+        top.Margin = new Thickness(16, 2, 10, 2);
 
         title = new TextBox
         {
@@ -168,7 +187,7 @@ public sealed class TaskSheet(MainWindow shell)
             notes.Edit();
         };
         wash = new Canvas { IsHitTestVisible = false };
-        var titleRow = new Grid { Margin = new Thickness(20, 10, 20, 6) };
+        var titleRow = new Grid { Margin = new Thickness(16, 14, 16, 6) };
         titleRow.Children.Add(wash);
         titleRow.Children.Add(title);
 
@@ -190,13 +209,13 @@ public sealed class TaskSheet(MainWindow shell)
         scroll = new ScrollViewer
         {
             Content = Ui.Column(12, new Border { Child = notes.Element }.Id("sheet-description-frame", "Description"), how),
-            Padding = new Thickness(20, 0, 20, 0),
+            Padding = new Thickness(16, 0, 16, 0),
             HorizontalScrollMode = ScrollMode.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         }.Id("task-sheet-scroll");
 
-        facts = new FlowPanel { Spacing = 6 };
+        facts = new FlowPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         readText = Ui.Small("", Ui.TextSecondary);
         readText.TextWrapping = TextWrapping.Wrap;
         readText.MaxWidth = 440;
@@ -205,47 +224,37 @@ public sealed class TaskSheet(MainWindow shell)
         keepText = Slim(Ui.Button("Keep as text", KeepAsText, kind: ButtonKind.Quiet).Id("sheet-keep-text"));
         addLines = Slim(Ui.Button("", AddLines).Id("sheet-add-lines"));
         readLine = Ui.Columns("auto,auto,auto,*", Ui.Icon(LineIcon.Sparkle, 14, Ui.TextSecondary).Margin(0, 0, 7, 0), readText, Ui.Row(6, addLines, keepText).Margin(7, 0, 0, 0), null);
-        readLine.Margin = new Thickness(0, 10, 0, 0);
         missing = Ui.Small("Write a title first.", Ui.Late).Margin(0, 0, 0, 6).Id("sheet-missing");
         missing.Visibility = Visibility.Collapsed;
-        var under = Ui.Column(0, missing, facts, readLine);
-        under.Margin = new Thickness(20, 6, 20, 16);
-
-        another = new ToggleSwitch { OnContent = "Add another", OffContent = "Add another", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }.Id("sheet-create-more", "Add another");
-        keptFrom = Ui.Small("", Ui.TextSecondary).Id("sheet-draft");
-        clear = Slim(Ui.Button("Clear", () =>
-        {
-            Model.ClearDraft();
-            FocusTitle();
-        }, kind: ButtonKind.Quiet).Id("sheet-draft-clear", "Clear the draft"));
-        keptFrom.VerticalAlignment = VerticalAlignment.Center;
-        var key = Ui.KeyCap("Ctrl Enter").Margin(0, 0, 10, 0);
-        key.VerticalAlignment = VerticalAlignment.Center;
-        add = Ui.Button("Add task", Add, accent: true).Id("sheet-add");
+        readLine.Margin = new Thickness(0, 0, 0, 8);
+        addFilled = null;
+        add = Ui.Button("Add task", () => Add()).Tip("Add task (Ctrl Enter)").Id("sheet-add", "Add task");
         add.Height = 32;
-        add.Padding = new Thickness(14, 0, 14, 0);
-        var foot = new Border
-        {
-            Child = Ui.Columns("auto,*,auto,auto", another, Ui.Row(8, keptFrom, clear).Margin(10, 0, 0, 0), key, add),
-            BorderBrush = Ui.Line,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(20, 10, 14, 10),
-        };
+        add.Padding = new Thickness(14, 0, 12, 0);
+        add.VerticalAlignment = VerticalAlignment.Bottom;
+        FillAdd();
+        // The facts begin where the words over them do: their buttons have 8 px of room of their own.
+        var under = Ui.Column(0, missing, readLine, Ui.Columns("*,auto", facts.Margin(-8, 0, 0, 0), add.Margin(8, 0, 0, 0)));
+        under.Margin = new Thickness(16, 8, 10, 10);
 
-        // The description gives way first, so the facts and the foot stay in sight in a low window.
-        var rows = new Grid();
-        foreach (var (part, height) in new (FrameworkElement, GridLength)[]
+        // The description gives way first, so the facts stay in sight in a low window.
+        static Grid Rows(params (FrameworkElement Part, GridLength Height)[] parts)
         {
-            (top, GridLength.Auto), (titleRow, GridLength.Auto), (scroll, new GridLength(1, GridUnitType.Star)), (under, GridLength.Auto), (foot, GridLength.Auto),
-        })
-        {
-            rows.RowDefinitions.Add(new RowDefinition { Height = height });
-            Grid.SetRow(part, rows.RowDefinitions.Count - 1);
-            rows.Children.Add(part);
+            var rows = new Grid();
+            foreach (var (part, height) in parts)
+            {
+                rows.RowDefinitions.Add(new RowDefinition { Height = height });
+                Grid.SetRow(part, rows.RowDefinitions.Count - 1);
+                rows.Children.Add(part);
+            }
+            return rows;
         }
-        panel = Ui.Popover(rows, 0).Id("task-sheet", "New task");
+        var star = new GridLength(1, GridUnitType.Star);
+        // One frame in another: what is written and its facts are in a raised panel, 7 px inside the window.
+        var inside = Ui.Card(Rows((titleRow, GridLength.Auto), (scroll, star), (under, GridLength.Auto)), 0, 8).Margin(7, 0, 7, 7);
+        panel = Ui.Popover(Rows((top, GridLength.Auto), (inside, star)), 0).Id("task-sheet", "New task");
         notes.TakeDrops(panel);
-        panel.Background = Ui.OverlayBackground();
+        panel.Background = Ui.WindowBackground;
         panel.Translation = new System.Numerics.Vector3(0, 0, 48);
         panel.HorizontalAlignment = HorizontalAlignment.Center;
         panel.VerticalAlignment = VerticalAlignment.Top;
@@ -307,7 +316,10 @@ public sealed class TaskSheet(MainWindow shell)
         keptFrom.Text = wanted.KeptAt is { } at ? $"Draft from {at:t}" : "";
         keptFrom.Visibility = clear.Visibility = wanted.KeptAt is null ? Visibility.Collapsed : Visibility.Visible;
         var name = Model.ProjectWithId(wanted.ProjectId);
-        project.Content = Ui.Row(7, name is null ? null : Parts.ProjectIcon(name, 16), Ui.Text(name?.Name ?? "", 13, null, Ui.TextSecondary), Ui.Icon(LineIcon.ChevronDown, 12, Ui.TextTertiary));
+        var into = Ui.Text($"in {name?.Name}", 13, null, Ui.TextSecondary);
+        into.MaxWidth = 180;
+        into.TextTrimming = TextTrimming.CharacterEllipsis;
+        project.Content = into;
         AutomationProperties.SetName(project, $"Project: {name?.Name}");
         factsShown = "";
         ShowFacts();
@@ -326,10 +338,27 @@ public sealed class TaskSheet(MainWindow shell)
         // A title that was emptied is a new one: its words are read again.
         if (title.Text.Trim().Length == 0) draft.KeepsTitle = false;
         if (title.Text.Trim().Length > 0) missing.Visibility = Visibility.Collapsed;
+        FillAdd();
         ShowFacts();
     }
 
-    /// The buttons, the line under them, and the wash, from the draft with its title read.
+    /// Add task is an outline until there is a title, then it is filled; it can be pressed either way.
+    private void FillAdd()
+    {
+        var fills = title.Text.Trim().Length > 0;
+        if (fills == addFilled) return;
+        addFilled = fills;
+        var style = Ui.Button("Add task", () => { }, accent: fills);
+        add.Style = style.Style;
+        if (fills) add.ClearValue(Control.BackgroundProperty);
+        else add.Background = Ui.Transparent;
+        var label = Ui.Text("Add task", 13, FontWeights.SemiBold);
+        if (fills) label.ClearValue(TextBlock.ForegroundProperty);
+        else label.Foreground = Ui.TextSecondary;
+        add.Content = Ui.Row(9, label, Ui.Icon(LineIcon.Return, 15, fills ? Ui.PageBackground : Ui.TextTertiary));
+    }
+
+    /// The buttons, the line over them, and the wash, from the draft with its title read.
     private void ShowFacts()
     {
         if (draft is null) return;
@@ -366,21 +395,21 @@ public sealed class TaskSheet(MainWindow shell)
             ? AutomationProperties.GetAutomationId(at) : null;
         facts.Children.Clear();
         Fact("sheet-status", $"Status: {lane?.Name}", PickStatus, lane is null ? null : Parts.LaneIcon(Model, lane, 14), Ui.Text(lane?.Name ?? "Status"));
-        if (shown.Priority == Priority.None) Unset("sheet-priority", "Priority", "No priority", PickPriority, Parts.PriorityIcon(Priority.None, 14));
+        if (module is not null) Fact("sheet-module", $"Module: {module.Name}", PickModule, Ui.Icon(LineIcon.Modules, 14, Ui.TextPrimary), Short(module.Name));
+        else if (modules.Count > 0) Unset("sheet-module", "Module", "Module", PickModule, Ui.Icon(LineIcon.Modules, 14, Ui.TextSecondary));
+        if (shown.Priority == Priority.None) Unset("sheet-priority", "Priority", "Priority", PickPriority, Parts.PriorityIcon(Priority.None, 14));
         else Fact("sheet-priority", $"Priority: {shown.Priority.Title()}", PickPriority, Parts.PriorityIcon(shown.Priority, 14), Ui.Text(shown.Priority.Title()));
-        if (shown.DueDate is not { } due) Unset("sheet-due", "Due date", "No date", () => PickDay(due: true), Ui.Icon(LineIcon.Calendar, 14, Ui.TextSecondary));
+        if (shown.DueDate is not { } due) Unset("sheet-due", "Due date", "Due date", () => PickDay(due: true), Ui.Icon(LineIcon.Calendar, 14, Ui.TextSecondary));
         else Fact("sheet-due", $"Due date: {Day.Label(due)}", () => PickDay(due: true), Ui.Icon(LineIcon.Calendar, 14, Ui.TextSecondary), Ui.Text(Day.Label(due)));
         if (shown.StartDate is { } start) Fact("sheet-start", $"Start date: {Day.Label(start)}", () => PickDay(due: false), Ui.Text($"Starts {Day.Label(start)}"));
-        if (module is not null) Fact("sheet-module", $"Module: {module.Name}", PickModule, Ui.Icon(LineIcon.Modules, 14, Ui.TextSecondary), Short(module.Name));
-        else if (modules.Count > 0) Unset("sheet-module", "Module", "No module", PickModule, Ui.Icon(LineIcon.Modules, 14, Ui.TextSecondary));
         if (chosen.Count > 0)
         {
             Fact("sheet-labels", "Labels: " + string.Join(", ", chosen.Select(label => label.Name)), PickLabels,
                 Ui.Dot(Theme.Label(chosen[0].Color), 8), Short(chosen[0].Name), chosen.Count > 1 ? Ui.Text($"+{chosen.Count - 1}", 13, null, Ui.TextSecondary) : null);
         }
-        else if (labels.Count > 0) Unset("sheet-labels", "Label", "No label", PickLabels, Ui.Dot(Theme.Text3.Color, 8));
-        Fact("sheet-type", $"Type: {shown.Kind.Title()}", PickKind, Parts.KindIcon(shown.Kind, 14), Ui.Text(shown.Kind.Title()));
-        Fact("sheet-more", "More: start date, how to test, picture", PickMore, Ui.Icon(LineIcon.More, 16, Ui.TextSecondary)).Tip("More");
+        // What is seldom changed is behind the dots until it is.
+        if (shown.Kind != TaskKind.Task) Fact("sheet-type", $"Type: {shown.Kind.Title()}", PickKind, Parts.KindIcon(shown.Kind, 14), Ui.Text(shown.Kind.Title()));
+        Fact("sheet-more", "More: type, labels, start date, how to test, picture", PickMore, Ui.Icon(LineIcon.More, 16, Ui.TextSecondary)).Tip("More");
         if (focused is not null) FocusFact(focused);
     }
 
@@ -394,8 +423,10 @@ public sealed class TaskSheet(MainWindow shell)
 
     private Button Fact(string id, string name, Action pick, params UIElement?[] content)
     {
-        var button = new Button { Content = Ui.Row(6, content), Height = 28, MinWidth = 0, Padding = new Thickness(9, 0, 10, 0) }.Id(id, name);
-        button.Click += (_, _) => pick();
+        var button = Ui.Subtle(Ui.Row(7, content), pick).Id(id, name);
+        button.Height = 28;
+        button.Padding = new Thickness(8, 0, 8, 0);
+        button.CornerRadius = new CornerRadius(6);
         facts.Children.Add(button);
         return button;
     }
@@ -492,22 +523,39 @@ public sealed class TaskSheet(MainWindow shell)
         (draft.Title, draft.Notes, draft.HowToTest) = (title.Text, notes.Text, howToTest.Text);
     }
 
-    private void Add()
+    /// The two arrows: the full page is of a task that is there, so this one is added first.
+    private void AddAndOpen()
+    {
+        another.IsOn = false;
+        if (Add() is { } made) Model.OpenTaskPage(made);
+    }
+
+    private TaskItem? Add()
     {
         Capture();
-        if (draft is not { } written) return;
+        if (draft is not { } written) return null;
         if (Model.WithTitleRead(written).Title.Trim().Length == 0)
         {
             missing.Visibility = Visibility.Visible;
             Motion.Reveal(missing, y: 4);
             Announce(missing.Text);
             FocusTitle();
-            return;
+            return null;
         }
         var facts = Model.WithTitleRead(written);
-        if (!Model.Create(written)) return;
+        if (!Model.Create(written)) return null;
         var made = Model.TasksFor(written.ProjectId).FirstOrDefault(task => task.Id == written.MadeTaskId);
-        if (another.IsOn) Next(facts);
+        if (another.IsOn)
+        {
+            Next(facts);
+            if (made is not null)
+            {
+                added.Children.Clear();
+                added.Children.Add(Parts.StatusIcon(made.Status, 14));
+                added.Children.Add(Ui.Text($"Added as {Model.Identifier(made)}", 13, null, Ui.TextSecondary));
+                added.Visibility = Visibility.Visible;
+            }
+        }
         else Close();
         Model.Toasts.Show(new Toast
         {
@@ -515,6 +563,7 @@ public sealed class TaskSheet(MainWindow shell)
             Title = made is null ? "Task added" : $"Task added as {Model.Identifier(made)}",
             Buttons = made is null ? [] : [new ToastButton("Open", "task-added-open", () => Model.Open(made))],
         });
+        return made;
     }
 
     private void AddLines()
@@ -606,6 +655,8 @@ public sealed class TaskSheet(MainWindow shell)
         void Then(Action next) => facts.DispatcherQueue.TryEnqueue(() => next());
         Pick("sheet-more", "More", shown => new[]
         {
+            new PickList.Row("Type", () => Then(PickKind), Parts.KindIcon(shown.Kind, 14)),
+            Model.LabelsFor(shown.ProjectId).Count == 0 ? null : new PickList.Row("Labels", () => Then(PickLabels), Ui.Icon(LineIcon.Labels, 14, Ui.TextSecondary)),
             new PickList.Row("Start date", () => Then(() => PickDay(due: false)), Ui.Icon(LineIcon.Calendar, 14, Ui.TextSecondary)),
             new PickList.Row("How to test", () =>
             {
@@ -617,6 +668,6 @@ public sealed class TaskSheet(MainWindow shell)
                 await notes.PickPicture();
                 notes.Edit();
             }), Ui.Icon(LineIcon.Image, 14, Ui.TextSecondary)),
-        }, returns: false, quiet: true);
+        }.OfType<PickList.Row>(), returns: false, quiet: true);
     }
 }

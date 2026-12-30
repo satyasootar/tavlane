@@ -14,7 +14,7 @@ public enum LineIcon
     Archive, HandOff, Copy, Comment, Desktop, Tablet, Phone, Code, Undo, Redo, Pointer, Rectangle, TextTool, Arrow,
     Frame, Table, Image, Link, Trash, Edit, Insights, Terminal, Folder,
     ChevronRight, ChevronLeft, ChevronUp, Close, Check, Filter, Menu, Collapse, Expand, Bug, Sparkle, Refresh, Play, Diamond,
-    Columns, Warning, ArrowUp, TaskDone, Minimize, Maximize, Moon, Book, Globe, Display, History, Database, Server, ArrowDown, Pill, Circle,
+    Columns, Warning, ArrowUp, TaskDone, Minimize, Maximize, Moon, Book, Globe, Display, History, Database, Server, ArrowDown, Pill, Circle, Return,
 }
 
 /// <summary>
@@ -71,7 +71,7 @@ public static class LineIcons
         LineIcon.Sidebar => "M4.25,3.25 H11.75 A2,2 0 0 1 13.75,5.25 V10.75 A2,2 0 0 1 11.75,12.75 H4.25 A2,2 0 0 1 2.25,10.75 V5.25 A2,2 0 0 1 4.25,3.25 Z M6.25,3.25 V12.75",
         LineIcon.Plus => "M8,3.25 V12.75 M3.25,8 H12.75",
         LineIcon.More => "M3.25,8 A0.25,0.25 0 1 0 3.75,8 A0.25,0.25 0 1 0 3.25,8 Z M7.75,8 A0.25,0.25 0 1 0 8.25,8 A0.25,0.25 0 1 0 7.75,8 Z M12.25,8 A0.25,0.25 0 1 0 12.75,8 A0.25,0.25 0 1 0 12.25,8 Z",
-        LineIcon.Settings => "M2.75,5 H7.5 M11,5 H13.25 M7.5,5 A1.75,1.75 0 1 0 11,5 A1.75,1.75 0 1 0 7.5,5 Z M2.75,11 H5 M8.5,11 H13.25 M5,11 A1.75,1.75 0 1 0 8.5,11 A1.75,1.75 0 1 0 5,11 Z",
+        LineIcon.Settings => "M7.1,2.5 H8.9 L9.3,4.2 L10.6,4.95 L12.25,4.4 L13.15,5.95 L11.9,7.2 V8.8 L13.15,10.05 L12.25,11.6 L10.6,11.05 L9.3,11.8 L8.9,13.5 H7.1 L6.7,11.8 L5.4,11.05 L3.75,11.6 L2.85,10.05 L4.1,8.8 V7.2 L2.85,5.95 L3.75,4.4 L5.4,4.95 L6.7,4.2 Z M6.25,8 A1.75,1.75 0 1 0 9.75,8 A1.75,1.75 0 1 0 6.25,8 Z",
         // A window with its title bar and a play mark: a page that runs.
         LineIcon.Prototypes => "M4.75,2.75 H11.25 A2,2 0 0 1 13.25,4.75 V11.25 A2,2 0 0 1 11.25,13.25 H4.75 A2,2 0 0 1 2.75,11.25 V4.75 A2,2 0 0 1 4.75,2.75 Z M2.75,6 H13.25 M7,8.25 L9.5,9.75 L7,11.25 Z",
         LineIcon.ChevronDown => "M4.25,6.25 L8,10 L11.75,6.25",
@@ -131,11 +131,12 @@ public static class LineIcons
         LineIcon.Moon => "M13,9.5 A5.5,5.5 0 1 1 6.5,3 A4.6,4.6 0 0 0 13,9.5 Z",
         LineIcon.Book => "M4.5,2.75 H12.5 V13.25 H4.5 A1,1 0 0 1 3.5,12.25 V3.75 A1,1 0 0 1 4.5,2.75 Z M3.5,11 H12.5",
         LineIcon.Globe => "M2.5,8 A5.5,5.5 0 1 0 13.5,8 A5.5,5.5 0 1 0 2.5,8 Z M2.5,8 H13.5 M8,2.5 A7.85,7.85 0 0 1 8,13.5 M8,2.5 A7.85,7.85 0 0 0 8,13.5",
-        // Two sliders: what a view shows. Settings has the same with larger knobs.
+        // Two sliders: what a view shows.
         LineIcon.Display => "M2.75,5 H8 M11,5 H13.25 M8,5 A1.5,1.5 0 1 0 11,5 A1.5,1.5 0 1 0 8,5 Z M2.75,11 H5 M8,11 H13.25 M5,11 A1.5,1.5 0 1 0 8,11 A1.5,1.5 0 1 0 5,11 Z",
         LineIcon.History => "M3,8 A5,5 0 1 0 4.75,4.2 M3,3 V5.25 H5.25 M8,5.5 V8 L9.75,9.25",
         LineIcon.Database => "M3,4.5 A7.25,7.25 0 0 1 13,4.5 A7.25,7.25 0 0 1 3,4.5 Z M3,4.5 V11.5 A7.25,7.25 0 0 0 13,11.5 V4.5 M3,8 A7.25,7.25 0 0 0 13,8",
         LineIcon.Server => "M3.5,3 H12.5 V7 H3.5 Z M3.5,9 H12.5 V13 H3.5 Z M5.5,5 H5.6 M5.5,11 H5.6",
+        LineIcon.Return => "M12.75,4 V7.5 A2,2 0 0 1 10.75,9.5 H3.5 M6.5,6.5 L3.5,9.5 L6.5,12.5",
         LineIcon.ArrowDown => "M8,3.25 V12.5 M4,8.75 L8,12.75 L12,8.75",
         // Gantt, the Timeline: three bars, each starting later.
         _ => "M2.75,4 H8.5 M5.5,8 H12 M8.5,12 H13.25",
