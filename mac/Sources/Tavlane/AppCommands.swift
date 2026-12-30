@@ -60,6 +60,8 @@ struct AppCommands: Commands {
             Button("Rename") { withSpace { $0.beginRename($1) } }
                 .keyboardShortcut("r", modifiers: [.command, .control])
                 .disabled(!hasSpace)
+            Button("Look Around with Sample Tasks") { model?.addSampleProject() }
+                .disabled(model?.projects.isEmpty != true)
             Button("Edit Theme…") { withSpace { $0.editTheme(of: $1) } }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(!hasSpace)

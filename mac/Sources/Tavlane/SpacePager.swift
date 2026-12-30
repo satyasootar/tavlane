@@ -27,12 +27,12 @@ final class SpacePager {
     /// The project the pages are anchored on during a slide, while the model may already show the target.
     private(set) var anchorID: String?
     @ObservationIgnored var width: CGFloat = 250
-    /// The page after the last project: a "+" page, or the New Project form once it is open.
+    /// The page after the last project, and the id of the project that is being made.
     static let draftID = "new-project"
 
     /// The project whose page sits at `offset`.
     func currentID(model: AppModel) -> String? {
-        anchorID ?? (model.projectDraft != nil ? Self.draftID : model.spaceID)
+        anchorID ?? model.spaceID
     }
 
     /// How far the theme has blended from the current project toward the neighbor, 0 to 1.
@@ -93,18 +93,13 @@ final class SpacePager {
 
     /// The page `step` places away. Swipes may go one past the last project, to the "+" page.
     func adjacentID(_ step: Int, model: AppModel, allowsNew: Bool = false) -> String? {
-        let ids = model.projects.map(\.id) + (model.projectDraft != nil || allowsNew ? [Self.draftID] : [])
+        let ids = model.projects.map(\.id) + (allowsNew ? [Self.draftID] : [])
         guard let currentID = pendingTarget ?? currentID(model: model), let index = ids.firstIndex(of: currentID) else { return nil }
         let next = index + step
         return ids.indices.contains(next) ? ids[next] : nil
     }
 
     /// Puts the pages in a given state without animation, for snapshots.
-    /// Keeps the pages on `id` while the model changes under them, until the next slide lands.
-    func hold(_ id: String?) {
-        withoutAnimation { anchorID = id }
-    }
-
     func pose(neighbor: String?, side: CGFloat, offset: CGFloat) {
         withoutAnimation {
             setNeighbor(neighbor, side: side)

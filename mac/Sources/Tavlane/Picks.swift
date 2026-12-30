@@ -137,7 +137,10 @@ extension AppModel {
                 add(label.name, PickIcon.dot(label.color), isOn) { set(.label(label, !isOn)) }
             }
             if !all.isEmpty { menu.addItem(.separator()) }
-            add("Edit labels…", PickIcon.symbol("tag")) { [self] in projectBeingEdited = project(withID: projectID) }
+            add("Edit labels…", PickIcon.symbol("tag")) { [self] in
+                projectSettingsSection = .labels
+                projectBeingEdited = project(withID: projectID)
+            }
         case .module:
             add("No module", nil, now.moduleID == .some(nil)) { set(.module(nil)) }
             for module in modules(forProject: projectID) where !module.archived {

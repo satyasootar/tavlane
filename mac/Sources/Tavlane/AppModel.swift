@@ -81,6 +81,8 @@ final class AppModel {
 
     var destination: Destination? = .home {
         didSet {
+            cancelNewProject()
+            if let edited = projectBeingEdited, destination != .project(edited.id) { projectBeingEdited = nil }
             guard destination != oldValue else { return }
             selectedTaskID = nil
             focusedTaskID = nil
@@ -102,6 +104,14 @@ final class AppModel {
             // Design, chosen again, is its page and not the prototype over it.
             canvases.prototypeID = nil
             showsInsights = false
+            closePagesOver()
+            // Labels are no page of their own any more.
+            if projectTab == .labels {
+                projectTab = oldValue == .labels ? .workItems : oldValue
+                projectSettingsSection = .labels
+                projectBeingEdited = spaceProject
+                return
+            }
             guard projectTab != oldValue else { return }
             selectedTaskID = nil
             addingTaskInLaneID = nil
@@ -110,7 +120,12 @@ final class AppModel {
     var selectedTaskID: String? {
         didSet {
             if renamingTaskID != nil && renamingTaskID != selectedTaskID { renamingTaskID = nil }
-            if selectedTaskID == nil { showsTaskPage = false } else { showsInsights = false }
+            if selectedTaskID == nil {
+                showsTaskPage = false
+            } else {
+                showsInsights = false
+                closePagesOver()
+            }
             if selectedTaskID != oldValue, let task = selectedTask { noteOpened(.task, task.id, in: task.projectId, task.title) }
         }
     }
@@ -198,8 +213,14 @@ final class AppModel {
     var taskAddingLink: TaskItem? {
         didSet { if taskAddingLink != nil { opened(.addLink) } }
     }
-    /// The project being set up on the sidebar's New Project page. Saved only by Create.
+    /// The project being set up on the New project page. Saved only by Create (`ProjectStart.swift`).
     var projectDraft: Project?
+    /// What was written there when it was left.
+    @ObservationIgnored var keptProject: Project?
+    var draftFolder = ""
+    /// Import a file is chosen, and the file once there is one.
+    var draftImports = false
+    var draftFile: DraftFile?
     /// Whether the key on the New Project page was typed rather than suggested from the name.
     var draftKeyEdited = false
     /// The project whose theme editor is open beside the sidebar.
@@ -226,9 +247,16 @@ final class AppModel {
     var commitBeingViewed: ViewedCommit? {
         didSet { if commitBeingViewed != nil { opened(.commit) } }
     }
+    /// The project whose settings lie over its page.
     var projectBeingEdited: Project? {
-        didSet { if projectBeingEdited != nil { opened(.projectSettings) } }
+        didSet {
+            guard let project = projectBeingEdited else { return projectSettingsSection = .details }
+            opened(.projectSettings)
+            cancelNewProject()
+            if destination != .project(project.id) { destination = .project(project.id) }
+        }
     }
+    var projectSettingsSection = ProjectSection.details
     var projectPendingDeletion: Project? {
         didSet { if projectPendingDeletion != nil { opened(.projectDeletion) } }
     }
@@ -327,7 +355,7 @@ final class AppModel {
                 guard let self else { return }
                 if self.connectorHub.generation() != self.seenConnectorGeneration { self.reloadConnectors() }
                 // Do not wait on the store mutex while a drop is animating/persisting.
-                guard self.dragging == nil, self.renamingTaskID == nil, self.projectDraft == nil else { continue }
+                guard self.dragging == nil, self.renamingTaskID == nil else { continue }
                 guard let version = try? self.store.dataVersion(), version != self.seenDataVersion else { continue }
                 self.seenDataVersion = version
                 self.reload()
@@ -351,10 +379,19 @@ final class AppModel {
         spaceID.flatMap(project(withID:))
     }
 
+    /// New project or a project's settings lie over the page.
+    var hasPageOver: Bool { projectDraft != nil || projectBeingEdited != nil }
+
+    /// A page, a task, or a place was chosen, so what lies over the page goes.
+    func closePagesOver() {
+        cancelNewProject()
+        projectBeingEdited = nil
+    }
+
     /// The task panel shows over the page while a task is selected on Tasks, the Overview, or Modules.
     var showsInspector: Bool {
         guard case .project = destination else { return false }
-        return [.workItems, .overview, .modules].contains(projectTab) && selectedTask != nil && !showsTaskPage
+        return [.workItems, .overview, .modules].contains(projectTab) && selectedTask != nil && !showsTaskPage && !hasPageOver
     }
 
     func history(of task: TaskItem) -> [TaskChange] {
@@ -471,12 +508,16 @@ final class AppModel {
     }
 
     func reload() {
-        projects = attempt { try store.projects(includeArchived: false) } ?? []
+        // A read that fails leaves on screen what was loaded.
+        guard let read = attempt({ try store.projects(includeArchived: false) }) else { return }
+        projects = read
         reloadPins()
         if case .project(let id) = destination, !projects.contains(where: { $0.id == id }) {
             destination = .home
         }
         reloadTasks()
+        // Without a project there is only the page that makes one.
+        if projects.isEmpty { beginNewProject() }
     }
 
     func reloadTasks() {
@@ -736,7 +777,6 @@ final class AppModel {
         if kept != .iconEditor { iconEditorProjectID = nil }
         if kept != .manageProjects { isManagingProjects = false }
         if kept != .archive { archiveProjectID = nil }
-        if kept != .projectSettings { projectBeingEdited = nil }
         if kept != .projectDeletion { projectPendingDeletion = nil }
         if kept != .laneRename { laneBeingRenamed = nil }
         if kept != .laneDeletion { lanePendingDeletion = nil }
@@ -753,7 +793,7 @@ final class AppModel {
     /// rather than closing it.
     var isPresentingSomething: Bool {
         commitBeingViewed != nil || isSearching || taskDraft != nil || themeEditorProjectID != nil
-            || iconEditorProjectID != nil || isManagingProjects || archiveProjectID != nil || projectBeingEdited != nil
+            || iconEditorProjectID != nil || isManagingProjects || archiveProjectID != nil
             || projectPendingDeletion != nil || laneBeingRenamed != nil || lanePendingDeletion != nil
             || taskPendingDeletion != nil || moduleBeingEdited != nil || isCreatingModule || isShowingProjectList
             || connectorAsking != nil || handingOff != nil || isAddingPrototype || errorMessage != nil

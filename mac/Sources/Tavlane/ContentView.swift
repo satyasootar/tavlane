@@ -28,11 +28,15 @@ struct ContentView: View {
 
     var body: some View {
         let isFull = model.showsFullSidebar
+        // Without a project the window is only New project.
+        let hasSidebar = !model.projects.isEmpty
         let width = sidebarWidth.clamped(to: Sidebar.widths)
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
                 Group {
-                    if isFull {
+                    if !hasSidebar {
+                        Color.clear
+                    } else if isFull {
                         SidebarView(model: model)
                             .overlay(alignment: .trailing) {
                                 SidebarResizeHandle(width: $sidebarWidth)
@@ -42,7 +46,7 @@ struct ContentView: View {
                         SidebarRail(model: model)
                     }
                 }
-                .frame(width: isFull ? width : Sidebar.railWidth)
+                .frame(width: !hasSidebar ? 0 : isFull ? width : Sidebar.railWidth)
                 .zIndex(1)
                 VStack(spacing: 0) {
                     TitleStrip(model: model, isBesideLights: !isFull && !isFullScreen)
@@ -60,7 +64,7 @@ struct ContentView: View {
                 withTransaction(\.disablesAnimations, true) { slide = isFull ? -distance : distance }
                 Task { withAnimation(Motion.panelIn) { slide = 0 } }
             }
-            if !isFull {
+            if !isFull, hasSidebar {
                 if model.isSidebarPeeking {
                     PeekingSidebar(model: model, width: width)
                         .transition(.move(edge: .leading).combined(with: .opacity))
@@ -79,7 +83,7 @@ struct ContentView: View {
         .onChange(of: isFull) { model.isSidebarPeeking = false }
         .onGeometryChange(for: Bool.self) { $0.size.width < Sidebar.railBelow } action: { model.isSidebarNarrow = $0 }
         .background(MainWindowSetup())
-        .background(alignment: .leading) { WindowBackground(model: model, sidebarWidth: isFull ? width : Sidebar.railWidth) }
+        .background(alignment: .leading) { WindowBackground(model: model, sidebarWidth: !hasSidebar ? 0 : isFull ? width : Sidebar.railWidth) }
         .ignoresSafeArea()
         .overlay {
             if model.isSearching {
@@ -118,10 +122,10 @@ struct ContentView: View {
             AddLinkSheet(model: model, task: linked.task)
         }
         .sheet(item: Binding(
-            get: { model.projectBeingEdited.map(EditedProject.init) },
-            set: { model.projectBeingEdited = $0?.project }
-        )) { edited in
-            ProjectSettingsView(model: model, project: edited.project)
+            get: { model.projectPendingDeletion.map(EditedProject.init) },
+            set: { model.projectPendingDeletion = $0?.project }
+        )) { shown in
+            DeleteProjectSheet(model: model, project: shown.project)
         }
         .modifier(PlanningEditors(model: model))
         .modifier(ProjectPrompts(model: model))
@@ -143,18 +147,20 @@ private struct TitleStrip: View {
         let scheme = tint == .window ? model.spaceScheme(tint: tint) ?? systemScheme : systemScheme
         let ink = tint == .window ? model.sidebarInk(tint: tint, scheme: scheme, contrast: contrast) : .plain
         HStack(spacing: 8) {
-            if let project = model.selectedProject {
+            if model.projectDraft != nil {
+                if !model.projects.isEmpty { Text("New project").foregroundStyle(ink.title) }
+            } else if let project = model.selectedProject {
                 Text(project.name)
                     .foregroundStyle(ink.text)
                     .contextMenu { ProjectMenu(model: model, project: project) }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(ink.faint)
-                if model.showsInsights {
+                if model.showsInsights, model.projectBeingEdited == nil {
                     Text(model.projectTab.title).foregroundStyle(ink.text).onTapGesture { model.closeInsights() }
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(ink.faint)
                 }
-                Text(model.showsInsights ? "Insights" : model.projectTab.title).foregroundStyle(ink.title)
+                Text(model.projectBeingEdited != nil ? "Project settings" : model.showsInsights ? "Insights" : model.projectTab.title).foregroundStyle(ink.title)
             } else {
                 Text("Home").foregroundStyle(ink.title)
             }
@@ -248,7 +254,7 @@ private struct PagerBackground: View {
     var body: some View {
         let pager = model.pager
         ThemeBackground(
-            theme: SpaceTheme(pager.currentID(model: model).flatMap(model.project(withID:))),
+            theme: SpaceTheme(model.coloredDraft ?? pager.currentID(model: model).flatMap(model.project(withID:))),
             other: pager.neighborID.flatMap(model.project(withID:)).map(SpaceTheme.init),
             progress: pager.progress
         )
@@ -294,7 +300,16 @@ private struct PageCard: View {
                     TaskPage(model: model, task: task).transition(.pageEnter)
                 }
             }
+            .overlay {
+                if let edited = model.projectBeingEdited, let project = model.project(withID: edited.id) {
+                    ProjectSettingsPage(model: model, project: project).id(project.id).transition(.pageEnter)
+                }
+            }
+            .overlay {
+                if let draft = model.projectDraft { NewProjectPage(model: model, draft: draft).transition(.pageEnter) }
+            }
             .animation(Motion.enter, value: model.showsTaskPage)
+            .animation(Motion.enter, value: model.hasPageOver)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
             .overlay(alignment: .topTrailing) {
@@ -443,15 +458,6 @@ private struct ProjectPrompts: ViewModifier {
                 set: { model.archiveProjectID = $0?.project.id }
             )) { shown in
                 ArchivedTasksView(model: model, project: shown.project)
-            }
-            .confirmationDialog(
-                "Delete “\(model.projectPendingDeletion?.name ?? "")”?",
-                isPresented: isPresent(model, \.projectPendingDeletion),
-                presenting: model.projectPendingDeletion
-            ) { project in
-                Button("Delete Project", role: .destructive) { model.deleteProject(project) }
-            } message: { _ in
-                Text("Its lanes, labels, modules, and tasks are deleted too. You can’t undo this.")
             }
     }
 }

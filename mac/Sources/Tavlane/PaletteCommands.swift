@@ -29,6 +29,7 @@ struct PaletteCommand: Identifiable {
                            keywords: "create add task issue") { $0.beginNewTask() },
             PaletteCommand(id: "new-project", title: "New Project…", symbol: "plus.square", shortcut: "⇧⌘N",
                            keywords: "create add space") { $0.beginNewProject() },
+            PaletteCommand(id: "sample", title: "Look Around with Sample Tasks", symbol: "globe", keywords: "example demo project") { $0.addSampleProject() },
             PaletteCommand(id: "import", title: "Import…", symbol: "square.and.arrow.down", shortcut: "⇧⌘I",
                            keywords: "load file jira linear github csv json") { DataTransfer.importFile(into: $0) },
             PaletteCommand(id: "export", title: "Export…", symbol: "square.and.arrow.up", shortcut: "⇧⌘E",

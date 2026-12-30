@@ -53,23 +53,14 @@ extension SnapshotRunner {
         if s3Now?.attention.isEmpty != false { fail("CONNECTORS s3 should need attention") }
         if s3Now?.value("secret_key")?.valueJson != nil { fail("CONNECTORS a secret's value reached the app") }
 
-        // Project Settings, scrolled to the connector's section.
+        // Project settings, at Connectors.
         model.projectBeingEdited = project
+        model.projectSettingsSection = .connectors
         try? await Task.sleep(for: .milliseconds(900))
-        if let sheet = window.attachedSheet {
-            for (mode, appearance) in modes {
-                NSApp.appearance = NSAppearance(named: appearance)
-                for scroll in views(in: sheet.contentView, of: NSScrollView.self) {
-                    if let document = scroll.documentView {
-                        let target = NSPoint(x: 0, y: max(0, document.frame.height * 0.55))
-                        document.scroll(target)
-                    }
-                }
-                try? await Task.sleep(for: .milliseconds(500))
-                capture(sheet, to: output.appending(path: "project-connectors-\(mode).png"))
-            }
-        } else {
-            fail("CONNECTORS no Project Settings sheet")
+        for (mode, appearance) in modes {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try? await Task.sleep(for: .milliseconds(500))
+            capture(window, to: output.appending(path: "project-connectors-\(mode).png"))
         }
         model.projectBeingEdited = nil
         try? await Task.sleep(for: .milliseconds(500))

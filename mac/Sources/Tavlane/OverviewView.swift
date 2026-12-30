@@ -30,6 +30,7 @@ struct OverviewView: View {
                         Text(project.name).title()
                         if !summary.isEmpty { Text(summary).reading().foregroundStyle(Tone.text2).frame(maxWidth: 600, alignment: .leading) }
                     }
+                    AccessCard(model: model, project: project)
                     next
                     if !isWide { side }
                     ProjectBrief(model: model, project: project, repository: repository)

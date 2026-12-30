@@ -71,14 +71,19 @@ extension AppModel {
     /// The light or dark mode of the project whose page leads the sidebar; `nil` follows the system.
     func spaceScheme(tint: ThemeTint) -> ColorScheme? {
         guard tint != .off else { return nil }
-        let id = pager.leadingID ?? pager.currentID(model: self)
-        return SpaceTheme(id.flatMap(project(withID:))).colorScheme
+        return SpaceTheme(themedProject).colorScheme
     }
+
+    /// Whose theme the sidebar has: the project that is being made, once it has colors, else the one that shows.
+    private var themedProject: Project? {
+        coloredDraft ?? (pager.leadingID ?? pager.currentID(model: self)).flatMap(project(withID:))
+    }
+
+    var coloredDraft: Project? { projectDraft.flatMap { $0.themeColors.isEmpty ? nil : $0 } }
 
     func sidebarInk(tint: ThemeTint, scheme: ColorScheme, contrast: ColorSchemeContrast) -> SidebarInk {
         guard tint != .off, contrast != .increased else { return .plain }
-        let id = pager.leadingID ?? pager.currentID(model: self)
-        return SpaceTheme(id.flatMap(project(withID:))).ink(isDark: scheme == .dark)
+        return SpaceTheme(themedProject).ink(isDark: scheme == .dark)
     }
 
     /// The page frame setting, for the menu (views read it with `@AppStorage`).
@@ -107,7 +112,6 @@ extension AppModel {
     /// Something of the sidebar is open, so it doesn't slide away under it.
     var holdsSidebar: Bool {
         themeEditorProjectID != nil || iconEditorProjectID != nil || isShowingProjectList || renamingProjectID != nil
-            || projectDraft != nil
     }
 }
 
@@ -126,11 +130,7 @@ private struct PagerPages: View {
                     ForEach(visiblePages, id: \.id) { page in
                         Group {
                             if page.id == SpacePager.draftID {
-                                if model.projectDraft != nil {
-                                    NewProjectPage(model: model)
-                                } else {
-                                    PlusPage(model: model)
-                                }
+                                PlusPage(model: model)
                             } else if let project = model.project(withID: page.id) {
                                 SpacePage(model: model, project: project, isCurrent: page.isCurrent)
                             }
@@ -140,16 +140,6 @@ private struct PagerPages: View {
                     }
                 }
                 .offset(x: pager.offset)
-                if model.projects.isEmpty && model.projectDraft == nil && pager.neighborID == nil {
-                    ContentUnavailableView {
-                        Label("No Projects", systemImage: "folder")
-                    } description: {
-                        Text("Projects show here one at a time.")
-                    } actions: {
-                        Button("New Project") { model.beginNewProject() }
-                            .control(.primary)
-                    }
-                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
             .onChange(of: geometry.size.width, initial: true) { pager.width = max(1, geometry.size.width) }
@@ -193,7 +183,7 @@ private struct SpacePage: View {
                 .padding(.bottom, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    SidebarRow(title: "Home", symbol: "house", isSelected: model.destination == .home, fill: fill) {
+                    SidebarRow(title: "Home", symbol: "house", isSelected: model.destination == .home && !model.hasPageOver, fill: fill) {
                         model.destination = .home
                     }
                     .padding(.bottom, 12)
@@ -277,7 +267,7 @@ private struct SpacePage: View {
     }
 
     private func isSelected(_ tab: ProjectTab) -> Bool {
-        guard isOpen, model.projectTab == tab else { return false }
+        guard isOpen, !model.hasPageOver, model.projectTab == tab else { return false }
         return tab != .workItems || !showsPlanning || (model.moduleFilter == nil && model.labelFilter.isEmpty)
     }
 
@@ -574,13 +564,13 @@ struct SidebarRail: View {
             Color.clear.frame(height: Sidebar.titleBarRowHeight)
             SidebarIcon(symbol: "magnifyingglass", help: "Search and Commands (⌘K)") { model.isSearching = true }
             SidebarIcon(symbol: "plus", help: "New Task (⌘N)") { model.beginNewTask() }
-            SidebarIcon(symbol: "house", help: "Home (⌘0)", isSelected: model.destination == .home) { model.destination = .home }
+            SidebarIcon(symbol: "house", help: "Home (⌘0)", isSelected: model.destination == .home && !model.hasPageOver) { model.destination = .home }
                 .padding(.vertical, 10)
             if let project = model.spaceProject {
                 ForEach(ProjectTab.pages) { tab in
                     SidebarIcon(
                         symbol: tab.symbol, help: tab.title,
-                        isSelected: model.destination == .project(project.id) && model.projectTab == tab
+                        isSelected: model.destination == .project(project.id) && model.projectTab == tab && !model.hasPageOver
                     ) {
                         model.destination = .project(project.id)
                         model.projectTab = tab

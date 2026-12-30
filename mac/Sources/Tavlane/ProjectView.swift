@@ -20,7 +20,8 @@ struct ProjectView: View {
                 case .workItems:
                     if model.showsInsights { InsightsView(model: model, project: project) } else { WorkItemsView(model: model) }
                 case .modules: ModulesView(model: model)
-                case .labels: LabelsView(model: model)
+                // Setting this tab opens the project's settings at Labels.
+                case .labels: EmptyView()
                 case .design: DesignPage(model: model, project: project)
                 }
             }
@@ -44,7 +45,7 @@ private struct ProjectHeader: View {
     }
 }
 
-/// The open tab's actions, on the right of the bar: New Module; Edit Labels; Edit Project. (The project menu is a right-click in the sidebar.)
+/// The open tab's actions, on the right of the bar. (The project menu is a right-click in the sidebar.)
 private struct TabActions: View {
     @Bindable var model: AppModel
     let project: Project
@@ -56,11 +57,8 @@ private struct TabActions: View {
                 Button("Project settings", systemImage: "slider.horizontal.3") { model.projectBeingEdited = project }.control(.quiet)
                 HandOffButton(model: model, request: HandOffRequest(id: project.key))
             }
-        case .workItems, .design, .modules:
+        default:
             EmptyView()
-        case .labels:
-            Button("Edit Labels") { model.projectBeingEdited = project }
-                .glassButton(prominent: true)
         }
     }
 }
@@ -87,24 +85,6 @@ struct WorkItemsView: View {
         case .calendar: CalendarLayoutView(model: model)
         case .gantt: GanttView(model: model)
         }
-    }
-}
-
-struct ProgressBar: View {
-    let fraction: Double
-    var tint: Color = Tone.text2
-
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary.opacity(0.7))
-                Capsule()
-                    .fill(tint.gradient)
-                    .frame(width: max(geometry.size.width * min(max(fraction, 0), 1), fraction > 0 ? 6 : 0))
-            }
-        }
-        .frame(height: 6)
-        .accessibilityValue("\(Int(fraction * 100)) percent")
     }
 }
 

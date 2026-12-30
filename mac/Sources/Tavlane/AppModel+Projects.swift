@@ -6,75 +6,10 @@ import SwiftUI
 extension AppModel {
     // MARK: Projects
 
-    /// Slides the sidebar to the New Project page (⇧⌘N, the + button, or a swipe past the last project).
-    func beginNewProject() {
-        isSidebarVisible = true
-        revealSidebar()
-        guard projectDraft == nil else {
-            pager.show(SpacePager.draftID, model: self)
-            return
-        }
-        pager.finishPending(model: self)
-        pager.hold(pager.currentID(model: self))
-        startProjectDraft()
-        pager.show(SpacePager.draftID, model: self)
-    }
-
-    private func startProjectDraft() {
-        projectDraft = Project(
-            id: SpacePager.draftID, name: "", notes: "", archived: false, sortOrder: 0, createdAt: 0,
-            key: "", icon: "folder", color: Palette.tokens[projects.count % Palette.tokens.count],
-            themeColors: [], themeMode: .auto, themeIntensity: 50, themeGrain: 0
-        )
-        draftKeyEdited = false
-    }
-
-    /// Called when a slide comes to rest on a page: opens that project, or the New Project form.
-    /// Leaving the form cancels it.
+    /// Called when a slide comes to rest on a page: opens that project, or New project past the last one.
     func landPager(on id: String) {
-        if id == SpacePager.draftID {
-            if projectDraft == nil { startProjectDraft() }
-            return
-        }
-        if projectDraft != nil {
-            projectDraft = nil
-            if themeEditorProjectID == SpacePager.draftID { themeEditorProjectID = nil }
-        }
-        if destination != .project(id) { destination = .project(id) }
-    }
-
-    /// The key the New Project page will use: the typed one, or a free one made from the name.
-    var draftKey: String {
-        guard let draft = projectDraft else { return "" }
-        if draftKeyEdited { return draft.key.uppercased() }
-        return (try? store.suggestProjectKey(name: draft.name)) ?? ""
-    }
-
-    func createDraftProject() {
-        guard let draft = projectDraft else { return }
-        let new = NewProject(
-            name: draft.name, key: draftKeyEdited ? draft.key : "", icon: draft.icon, color: draft.color,
-            themeColors: draft.themeColors, themeMode: draft.themeMode,
-            themeIntensity: draft.themeIntensity, themeGrain: draft.themeGrain
-        )
-        guard let project = attempt({ try store.createProjectFrom(draft: new) }) else { return }
-        themeEditorProjectID = nil
-        pager.finishPending(model: self)
-        projectDraft = nil
-        reload()
-        destination = .project(project.id)
-        projectTab = .overview
-    }
-
-    /// Slides back to the project the sidebar showed before; the form closes without saving.
-    func cancelNewProject() {
-        guard projectDraft != nil else { return }
-        themeEditorProjectID = nil
-        if let back = spaceID {
-            pager.show(back, model: self)
-        } else {
-            projectDraft = nil
-        }
+        if id == SpacePager.draftID { return beginNewProject() }
+        if destination == .project(id) { closePagesOver() } else { destination = .project(id) }
     }
 
     func renameProject(_ project: Project, to name: String) {
@@ -86,21 +21,6 @@ extension AppModel {
     @discardableResult
     func updateProject(_ project: Project) -> Bool {
         let saved = attempt { try store.updateProject(project: project) } != nil
-        reload()
-        return saved
-    }
-
-    /// Saves the Project Settings sheet in one go: the project, renamed labels, a label typed but not
-    /// yet added, and the linked repository (nil unlinks it). When the store refuses any of it
-    /// nothing is written, and this returns false.
-    func saveProjectSettings(
-        _ project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?
-    ) -> Bool {
-        let saved = attempt {
-            try store.saveProjectSettings(
-                project: project, labels: labels, newLabelName: newLabelName, newLabelColor: newLabelColor,
-                repository: repository)
-        } != nil
         reload()
         return saved
     }
@@ -149,7 +69,7 @@ extension AppModel {
     /// Slides the sidebar to `project` if it isn't showing, for actions that open beside its page.
     func bringForward(_ project: Project) {
         revealSidebar()
-        if projectDraft != nil || spaceID != project.id || destination != .project(project.id) {
+        if spaceID != project.id || destination != .project(project.id) {
             pager.show(project.id, model: self)
         }
     }
@@ -175,8 +95,12 @@ extension AppModel {
     }
 
     func archiveProject(_ project: Project) {
-        attempt { try store.setProjectArchived(id: project.id, archived: true) }
+        guard attempt({ try store.setProjectArchived(id: project.id, archived: true) }) != nil else { return }
         reload()
+        happened("project-archived", "\(project.name) is archived") { [self] in
+            restoreProject(project)
+            destination = .project(project.id)
+        }
     }
 
     func deleteProject(_ project: Project) {
@@ -186,19 +110,14 @@ extension AppModel {
 
     // MARK: Labels
 
-    func createLabel(named name: String, color: String, in project: Project) {
-        attempt { try store.createLabel(projectId: project.id, name: name, color: color) }
-        reloadTasks()
-    }
-
-    func updateLabel(_ label: TaskLabel) {
-        attempt { try store.updateLabel(label: label) }
-        reloadTasks()
-    }
-
     func deleteLabel(_ label: TaskLabel) {
-        attempt { try store.deleteLabel(id: label.id) }
+        guard let removed: JSONValue = attempt({ try store.call("remove_label", ["id": label.id]) }) else { return }
         reloadTasks()
+        let lost = if case .object(let all) = removed, case .array(let ids)? = all["task_ids"] ?? all["taskIds"] { ids.count } else { 0 }
+        happened("label-deleted", "\(label.name) deleted." + (lost == 0 ? "" : " \(counted(lost, "task")) lost the label.")) { [self] in
+            attempt { try store.run("restore_label", ["removed": removed.plain]) }
+            reloadTasks()
+        }
     }
 
     func toggle(_ label: TaskLabel, on task: TaskItem) {
@@ -283,7 +202,6 @@ extension AppModel {
 
     func deleteLane(_ lane: Lane) {
         guard let target = laneReceivingTasks(from: lane) else { return }
-        attempt { try store.deleteLane(id: lane.id, moveTasksTo: target.id) }
-        reloadTasks()
+        removeLane(lane, to: target)
     }
 }

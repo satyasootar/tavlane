@@ -149,11 +149,6 @@ enum SnapshotRunner {
                 model.taskDraft = nil
             } name: { "new-work-item-\($0)" }
             await captureSheets(window: window, output: output) {
-                model.projectBeingEdited = project
-            } dismiss: {
-                model.projectBeingEdited = nil
-            } name: { "project-settings-\($0)" }
-            await captureSheets(window: window, output: output) {
                 model.archiveProjectID = project.id
             } dismiss: {
                 model.archiveProjectID = nil
@@ -533,36 +528,23 @@ enum SnapshotRunner {
 
     /// Finds a setting with ⌘K and presses Return: the Settings window opens on its pane with the row
     /// highlighted. Logs `SETTINGS` lines and saves `settings-reveal.png`.
-    /// Project Settings' Save from Home: a rename shows in the sidebar's lookup at once (#53), and a
-    /// refused key writes nothing, the renamed label included, and shows its error over the sheet.
+    /// Project settings: a refused key and a taken label name say why and write nothing, and each section's picture.
     private static func checkLabelSettings(model: AppModel, window: NSWindow, output: URL) async {
-        guard let project = model.projects.first, let other = model.projects.dropFirst().first,
-              let label = model.labels(forProject: project.id).first
+        guard let project = model.projects.first, let other = model.projects.dropFirst().first, let label = model.labels(forProject: project.id).first
         else { return }
-        let repository = try? model.store.projectRepository(projectId: project.id)
-        model.destination = .home
-        try? await Task.sleep(for: .milliseconds(300))
-        var renamed = label
-        renamed.name = label.name + " renamed"
         var clashing = project
         clashing.key = other.key
-        let clash = model.saveProjectSettings(clashing, labels: [renamed], newLabelName: "Clash", newLabelColor: "blue", repository: repository)
-        let afterClash = model.labels(forProject: project.id).map(\.name)
-        log("LABELS clash saved \(clash) error \(model.errorMessage != nil) labels \(afterClash)")
-        model.errorMessage = nil
-        let saved = model.saveProjectSettings(project, labels: [renamed], newLabelName: "", newLabelColor: "blue", repository: repository)
-        log("LABELS save from home \(saved) -> \(model.labels(forProject: project.id).first { $0.id == label.id }?.name ?? "-")")
-        _ = model.saveProjectSettings(project, labels: [label], newLabelName: "", newLabelColor: "blue", repository: repository)
-
-        model.projectBeingEdited = project
-        try? await Task.sleep(for: .milliseconds(700))
-        model.errorMessage = "Another project already uses the key \(other.key)."
-        try? await Task.sleep(for: .milliseconds(700))
-        let sheet = window.attachedSheet
-        log("LABELS error over sheet -> \(sheet?.attachedSheet != nil)")
-        model.errorMessage = nil
-        model.projectBeingEdited = nil
-        try? await Task.sleep(for: .milliseconds(500))
+        let key = model.refusal { try model.store.updateProject(project: clashing) }
+        let name = model.refusal { _ = try model.store.createLabel(projectId: project.id, name: label.name.uppercased(), color: "blue") }
+        log("LABELS taken key '\(key ?? "-")', taken name '\(name ?? "-")'")
+        for section in ProjectSection.allCases {
+            await captureSheets(window: window, output: output) {
+                model.projectBeingEdited = project
+                model.projectSettingsSection = section
+            } dismiss: {
+                model.projectBeingEdited = nil
+            } name: { "project-settings-\(section.rawValue)-\($0)" }
+        }
     }
 
     private static func checkSettingsSearch(model: AppModel, window: NSWindow, output: URL) async {
@@ -985,7 +967,7 @@ enum SnapshotRunner {
         model.draftKeyEdited = true
         model.projectDraft?.key = "GRD"
         model.projectDraft?.themeColors = ["#3FA34D"]
-        model.createDraftProject()
+        _ = await model.createDraftProject()
         try? await Task.sleep(for: .milliseconds(600))
         let made = model.spaceProject
         log("NEWPROJECT create -> projects \(before) -> \(model.projects.count), open \(made?.name ?? "-") \(made?.key ?? "-") \(made?.themeColors ?? []), draft \(model.projectDraft != nil)")
