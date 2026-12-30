@@ -386,16 +386,6 @@ pub fn menu(items: Vec<Item>) -> gtk::Popover {
     pop
 }
 
-pub fn menu_button(child: &impl IsA<gtk::Widget>, tip: &str, items: Vec<Item>) -> gtk::MenuButton {
-    let b = gtk::MenuButton::new();
-    b.set_child(Some(child));
-    b.add_css_class("ob-bare");
-    b.set_tooltip_text(Some(tip));
-    b.set_valign(gtk::Align::Center);
-    b.set_popover(Some(&menu(items)));
-    b
-}
-
 /// How long GTK may take to give the keyboard to the window's first button after a popover closed.
 pub const SETTLED: std::time::Duration = std::time::Duration::from_millis(50);
 

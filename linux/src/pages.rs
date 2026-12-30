@@ -157,7 +157,8 @@ pub fn build(app: &A) {
             let body = home::build(app, &s);
             shell(&page, None, scrolled(app, "home", &body));
         }
-        (_, None) => page.append(&welcome(app)),
+        // New project is over it.
+        (_, None) => {}
         (View::Overview, Some(_)) => {
             let (body, overview) = overview::build(app, &s);
             app.overview.replace(Some(overview));
@@ -217,21 +218,6 @@ pub fn build(app: &A) {
         (View::Insights, Some(_)) => {
             let body = insights::build(app, &s, !before.starts_with("insights"));
             shell(&page, Some(insights::bar(app, &s)), scrolled(app, "insights", &body));
-        }
-        (View::Labels, Some(_)) => {
-            let a = app.clone();
-            let add = ui::text_button("New label", "pill primary", move || {
-                let b = a.clone();
-                dialogs::prompt(&a, "New label", "", move |name| {
-                    let (pid, count) = {
-                        let s = b.st.borrow();
-                        (s.pid.clone(), s.labels.len())
-                    };
-                    b.act(b.store.create_label(pid, name, ui::TOKENS[count % ui::TOKENS.len()].into()));
-                });
-            });
-            let (bar, _) = bar("tag", "Labels", s.labels.len(), vec![add.upcast()]);
-            shell(&page, Some(bar), labels(app, &s))
         }
         (View::Archived, Some(p)) => {
             let (bar, _) =
@@ -716,20 +702,6 @@ fn items_bar(app: &A, s: &State) -> gtk::Box {
     bar
 }
 
-fn welcome(app: &A) -> gtk::Box {
-    let body = ui::vbox(12);
-    body.set_valign(gtk::Align::Center);
-    body.set_halign(gtk::Align::Center);
-    body.set_vexpand(true);
-    body.append(&ui::lbl("No projects yet", "h1"));
-    body.append(&ui::lbl("A project holds a board, its modules, and its labels.", "dim"));
-    let a = app.clone();
-    let create = ui::text_button("New project", "pill primary", move || dialogs::edit_project(&a, None));
-    create.set_halign(gtk::Align::Center);
-    body.append(&create);
-    body
-}
-
 fn padded() -> gtk::Box {
     let body = ui::vbox(14);
     body.set_margin_top(18);
@@ -737,55 +709,6 @@ fn padded() -> gtk::Box {
     body.set_margin_start(18);
     body.set_margin_end(18);
     body
-}
-
-/// A module's menu, for its card and its row.
-fn labels(app: &A, s: &State) -> gtk::Widget {
-    let body = padded();
-    if s.labels.is_empty() {
-        body.append(&ui::lbl("Labels mark work items across the board.", "dim"));
-    }
-    for label in &s.labels {
-        let count = s.tasks.iter().filter(|t| t.label_ids.contains(&label.id)).count();
-        let row = ui::hbox(10);
-        row.add_css_class("ob-block");
-        row.append(&ui::glyph(Glyph::Dot(ui::label_color(&label.color)), 14));
-        row.append(&ui::lbl(&label.name, "strong"));
-        row.append(&ui::spacer());
-        row.append(&ui::lbl(&format!("{count} work items"), "dim small"));
-        let mut items = Vec::new();
-        let (a, l) = (app.clone(), label.clone());
-        items.push(ui::item("Rename…", move || {
-            let (b, l) = (a.clone(), l.clone());
-            dialogs::prompt(&a, "Rename label", &l.name.clone(), move |name| {
-                b.act(b.store.update_label(tavlane_core::TaskLabel { name, ..l.clone() }));
-            });
-        }));
-        for token in ui::TOKENS.iter().filter(|token| **token != label.color) {
-            let (a, l) = (app.clone(), label.clone());
-            let mut title = token.to_string();
-            title[..1].make_ascii_uppercase();
-            items.push(ui::item(&title, move || {
-                a.act(a.store.update_label(tavlane_core::TaskLabel { color: token.to_string(), ..l.clone() }));
-            }));
-        }
-        let (a, id, name) = (app.clone(), label.id.clone(), label.name.clone());
-        items.push(ui::item("Delete…", move || {
-            let (b, id) = (a.clone(), id.clone());
-            dialogs::confirm(
-                &a,
-                &format!("Delete the label “{name}”?"),
-                "Work items lose it.",
-                "Delete",
-                move || {
-                    b.act(b.store.delete_label(id.clone()));
-                },
-            );
-        }));
-        row.append(&ui::menu_button(&ui::icon("dots"), "Label", items));
-        body.append(&row);
-    }
-    scrolled(app, "labels", &body)
 }
 
 fn archived(app: &A, project: &Project) -> gtk::Widget {

@@ -106,14 +106,17 @@ if command -v git >/dev/null; then
 fi
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: overview-edit: overview-folder: items:kanban items:list items:table items:gantt modules: modules-new: modules-list: insights: insights-more: labels: archived: task:kanban page:kanban review:kanban search:kanban search-find:kanban search-nothing:kanban settings: settings-general: settings-tasks: settings-agents: settings-data: settings-about: new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
+pages="home: overview: overview-edit: overview-folder: items:kanban items:list items:table items:gantt modules: modules-new: modules-list: insights: insights-more: overview-access: project-details: project-columns: project-columns-delete: project-labels: project-labels-edit: project-repository: project-agents: project-danger: project-danger-ask: new-project: first-start: archived: task:kanban page:kanban review:kanban search:kanban search-find:kanban search-nothing:kanban settings: settings-general: settings-tasks: settings-agents: settings-data: settings-about: new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout
   name="$2${3:+-$3}-$1"
   mkdir -p "$work/$name/Tavlane"
   printf 'appearance=%s\nlayout=%s\nupdates=false\n' "$([ "$1" = light ] && echo 1 || echo 2)" "${3:-kanban}" >"$work/$name/Tavlane/settings"
-  XDG_CONFIG_HOME="$work/$name" TAVLANE_PAGE="$2" OUT="$out/$name.png" APP="$app" \
+  # The first start has a store without a project.
+  store="$TAVLANE_STORE"
+  [ "$2" = first-start ] && store="$work/$name/store.sqlite"
+  TAVLANE_STORE="$store" XDG_CONFIG_HOME="$work/$name" TAVLANE_PAGE="$2" OUT="$out/$name.png" APP="$app" \
     xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- sh -c \
     '"$APP" & p=$!; sleep "${WAIT:-3}"; import -window root "$OUT"; kill $p' >"$work/$name.log" 2>&1 || true
   [ -s "$out/$name.png" ] || { echo "no picture of $name:"; tail -5 "$work/$name.log"; return 1; }

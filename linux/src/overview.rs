@@ -15,7 +15,7 @@ use tavlane_core::{Lane, Project, TaskItem, TaskStatus};
 
 use crate::markdown::{self, Notes};
 use crate::ui::{self, Glyph};
-use crate::{A, Filter, State, View, dialogs, handoff, home, motion, pages, task_view, toasts, wrap};
+use crate::{A, Filter, State, View, agents, handoff, home, motion, pages, project_settings, task_view, toasts, wrap};
 
 /// How wide the brief is at most, and where a long one is cut.
 const TEXT: i32 = 600;
@@ -95,6 +95,19 @@ fn split(notes: &str) -> (String, usize) {
     (words.join(" "), brief.map_or(notes.len(), |at| begins(first + count + at)))
 }
 
+/// The first paragraph as it is written, or nothing.
+pub fn lead(notes: &str) -> String {
+    notes[..split(notes).1].trim().into()
+}
+
+/// The notes with another first paragraph, or `None` for a text that would not be one.
+pub fn with_lead(notes: &str, text: &str) -> Option<String> {
+    let text: Vec<&str> = text.trim().lines().filter(|line| !line.trim().is_empty()).collect();
+    let text = text.join("\n");
+    let now = join(&text, &notes[split(notes).1..]);
+    (text.is_empty() || lead(&now) == text).then_some(now)
+}
+
 /// The notes with another brief: the summary stays as it was written, with a blank line under it.
 fn join(summary: &str, brief: &str) -> String {
     match summary.trim_end() {
@@ -159,8 +172,9 @@ pub struct Overview {
     modules: gtk::Box,
     designs: gtk::Box,
     repository: gtk::Box,
+    access: gtk::Box,
     /// What each part was last made from.
-    stamps: RefCell<[String; 5]>,
+    stamps: RefCell<[String; 6]>,
 
     field: Notes,
     clip: gtk::Box,
@@ -200,7 +214,7 @@ pub fn bar(app: &A) -> gtk::Box {
     };
     let a = app.clone();
     let settings = ui::button(&named("sliders", "Project settings"), "bare", "", move || {
-        a.project().inspect(|project| dialogs::edit_project(&a, Some(project.clone())));
+        project_settings::open_at(&a, project_settings::Section::Details);
     });
     settings.set_widget_name("overview-edit-project");
     bar.append(&settings);
@@ -349,7 +363,8 @@ pub fn build(app: &A, s: &State) -> (gtk::Widget, Rc<Overview>) {
 
     let left = ui::vbox(28);
     left.set_hexpand(true);
-    for part in [&words, &next, &under, &brief] {
+    let access = ui::vbox(0);
+    for part in [&words, &access, &next, &under, &brief] {
         left.append(part);
     }
     beside.set_size_request(SIDE, -1);
@@ -377,6 +392,7 @@ pub fn build(app: &A, s: &State) -> (gtk::Widget, Rc<Overview>) {
         modules,
         designs,
         repository,
+        access,
         stamps: RefCell::default(),
         field,
         clip,
@@ -427,6 +443,7 @@ pub fn fill(app: &A, s: &State, page: &Rc<Overview>) {
     page.fill_modules(app, s);
     page.fill_designs(app, s, project);
     page.fill_repository(app, project);
+    page.fill_access(app, s);
     page.open(s.briefs_open.contains(&page.pid));
 }
 
@@ -856,6 +873,30 @@ impl Overview {
         ui::focus_named(self.designs.upcast_ref(), &had);
     }
 
+    /// The card on a new project's Overview, until it is closed. Once an agent worked in the project it
+    /// says so, and closes by itself after 4 seconds.
+    fn fill_access(&self, app: &A, s: &State) {
+        let shows = s.access_card == self.pid;
+        let agents = if shows { app.store.project_agents(self.pid.clone()).unwrap_or_default() } else { Vec::new() };
+        let agent = agents.first().map(|agent| agent.actor.clone());
+        let there = shows && agents::installed().is_some();
+        let Some(had) = self.stale(app, 5, &self.access, format!("{shows}{agent:?}{there}")) else { return };
+        self.access.set_visible(shows);
+        if !shows {
+            return;
+        }
+        self.access.append(&access(app, agent.as_deref()));
+        ui::focus_named(self.access.upcast_ref(), &had);
+        if agent.is_some() {
+            let (a, pid) = (app.clone(), self.pid.clone());
+            glib::timeout_add_local_once(std::time::Duration::from_secs(4), move || {
+                if a.st.borrow().access_card == pid {
+                    close_access(&a);
+                }
+            });
+        }
+    }
+
     fn fill_repository(&self, app: &A, project: &Project) {
         let path = app.store.project_repository(project.id.clone()).ok().flatten();
         let Some(had) = self.stale(app, 4, &self.repository, format!("{path:?}!")) else { return };
@@ -984,19 +1025,108 @@ fn open_terminal(folder: &str) -> bool {
 }
 
 fn choose_folder(app: &A, pid: &str) {
-    let dialog = gtk::FileDialog::builder().title("The project's Git repository").build();
     let (a, pid) = (app.clone(), pid.to_string());
+    pick_folder(app, move |path| {
+        a.act(a.store.set_project_repository(pid.clone(), Some(path)));
+    });
+}
+
+/// Asks for the folder a project's code is in.
+pub fn pick_folder(app: &A, then: impl Fn(String) + 'static) {
+    let dialog = gtk::FileDialog::builder().title("The project's Git repository").build();
     dialog.select_folder(Some(&app.win), gio::Cancellable::NONE, move |folder| {
         if let Some(path) = folder.ok().and_then(|folder| folder.path()) {
-            a.act(a.store.set_project_repository(pid, Some(path.to_string_lossy().into_owned())));
+            then(path.to_string_lossy().into_owned());
         }
     });
+}
+
+// ---- give your AI access ----
+
+/// Whether the command is there, and each tool's set-up to copy; or that an agent works here now.
+fn access(app: &A, agent: Option<&str>) -> gtk::Box {
+    let card = ui::hbox(12);
+    card.add_css_class("ob-block");
+    card.set_widget_name("overview-access");
+    let words = ui::vbox(12);
+    words.set_hexpand(true);
+    let told = |good: bool, says: &str, class: &str| {
+        let line = ui::hbox(8);
+        let mark = ui::hbox(0);
+        mark.add_css_class(if good { "ob-ready" } else { "ob-today" });
+        mark.append(&ui::icon(if good { "check" } else { "alert" }));
+        line.append(&mark);
+        let says = ui::wrapped(says, class, 1);
+        says.set_hexpand(true);
+        says.set_accessible_role(gtk::AccessibleRole::Status);
+        line.append(&says);
+        line
+    };
+    if let Some(agent) = agent {
+        words.append(&told(true, &format!("{agent} is connected"), "strong"));
+    } else {
+        words.append(&ui::lbl("Give your AI access", "strong"));
+        let there = agents::installed().is_some();
+        let says =
+            if there { "The tavlane command is installed." } else { "The tavlane command is not installed yet." };
+        let line = told(there, says, "dim");
+        if !there {
+            let a = app.clone();
+            let install = ui::text_button("Install", "pill", move || match agents::install() {
+                Ok(needs) => {
+                    needs.inspect(|needs| toasts::show(&a, needs, None));
+                    a.refresh();
+                }
+                Err(why) => a.error(&why),
+            });
+            install.set_widget_name("overview-access-install");
+            line.append(&install);
+        }
+        words.append(&line);
+        let help = "Copy the set-up for your tool, and run it once in a terminal. Cursor, VS Code and others take it in their mcp.json.";
+        words.append(&ui::wrapped(help, "dim small", 1));
+        let tools = wrap::row(6);
+        for tool in &agents::TOOLS {
+            let a = app.clone();
+            let copy = ui::text_button(tool.name, "pill", move || {
+                a.win.clipboard().set_text(&tool.set_up());
+                toasts::show(&a, &format!("Set-up for {} copied. {}", tool.name, tool.help), None);
+            });
+            copy.set_widget_name(&format!("overview-access-{}", tool.id));
+            copy.set_tooltip_text(Some("Copy its set-up"));
+            tools.append(&copy);
+        }
+        words.append(&tools);
+    }
+    card.append(&words);
+    let a = app.clone();
+    let close = ui::button(&ui::icon("close"), "bare", "Close", move || close_access(&a));
+    close.set_widget_name("overview-access-close");
+    close.set_valign(gtk::Align::Start);
+    card.append(&close);
+    card
+}
+
+fn close_access(app: &A) {
+    app.st.borrow_mut().access_card.clear();
+    app.save_settings();
+    app.refresh();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use tavlane_core::{Priority, ProjectStore};
+
+    #[test]
+    fn another_first_paragraph_leaves_the_brief_alone() {
+        let notes = "A quiet site.\n\n## How\n- Astro";
+        assert_eq!(lead(notes), "A quiet site.");
+        assert_eq!(with_lead(notes, "A loud\n\nsite.").as_deref(), Some("A loud\nsite.\n\n## How\n- Astro"));
+        assert_eq!(with_lead(notes, " ").as_deref(), Some("## How\n- Astro"));
+        assert_eq!(with_lead("", "New").as_deref(), Some("New"));
+        assert_eq!(with_lead(notes, "- a list"), None);
+    }
 
     #[test]
     fn the_first_paragraph_is_the_summary() {

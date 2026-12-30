@@ -700,6 +700,19 @@ fn on_key(app: &A, place: &Rc<Place>, id: &str, key: gdk::Key, mods: gdk::Modifi
 
 // ---- lanes ----
 
+/// Deletes a lane after its tasks went to another, with an Undo.
+pub fn remove_lane(app: &A, lane: &Lane, to: &Lane, count: usize) {
+    let Some(removed) = app.act(app.store.remove_lane(lane.id.clone(), to.id.clone())) else { return };
+    let a = app.clone();
+    let undo = move || {
+        a.act(a.store.restore_lane(removed.clone()));
+    };
+    let name = &lane.name;
+    let says =
+        if count == 0 { format!("{name} deleted") } else { format!("{name} deleted, tasks moved to {}", to.name) };
+    toasts::show(app, &says, Some(Box::new(undo)));
+}
+
 /// Deletes a lane: at once when it is empty, else asks where its tasks go. Either way there is an Undo.
 fn delete_lane(app: &A, lane: &Lane) {
     let (others, count) = {
@@ -707,17 +720,8 @@ fn delete_lane(app: &A, lane: &Lane) {
         let others: Vec<Lane> = s.lanes.iter().filter(|l| l.id != lane.id).cloned().collect();
         (others, s.tasks.iter().filter(|t| t.lane_id == lane.id).count())
     };
-    let (a, id, name) = (app.clone(), lane.id.clone(), lane.name.clone());
-    let remove = move |to: &Lane| {
-        let Some(removed) = a.act(a.store.remove_lane(id.clone(), to.id.clone())) else { return };
-        let b = a.clone();
-        let undo = move || {
-            b.act(b.store.restore_lane(removed.clone()));
-        };
-        let says =
-            if count == 0 { format!("{name} deleted") } else { format!("{name} deleted, tasks moved to {}", to.name) };
-        toasts::show(&a, &says, Some(Box::new(undo)));
-    };
+    let (a, own) = (app.clone(), lane.clone());
+    let remove = move |to: &Lane| remove_lane(&a, &own, to, count);
     let Some(first) = others.first().cloned() else { return };
     if count == 0 {
         return remove(&first);

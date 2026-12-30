@@ -410,3 +410,32 @@ button.ob-look.ob-on { box-shadow: 0 0 0 1px @accent; border-color: @accent; }
 .ob-look-name { padding: 8px 10px; }
 .ob-about { padding: 8px 0 20px 0; border-bottom: 1px solid @line; }
 button.ob-result { min-height: 40px; padding: 0 8px; margin: 0 -8px; color: @text; }
+
+/* A project's settings (project_settings.rs) and New project (new_project.rs). */
+entry.ob-tall { min-height: 36px; border-radius: 7px; padding: 0 11px; }
+button.ob-pill.ob-tall { min-height: 36px; border-radius: 7px; padding: 0 11px; }
+button.ob-pill.ob-square { min-width: 36px; padding: 0; }
+entry.ob-key { text-transform: uppercase; }
+entry.ob-medium { font-weight: 500; }
+.ob-lines-frame { background: @raised; border: 1px solid @strong; border-radius: 7px; padding: 9px 11px; }
+.ob-lines-frame:focus-within { border-color: @accent; }
+textview.ob-lines { background: none; color: @text; caret-color: @accent; }
+.ob-file-row { padding: 0 4px 0 11px; min-height: 36px; }
+.ob-edit-row { min-height: 43px; border-bottom: 1px solid @line; }
+.ob-edit-row.ob-taking { background: @selected; }
+.ob-agent-row { min-height: 51px; }
+.ob-asks { padding: 10px 10px 10px 14px; }
+.ob-edit-row + .ob-asks, .ob-asks + .ob-edit-row { margin-top: 6px; }
+.ob-empty-card { padding: 24px; }
+button.ob-swatch { min-width: 0; min-height: 0; padding: 3px; border: none; border-radius: 9999px; background: none; box-shadow: none; }
+button.ob-swatch:checked { box-shadow: inset 0 0 0 2px @text; }
+.ob-ask { padding: 18px 20px; }
+.ob-ask > * { margin-bottom: 12px; }
+.ob-ask > *:last-child { margin-bottom: 0; margin-top: 4px; }
+.ob-new-project { padding: 72px 0 48px 0; }
+.ob-enter { animation: ob-rise 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+button.ob-start { padding: 10px 14px; border: 1px solid @line; border-radius: 8px; background: @raised; box-shadow: none; color: @text; font-weight: 400; outline-offset: 2px; }
+button.ob-start:hover { background: @hover; }
+button.ob-start.ob-on { border-color: @text; box-shadow: inset 0 0 0 1px @text; }
+@keyframes ob-arrives { from { transform: scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.ob-arrives { animation: ob-arrives 180ms cubic-bezier(0.16, 1, 0.3, 1); }

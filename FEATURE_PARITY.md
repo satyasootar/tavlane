@@ -30,7 +30,7 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 |---|---|---|---|---|
 | macOS | 102 | 14 | 62 | 178 |
 | Windows | 137 | 26 | 15 | 178 |
-| Linux | 104 | 38 | 36 | 178 |
+| Linux | 106 | 37 | 35 | 178 |
 
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
 project description, and wide Home and Overview describe code written on a Windows PC: Linux is
@@ -79,13 +79,13 @@ Headline gaps:
 |---|---|---|---|
 | Create project | ✅ draft page slid in past last project | ✅ a page of its own over the one that is open; what is written is kept while the app runs | ◐ modal form |
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ✅ the key follows the name until it is changed; checked with the core 200 ms after the last key | ◐ no live suggestion; empty key derived by core at create; field capped at 5 chars |
-| New project with its folder, its notes (or the first lines of README.md), and an import (a Tavlane export, CSV, or GitHub JSON); first start is this form alone, sample tasks in the menu; a card on the new Overview to set up an AI | ❌ | ✅ one transaction; the card closes when an agent first changes something | ❌ |
+| New project with its folder, its notes (or the first lines of README.md), and an import (a Tavlane export, CSV, or GitHub JSON); first start is this form alone, sample tasks in the menu; a card on the new Overview to set up an AI | ❌ | ✅ one transaction; the card closes when an agent first changes something | ✅ the same page (`new_project.rs`) and the same access card |
 | Rename project inline | ✅ double-click title, ⌃⌘R, menu | ◐ sidebar header only, from the project menu's Rename (no double-click; not on the page header) | ◐ project form only |
-| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, the switcher's rows, Home tiles (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
+| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, the switcher's rows, Home tiles (page header has none) | ◐ shorter menu (no Rename or New Module; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
 | Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ✅ the project switcher (Ctrl+P): drag, Alt+Up and Alt+Down, or the menu to reorder, and to archive; the Archive page restores and deletes | ◐ no manage page; restore only inside Settings |
 | Archive / restore project | ✅ | ✅ | ◐ restore via Settings list only |
-| Delete project with confirmation | ✅ cascading-delete warning | ✅ in Project settings: says how many tasks and design pages go, offers an export, asks for the key | ✅ |
-| Project Settings | ◐ name/key/notes/repo/icon/label renames/new label atomic on Save; label color and delete write immediately | ✅ a page over the project's: Details, Board columns, Labels, Repository, Agents, Archive or delete; every change saves by itself, a refused one says why in its row and keeps what was typed, a new key asks first | ◐ name/key/icon/theme only; no notes, repo, or label editing |
+| Delete project with confirmation | ✅ cascading-delete warning | ✅ in Project settings: says how many tasks and design pages go, offers an export, asks for the key | ✅ the same: what goes with it, an export first, and the key typed |
+| Project Settings | ◐ name/key/notes/repo/icon/label renames/new label atomic on Save; label color and delete write immediately | ✅ a page over the project's: Details, Board columns, Labels, Repository, Agents, Archive or delete; every change saves by itself, a refused one says why in its row and keeps what was typed, a new key asks first | ✅ `project_settings.rs`: the same six sections, saving, refusals, and Undo |
 | Git repository linking in GUI | ✅ path field + folder chooser | ✅ on the Overview: Link a folder (a folder chooser), then a menu: open it, a terminal in it, copy its path, choose another, Unlink with Undo | ✅ on the Overview: Link a folder, then a menu: open it, a terminal in it, copy its path, choose another, Unlink with Undo |
 | Project color as its own picker | ❌ color token assigned by rotation at creation, never editable; theme colors are separate | ◐ theme's first color becomes the project color | ❌ color token assigned by rotation at creation, never editable; theme colors are separate |
 | Project icon picker (emoji + symbols + clear) | ◐ search in emoji tab only; 111 SF Symbols (mostly filled) | ◐ search in emoji tab only; 19 symbols drawn from vector paths, rest mapped to Segoe glyphs (some shared) | ◐ search in emoji tab only; 111 symbols redrawn from Phosphor paths |
@@ -181,7 +181,7 @@ Headline gaps:
 | Modules tab: cards, progress, editor | ✅ name + description in one sheet; cards fill the page width, or a list view with the sidebar's progress ring | ✅ each card lists its next five open tasks, the next due date, and `2 of 6`; written in place; tasks drag between cards and cards change order; finished modules fold; or a list view | ✅ `modules.rs`: each card lists its next five open tasks, the next due date, and `2 of 6`; written in place; tasks drag between cards and cards change order; finished modules fold; or a list view |
 | Archive and unarchive modules | ✅ Archived section on Modules; archived modules and their pins are hidden from the sidebar | ❌ | ❌ |
 | Module delete confirmation | ❌ immediate | ✅ confirms, says its tasks stay, and offers Undo | ✅ confirms |
-| Labels tab + management (add/rename/recolor/delete) | ✅ managed in Project Settings; tab is display + "View on Board" | ✅ a section of Project settings (Ctrl+4 opens it; no page of its own): counts that open Tasks, edited in the row, eight colors, Undo of a delete | ✅ managed on Labels page |
+| Labels tab + management (add/rename/recolor/delete) | ✅ managed in Project Settings; tab is display + "View on Board" | ✅ a section of Project settings (Ctrl+4 opens it; no page of its own): counts that open Tasks, edited in the row, eight colors, Undo of a delete | ✅ a section of Project settings, as on Windows |
 | Pin task/module to sidebar + reorder pins | ✅ drag reorder | ✅ native drag + Move up/down; design pages and prototypes too, on this device only and in the order they were pinned | ◐ Move up/down via context menu only; design pages too, on this device only |
 | Progress ring on sidebar modules (Done, then each In Progress lane) | ✅ pinned modules too; numbers in the tooltip | ✅ pinned modules too; numbers in the tooltip | ✅ pinned modules too; numbers in the tooltip |
 | Foldable sidebar sections (Pinned/Modules/Labels) | ✅ remembered globally by name | ✅ remembered globally by key; Modules and Labels show only with the Sidebar setting on (off by default) | ❌ sections always expanded |

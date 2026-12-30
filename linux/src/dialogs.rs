@@ -1,19 +1,18 @@
-//! Everything that opens over the window: prompts, the work item and project forms, Settings,
-//! the Ctrl K bar, export, and import.
+//! What asks something: prompts, a project's menu and its deletion, its icon and theme, export, and import.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
-use tavlane_core::{ImportMode, NewProject, Project, ThemeMode};
+use tavlane_core::{ImportMode, Project};
 
+use crate::history::counted;
+use crate::project_settings::{self, Section};
 use crate::theme::Tint;
 use crate::ui::{self, Item};
-use crate::{A, View, pickers};
+use crate::{A, View, canvas_edit, layer, pickers, toasts};
 
-/// The accent colors of Settings, as in the Mac app.
 /// A modal window on the page colors; Escape closes it.
 pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
     let window = gtk::Window::builder()
@@ -43,16 +42,6 @@ pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
     });
     window.add_controller(keys);
     (window, body)
-}
-
-fn field(title: &str, value: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let row = ui::hbox(10);
-    let label = ui::lbl(title, "dim");
-    label.set_width_chars(10);
-    row.append(&label);
-    value.set_hexpand(true);
-    row.append(value);
-    row
 }
 
 /// Cancel and the main button, right-aligned.
@@ -158,118 +147,6 @@ pub fn edit_theme(app: &A, project: &Project) {
     );
 }
 
-/// The project form: name, key, icon, and theme. `None` makes a new project, which starts as the
-/// Mac app's does: a folder icon, the next color in the rotation, and the theme at half strength.
-pub fn edit_project(app: &A, project: Option<Project>) {
-    let is_new = project.is_none();
-    let (window, body) = modal(app, if is_new { "New project" } else { "Project settings" }, 440);
-    let draft = Rc::new(RefCell::new(project.unwrap_or_else(|| Project {
-        id: String::new(),
-        name: String::new(),
-        notes: String::new(),
-        archived: false,
-        sort_order: 0,
-        created_at: 0,
-        key: String::new(),
-        icon: "folder".into(),
-        color: ui::TOKENS[app.st.borrow().projects.len() % ui::TOKENS.len()].into(),
-        theme_colors: Vec::new(),
-        theme_mode: ThemeMode::Auto,
-        theme_intensity: 50,
-        theme_grain: 0,
-    })));
-    let name = gtk::Entry::new();
-    name.set_text(&draft.borrow().name);
-    let key = gtk::Entry::new();
-    key.set_text(&draft.borrow().key);
-    key.set_placeholder_text(Some("From the name, like WEB"));
-    key.set_max_length(5);
-    body.append(&field("Name", &name));
-    body.append(&field("Key", &key));
-
-    // Icon and theme open the same pickers as the page; here they change the draft until Save.
-    let looks = ui::hbox(8);
-    let icon = gtk::Button::new();
-    icon.set_child(Some(&ui::project_icon(&draft.borrow().icon, 24)));
-    icon.add_css_class("ob-pill");
-    icon.set_tooltip_text(Some("Change Icon…"));
-    let d = draft.clone();
-    icon.connect_clicked(move |button| {
-        let (d, shown) = (d.clone(), button.clone());
-        let current = d.borrow().icon.clone();
-        pickers::icon_picker(button, gtk::PositionType::Bottom, &current, move |picked| {
-            d.borrow_mut().icon = picked.to_string();
-            shown.set_child(Some(&ui::project_icon(picked, 24)));
-        });
-    });
-    looks.append(&icon);
-    let theme = gtk::Button::with_label("Edit Theme…");
-    theme.add_css_class("ob-pill");
-    let (a, d) = (app.clone(), draft.clone());
-    theme.connect_clicked(move |button| {
-        let (a, d) = (a.clone(), d.clone());
-        let current = d.borrow().clone();
-        pickers::theme_editor(
-            button,
-            gtk::PositionType::Right,
-            current,
-            None,
-            move |edited| {
-                {
-                    let mut d = d.borrow_mut();
-                    d.theme_colors = edited.theme_colors.clone();
-                    (d.theme_mode, d.theme_intensity, d.theme_grain) =
-                        (edited.theme_mode, edited.theme_intensity, edited.theme_grain);
-                }
-                a.preview.replace(Some(d.borrow().clone()));
-                a.restyle();
-            },
-            |_| {},
-        );
-    });
-    looks.append(&theme);
-    looks.append(&ui::spacer());
-    body.append(&field("Look", &looks));
-
-    // The window shows the draft's theme while the form is open, saved or not.
-    let a = app.clone();
-    window.connect_close_request(move |_| {
-        a.preview.take();
-        a.restyle();
-        glib::Propagation::Proceed
-    });
-
-    let (a, weak, name_field) = (app.clone(), window.downgrade(), name.clone());
-    let save = Rc::new(move || {
-        let draft =
-            Project { name: name_field.text().to_string(), key: key.text().to_string(), ..draft.borrow().clone() };
-        let saved = if is_new {
-            a.store.create_project_from(NewProject {
-                name: draft.name,
-                key: draft.key,
-                icon: draft.icon,
-                color: draft.color,
-                theme_colors: draft.theme_colors,
-                theme_mode: draft.theme_mode,
-                theme_intensity: draft.theme_intensity,
-                theme_grain: draft.theme_grain,
-            })
-        } else {
-            a.store.update_project(draft)
-        };
-        if let Some(saved) = a.act(saved) {
-            a.open_project(&saved.id);
-            if let Some(window) = weak.upgrade() {
-                window.close();
-            }
-        }
-    });
-    let on_enter = save.clone();
-    name.connect_activate(move |_| on_enter());
-    body.append(&buttons(&window, if is_new { "Create" } else { "Save" }, move || save()));
-    window.present();
-}
-
 /// The one project menu, for the page header and a right-click on a project in the bottom bar.
 pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
     let mut items = Vec::new();
@@ -281,7 +158,7 @@ pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
     let (a, p) = (app.clone(), project.clone());
     items.push(ui::item("Edit Theme…", move || edit_theme(&a, &p)));
     let (a, p) = (app.clone(), project.clone());
-    items.push(ui::item("Project Settings…", move || edit_project(&a, Some(p.clone()))));
+    items.push(ui::item("Project Settings…", move || project_settings::open(&a, &p.id, Section::Details)));
     let (at, count) = {
         let s = app.st.borrow();
         (s.projects.iter().position(|p| p.id == project.id).unwrap_or(0), s.projects.len())
@@ -301,24 +178,86 @@ pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
     }));
     let (a, p) = (app.clone(), project.clone());
     items.push(ui::item("Export project…", move || export(&a, Some(p.clone()))));
-    let (a, pid) = (app.clone(), project.id.clone());
-    items.push(ui::item("Archive project", move || {
-        a.act(a.store.set_project_archived(pid.clone(), true));
-    }));
     let (a, p) = (app.clone(), project.clone());
-    items.push(ui::item("Delete project…", move || {
-        let (b, pid) = (a.clone(), p.id.clone());
-        confirm(
-            &a,
-            &format!("Delete “{}”?", p.name),
-            "The project and all of its work items are deleted. This can't be undone.",
-            "Delete",
-            move || {
-                b.act(b.store.delete_project(pid.clone()));
-            },
-        );
-    }));
+    items.push(ui::item("Archive project", move || archive_project(&a, &p)));
+    let (a, p) = (app.clone(), project.clone());
+    items.push(ui::item("Delete project…", move || delete_project(&a, &p)));
     items
+}
+
+pub fn archive_project(app: &A, project: &Project) {
+    if app.act(app.store.set_project_archived(project.id.clone(), true)).is_none() {
+        return;
+    }
+    app.close_over();
+    let (a, id) = (app.clone(), project.id.clone());
+    let undo = move || {
+        if a.act(a.store.set_project_archived(id.clone(), false)).is_some() {
+            a.open_project(&id);
+        }
+    };
+    toasts::show(app, &format!("{} is archived", project.name), Some(Box::new(undo)));
+}
+
+/// What is deleted with a project, archived tasks too: `8 tasks and 2 design pages go`.
+pub fn goes(app: &A, project: &Project) -> String {
+    let count = |tasks: Result<Vec<_>, _>| tasks.map_or(0, |tasks| tasks.len());
+    let tasks = count(app.store.tasks(project.id.clone())) + count(app.store.archived_tasks(project.id.clone()));
+    let pages = canvas_edit::pages(&app.store, &project.id).len();
+    let and = if pages > 0 { format!(" and {}", counted(pages as i64, "design page")) } else { String::new() };
+    format!("{}{and} {}", counted(tasks as i64, "task"), if tasks + pages == 1 { "goes" } else { "go" })
+}
+
+/// Asks for the project's key, since nothing brings a deleted project back.
+pub fn delete_project(app: &A, project: &Project) {
+    let window = layer::frame(440);
+    window.add_css_class("ob-ask");
+    window.set_widget_name("project-delete-dialog");
+    window.append(&ui::wrapped(&format!("Delete {}?", project.name), "h2", 1));
+    let key = project.key.clone();
+    let says = format!("{} with it. This cannot be undone. Type {key} to confirm.", goes(app, project));
+    window.append(&ui::wrapped(&says, "dim", 1));
+    let field = gtk::Entry::new();
+    field.set_placeholder_text(Some(&key));
+    field.set_widget_name("project-delete-key");
+    field.set_css_classes(&["ob-tall", "ob-key"]);
+    field.update_property(&[gtk::accessible::Property::Label(&format!("Type {key} to confirm"))]);
+    window.append(&field);
+    let missing = ui::wrapped(&format!("Type {key} to delete it."), "late small", 1);
+    missing.set_visible(false);
+    window.append(&missing);
+    let row = ui::hbox(8);
+    let (a, own) = (app.clone(), project.clone());
+    let first = ui::text_button("Export first", "bare out", move || export(&a, Some(own.clone())));
+    first.set_widget_name("project-delete-export");
+    row.append(&first);
+    row.append(&ui::spacer());
+    let a = app.clone();
+    row.append(&ui::text_button("Cancel", "pill", move || {
+        layer::close(&a);
+    }));
+    let (a, id, typed) = (app.clone(), project.id.clone(), field.clone());
+    let under = missing.clone();
+    let delete = Rc::new(move || {
+        if !typed.text().trim().eq_ignore_ascii_case(&key) {
+            under.set_visible(true);
+            typed.grab_focus();
+            return;
+        }
+        layer::close(&a);
+        if a.act(a.store.delete_project(id.clone())).is_some() {
+            a.close_over();
+        }
+    });
+    let run = delete.clone();
+    let button = ui::text_button("Delete project", "pill danger", move || run());
+    button.set_widget_name("project-delete-confirm");
+    row.append(&button);
+    window.append(&row);
+    field.connect_activate(move |_| delete());
+    field.connect_changed(move |_| missing.set_visible(false));
+    layer::open(app, &window, || {});
+    field.grab_focus();
 }
 
 pub fn export(app: &A, project: Option<Project>) {
@@ -351,30 +290,39 @@ pub fn import(app: &A) {
             Ok(json) => json,
             Err(error) => return a.error(&format!("Couldn't read {}: {error}", path.display())),
         };
-        let ask = gtk::AlertDialog::builder()
-            .message("Import this file?")
-            .detail(
-                "Merge adds its items and overwrites items with the same id. Replace deletes everything here first.",
-            )
-            .buttons(["Cancel", "Merge", "Replace everything"])
-            .cancel_button(0)
-            .default_button(1)
-            .modal(true)
-            .build();
-        let b = a.clone();
-        ask.choose(Some(&a.win), gio::Cancellable::NONE, move |choice| {
-            let mode = match choice {
-                Ok(1) => ImportMode::Merge,
-                Ok(2) => ImportMode::Replace,
-                _ => return,
-            };
-            // Replace can't be undone from the app: keep what was here first, or don't replace.
-            if mode == ImportMode::Replace && !b.write_backup("before import") {
-                return b.error("Couldn't write a backup first, so nothing was replaced.");
-            }
-            if let Some(summary) = b.act(b.store.import_json(json.clone(), mode)) {
-                b.error(&format!("Imported {} projects and {} work items.", summary.projects, summary.tasks));
-            }
-        });
+        bring_in(&a, json, || {});
+    });
+}
+
+/// Asks how an export's items come in, brings them in, and then runs `then`.
+pub fn bring_in(app: &A, json: String, then: impl Fn() + 'static) {
+    let a = app.clone();
+    let run = move |mode| {
+        // Replace can't be undone from the app: keep what was here first, or don't replace.
+        if mode == ImportMode::Replace && !a.write_backup("before import") {
+            return a.error("Couldn't write a backup first, so nothing was replaced.");
+        }
+        if let Some(summary) = a.act(a.store.import_json(json.clone(), mode)) {
+            let projects = counted(i64::from(summary.projects), "project");
+            toasts::show(&a, &format!("Imported {projects} and {}", counted(i64::from(summary.tasks), "task")), None);
+            then();
+        }
+    };
+    // Nothing is here yet that could be replaced.
+    if app.st.borrow().projects.is_empty() {
+        return run(ImportMode::Merge);
+    }
+    let ask = gtk::AlertDialog::builder()
+        .message("Import this file?")
+        .detail("Merge adds its items and overwrites items with the same id. Replace deletes everything here first.")
+        .buttons(["Cancel", "Merge", "Replace everything"])
+        .cancel_button(0)
+        .default_button(1)
+        .modal(true)
+        .build();
+    ask.choose(Some(&app.win), gio::Cancellable::NONE, move |choice| match choice {
+        Ok(1) => run(ImportMode::Merge),
+        Ok(2) => run(ImportMode::Replace),
+        _ => {}
     });
 }

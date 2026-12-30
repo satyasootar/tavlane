@@ -312,7 +312,7 @@ pub fn build(app: &A, s: &State) -> gtk::Widget {
     inside.append(&ui::icon("plus"));
     inside.append(&ui::lbl("New project", ""));
     let a = app.clone();
-    let add = ui::button(&inside, "bare", "", move || dialogs::edit_project(&a, None));
+    let add = ui::button(&inside, "bare", "", move || crate::new_project::open(&a));
     add.set_widget_name("home-new-project");
     let head = ui::hbox(12);
     head.append(&words);

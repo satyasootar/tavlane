@@ -16,7 +16,8 @@ use crate::agents::{self, Tool};
 use crate::theme::{self, Tint};
 use crate::ui::{self, Glyph};
 use crate::{
-    A, Over, SHOW, State, assets, diagram, dialogs, history, markdown, motion, pages, palette, toasts, update, wrap,
+    A, Over, SHOW, State, assets, diagram, dialogs, history, markdown, motion, pages, palette, project_settings,
+    toasts, update, wrap,
 };
 
 const REPOSITORY: &str = "https://github.com/satyasootar/tavlane";
@@ -542,8 +543,13 @@ pub fn reveal(app: &A, entry: &Entry) {
 
 /// Gives the keyboard to the group that is open.
 pub fn focus(app: &A) {
-    let pane = app.st.borrow().settings_pane;
-    let id = PANES.iter().find(|(own, ..)| *own == pane).map_or("", |(_, id, ..)| id);
+    let (over, pane) = (app.st.borrow().over, app.st.borrow().settings_pane);
+    let id = match over {
+        Some(Over::Project(section)) => {
+            project_settings::SECTIONS.iter().find(|(own, _)| *own == section).map_or("", |(_, (id, ..))| id)
+        }
+        _ => PANES.iter().find(|(own, ..)| *own == pane).map_or("", |(_, id, ..)| id),
+    };
     ui::focus_named(app.over_page.upcast_ref(), &format!("settings-tab-{id}"));
 }
 
@@ -584,7 +590,6 @@ pub fn build(app: &A) {
         glib::Propagation::Proceed
     });
     root.add_controller(keys);
-    ui::clear(&app.over_page);
     app.over_page.append(&root);
     app.settings.replace(Some(page.clone()));
     fill(app, &page);
@@ -711,7 +716,7 @@ fn segments(app: &A, options: &[&'static str], at: usize, change: impl Fn(&mut S
 }
 
 /// One of several: a button with the chosen one, which opens the others under it.
-fn choice(
+pub fn choice(
     app: &A,
     name: &str,
     options: Vec<(Option<Glyph>, String)>,
@@ -731,7 +736,7 @@ fn choice(
         }
     };
     let button = ui::button(&ui::hbox(0), "pill", "", || {});
-    button.set_widget_name(&format!("setting-{name}"));
+    button.set_widget_name(name);
     show(&button, at);
     let (a, now, change, show) = (app.clone(), Rc::new(Cell::new(at)), Rc::new(change), Rc::new(show));
     button.connect_clicked(move |button| {
@@ -808,7 +813,7 @@ fn control(app: &A, entry: &Entry) -> gtk::Box {
             };
             let options = ACCENTS.iter().map(|(id, name)| (Some(Glyph::Dot(color(id))), name.to_string())).collect();
             let at = ACCENTS.iter().position(|(id, _)| *id == s.accent).unwrap_or(0);
-            own(choice(app, id, options, at, |a, at| set(a, |s| s.accent = ACCENTS[at].0.into())))
+            own(choice(app, "setting-accent", options, at, |a, at| set(a, |s| s.accent = ACCENTS[at].0.into())))
         }
         Is::Density => {
             own(segments(app, &["Compact", "Comfortable"], usize::from(!s.dense), |s, at| s.dense = at == 0))

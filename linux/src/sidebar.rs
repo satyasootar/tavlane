@@ -8,7 +8,7 @@ use gtk4 as gtk;
 use tavlane_core::{AgentSession, PinKind, Priority, TaskItem, TaskStatus};
 
 use crate::ui::{self, Glyph};
-use crate::{A, Filter, State, View, dialogs, motion, progress};
+use crate::{A, Filter, Over, State, View, dialogs, motion, progress, project_settings};
 
 const PAGES: [(View, &str, &str); 4] = [
     (View::Overview, "grid", "Overview"),
@@ -114,6 +114,9 @@ fn left_controls() -> gtk::WindowControls {
 
 /// Selected only when no module or label narrows the page: then that row is the selected one.
 fn here(s: &State, view: View) -> bool {
+    if matches!(s.over, Some(Over::Project(_))) {
+        return view == View::Overview;
+    }
     s.over.is_none()
         && (s.view == view || (s.view, view) == (View::Insights, View::Items))
         && (view != View::Items || !s.filter.active())
@@ -129,7 +132,14 @@ fn whole(app: &A) {
     top.append(&left_controls());
     let switch = ui::hbox(8);
     match project {
-        Some(p) => switch.append(&ui::project_tile(p, 20)),
+        Some(p) => {
+            let tile = ui::project_tile(p, 20);
+            // A project that was just made: its tile grows in.
+            if s.arrived == p.id {
+                tile.add_css_class("ob-arrives");
+            }
+            switch.append(&tile)
+        }
         None => switch.append(&ui::icon("folder")),
     }
     let name = ui::lbl(project.map_or("No project", |p| p.name.as_str()), "");
@@ -509,16 +519,14 @@ pub fn show_projects(app: &A) {
     line.set_margin_bottom(5);
     body.append(&line);
     let more: [AppIcon; 3] = [
-        ("plus", "New project", "Ctrl Shift N", |a| dialogs::edit_project(a, None)),
+        ("plus", "New project", "Ctrl Shift N", crate::new_project::open),
         ("moon", "Edit theme", "Ctrl Shift T", |a| {
             if let Some(p) = a.project() {
                 dialogs::edit_theme(a, &p);
             }
         }),
         ("gear", "Project settings", "Ctrl Alt ,", |a| {
-            if let Some(p) = a.project() {
-                dialogs::edit_project(a, Some(p));
-            }
+            project_settings::open_at(a, project_settings::Section::Details)
         }),
     ];
     for (icon, title, keys, run) in more {

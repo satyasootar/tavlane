@@ -300,7 +300,7 @@ fn for_page(s: &State) -> &'static [&'static str] {
         return &["hand-off", "change-status", "copy-id", "mark-done", "open-task", "set-priority"];
     }
     match s.view {
-        _ if s.pid.is_empty() => &["new-project", "import", "settings"],
+        _ if s.pid.is_empty() => &["sample", "import", "settings"],
         View::Home => &["new-task", "new-project", "all-projects", "import", "settings"],
         View::Design if s.prototype.is_some() => {
             &["hand-off", "prototype-comments", "reload-prototype", "new-task", "sidebar"]

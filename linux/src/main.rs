@@ -29,6 +29,7 @@ mod menu;
 mod modules;
 mod month;
 mod motion;
+mod new_project;
 mod new_task;
 mod overview;
 mod pages;
@@ -39,6 +40,7 @@ mod pickers;
 mod picks;
 mod pictures;
 mod progress;
+mod project_settings;
 mod prototype;
 mod settings;
 mod sidebar;
@@ -78,7 +80,6 @@ pub enum View {
     Items,
     Design,
     Modules,
-    Labels,
     Archived,
     /// In place of Tasks, which it is opened from and goes back to.
     Insights,
@@ -88,6 +89,9 @@ pub enum View {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Over {
     Settings,
+    /// The open project's own.
+    Project(project_settings::Section),
+    NewProject,
 }
 
 /// How the Work items page lays its items out.
@@ -259,6 +263,9 @@ pub struct State {
     pub swipe: bool,
     /// An export beside the store once a day.
     pub backups: bool,
+    /// The new project whose Overview offers to set up an AI, and the one whose tile grows in.
+    pub access_card: String,
+    pub arrived: String,
     /// The app icon chosen in Settings, like `tavlane-dark`.
     pub icon: String,
     /// Look for a new version once a day, and the day it last looked (`2026-12-22`).
@@ -317,6 +324,9 @@ pub struct App {
     pub over_page: gtk::Box,
     before_over: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
     pub settings: RefCell<Option<Rc<settings::Page>>>,
+    pub project_page: RefCell<Option<Rc<project_settings::Page>>>,
+    pub new_project: RefCell<Option<Rc<new_project::Page>>>,
+    over_shown: Cell<Option<std::mem::Discriminant<Over>>>,
     pub st: RefCell<State>,
     /// Scroll positions by name, so a rebuilt board stays where it was.
     pub scroll: RefCell<HashMap<String, gtk::Adjustment>>,
@@ -491,6 +501,11 @@ impl App {
         self.reload();
         {
             let mut s = self.st.borrow_mut();
+            // Without a project there is only the page that makes one.
+            if s.projects.is_empty() && s.over.is_none() {
+                s.over = Some(Over::NewProject);
+            }
+            self.sidebar.set_visible(!s.projects.is_empty());
             for what in palette::open_now(self, &s) {
                 palette::note(&mut s, what);
             }
@@ -527,7 +542,20 @@ impl App {
 
     fn build_over(self: &Rc<Self>) {
         let over = self.st.borrow().over;
-        let opens = over.is_some() && !self.over_page.is_visible();
+        let kind = over.map(|over| std::mem::discriminant(&over));
+        let changes = self.over_shown.replace(kind) != kind;
+        let opens = changes && over.is_some();
+        if changes && self.over_page.is_visible() {
+            // What is typed there is saved as its field loses the keyboard.
+            self.let_go(&self.over_page);
+            project_settings::save(self);
+            self.settings.take();
+            self.project_page.take();
+            ui::clear(&self.over_page);
+            if self.preview.take().is_some() {
+                self.restyle();
+            }
+        }
         for under in [&self.page, &self.panel, &self.full_page] {
             if opens {
                 self.let_go(under);
@@ -536,11 +564,10 @@ impl App {
         }
         match over {
             Some(Over::Settings) => settings::build(self),
-            None if self.over_page.is_visible() => {
-                self.let_go(&self.over_page);
+            Some(Over::Project(_)) => project_settings::build(self),
+            Some(Over::NewProject) => new_project::build(self),
+            None if changes => {
                 self.over_page.set_visible(false);
-                self.settings.replace(None);
-                ui::clear(&self.over_page);
                 match self.before_over.take().and_then(|w| w.upgrade()).filter(|w| w.is_mapped()) {
                     Some(before) => drop(before.grab_focus()),
                     None => self.refocus(),
@@ -550,7 +577,10 @@ impl App {
         }
         if opens {
             self.over_page.set_visible(true);
-            settings::focus(self);
+            match over {
+                Some(Over::NewProject) => new_project::focus(self),
+                _ => settings::focus(self),
+            }
         }
     }
 
@@ -569,6 +599,7 @@ impl App {
         task_page::save(self);
         prototype::save(self);
         overview::save(self);
+        project_settings::save(self);
     }
 
     /// Shows a task as a page of its own, over the page that is open.
@@ -650,16 +681,18 @@ impl App {
             let open = s.prototype.as_ref().filter(|_| s.view == View::Design);
             let name = open.and_then(|id| self.store.prototype(id.clone()).ok()).map(|one| one.name);
             let task = task.or(name).filter(|_| s.over.is_none());
-            let project = project.filter(|_| s.over.is_none());
+            let own = |over| matches!(over, Over::Project(_));
+            let project = project.filter(|_| s.over.is_none_or(own));
             let page = match s.view {
-                _ if s.over.is_some() => "Settings",
+                _ if s.over == Some(Over::NewProject) => "New project",
+                _ if s.over == Some(Over::Settings) => "Settings",
+                _ if s.over.is_some() => "Project settings",
                 View::Home => "Home",
                 _ if project.is_none() => "Tavlane",
                 View::Overview => "Overview",
                 View::Items => "Tasks",
                 View::Design => "Design",
                 View::Modules => "Modules",
-                View::Labels => "Labels",
                 View::Archived => "Archive",
                 View::Insights => "Insights",
             };
@@ -720,14 +753,15 @@ impl App {
         );
         text += &format!("pinnedDesigns={}\n", s.pinned_designs.join(","));
         text += &format!(
-            "settingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\n",
+            "settingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\naccessCard={}\n",
             settings::PANES.iter().find(|(pane, ..)| *pane == s.settings_pane).map_or("", |(_, id, ..)| id),
             s.recent.join(","),
             s.done_shows,
             s.new_on_top,
             s.launch_home,
             s.swipe,
-            s.backups
+            s.backups,
+            s.access_card
         );
         let path = settings_path();
         if let Some(folder) = path.parent() {
@@ -1073,6 +1107,7 @@ fn load_settings(state: &mut State) {
             "newOnTop" => state.new_on_top = value == "true",
             "launchHome" => state.launch_home = value == "true",
             "swipe" => state.swipe = value != "false",
+            "accessCard" => state.access_card = value.into(),
             "backups" => state.backups = value != "false",
             "planning" => state.planning = value != "false",
             "upNext" => state.up_next = value != "false",
@@ -1100,10 +1135,9 @@ fn test_page(app: &A) -> Option<String> {
     let mut s = app.st.borrow_mut();
     s.view = match page.as_str() {
         "home" => View::Home,
-        page if page.starts_with("overview") => View::Overview,
+        page if page.starts_with("overview") || page.starts_with("project-") => View::Overview,
         page if page.starts_with("modules") => View::Modules,
         page if page.starts_with("insights") => View::Insights,
-        "labels" => View::Labels,
         "archived" => View::Archived,
         page if page.starts_with("design") || page.starts_with("diagram") || page.starts_with("prototype") => {
             View::Design
@@ -1114,6 +1148,7 @@ fn test_page(app: &A) -> Option<String> {
         "task" => {
             s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
         }
+        "overview-access" => s.access_card = s.pid.clone(),
         "page" | "review" | "handoff" => {
             let lanes: Vec<String> =
                 s.lanes.iter().filter(|l| l.status == TaskStatus::Doing).map(|l| l.id.clone()).collect();
@@ -1261,6 +1296,9 @@ fn build(application: &gtk::Application) {
         over_page,
         before_over: RefCell::default(),
         settings: RefCell::default(),
+        project_page: RefCell::default(),
+        new_project: RefCell::default(),
+        over_shown: Cell::new(None),
         st: RefCell::new(state),
         scroll: RefCell::default(),
         task_panel: RefCell::default(),
@@ -1367,6 +1405,7 @@ fn build(application: &gtk::Application) {
         if key != gdk::Key::Escape {
             return if menu::digit(&a, code, mods) { glib::Propagation::Stop } else { glib::Propagation::Proceed };
         }
+        // On the first start there is nothing under the page.
         if a.st.borrow().over.is_some() {
             a.close_over();
             return glib::Propagation::Stop;
@@ -1460,6 +1499,23 @@ fn build(application: &gtk::Application) {
             }
             settings::open(&app);
         }
+        Some(state) if state.starts_with("project-") => {
+            let wanted = state.strip_prefix("project-").unwrap_or_default();
+            let found = project_settings::SECTIONS.iter().find(|(_, (id, ..))| wanted.starts_with(id));
+            project_settings::open_at(&app, found.map(|(section, _)| *section).unwrap_or_default());
+            let (a, wanted) = (app.clone(), wanted.to_string());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+                let press = match wanted.as_str() {
+                    "labels-edit" => "label-edit-Bug",
+                    "columns-delete" => "column-delete-In Progress",
+                    "danger-ask" => "project-delete",
+                    _ => return,
+                };
+                let button = ui::find_named(a.over_page.upcast_ref(), press).and_downcast::<gtk::Button>();
+                button.inspect(|button| button.emit_clicked());
+            });
+        }
+        Some("new-project") => new_project::open(&app),
         Some(state) if state.starts_with("new-task") => {
             new_task::open(&app, None);
             let (a, state) = (app.clone(), state.to_string());
@@ -1473,7 +1529,7 @@ fn build(application: &gtk::Application) {
             glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || design::test_state(&a, &state));
         }
         Some(state) if state.starts_with("prototype") => prototype::test_state(&app, state),
-        Some(state) if state.starts_with("overview-") => {
+        Some(state) if state.starts_with("overview-") && state != "overview-access" => {
             let (a, state) = (app.clone(), state.to_string());
             glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
                 let page = a.overview.borrow().clone();

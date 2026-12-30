@@ -5,7 +5,8 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 
-use crate::{A, Layout, State, View, board, dialogs, new_task, pages, palette, picks, settings, ui};
+use crate::project_settings::{self, Section};
+use crate::{A, Layout, State, View, board, dialogs, new_project, new_task, pages, palette, picks, settings, ui};
 
 pub struct Command {
     pub id: &'static str,
@@ -79,7 +80,7 @@ pub fn can(s: &State, command: &Command) -> bool {
 /// The icon a command has in Search.
 pub fn icon(id: &str) -> &'static str {
     match id {
-        "new-task" | "new-project" | "new-module" => "plus",
+        "new-task" | "new-project" | "new-module" | "sample" => "plus",
         "view-board" => "kanban",
         "view-list" => "list",
         "view-table" => "table",
@@ -116,7 +117,8 @@ pub fn icon(id: &str) -> &'static str {
 
 pub const COMMANDS: &[Command] = &[
     command(Menu::File, "new-task", "New task", &["<Ctrl>n"], project, |a| new_task::open(a, None)),
-    command(Menu::File, "new-project", "New project", &["<Ctrl><Shift>n"], always, |a| dialogs::edit_project(a, None)),
+    command(Menu::File, "new-project", "New project", &["<Ctrl><Shift>n"], always, new_project::open),
+    command(Menu::File, "sample", "Look around with sample tasks", &[], |s| s.projects.is_empty(), new_project::sample),
     command(Menu::File, "import", "Import", &["<Ctrl><Shift>i"], always, dialogs::import),
     command(Menu::File, "export", "Export", &["<Ctrl><Shift>e"], always, |a| dialogs::export(a, None)),
     command(Menu::View, "view-board", "Board", &["<Ctrl><Shift>1"], project, |a| layout(a, Layout::Kanban)),
@@ -142,7 +144,7 @@ pub const COMMANDS: &[Command] = &[
     command(Menu::Go, "tab-tasks", "Tasks", &["<Ctrl>2"], project, |a| a.go(View::Items)),
     command(Menu::Go, "tab-modules", "Modules", &["<Ctrl>3"], project, |a| a.go(View::Modules)),
     command(Menu::View, "insights", "Insights", &[], project, crate::insights::open),
-    command(Menu::Go, "tab-labels", "Labels", &["<Ctrl>4"], project, |a| a.go(View::Labels)),
+    command(Menu::Go, "tab-labels", "Labels", &["<Ctrl>4"], project, |a| project_settings::open_at(a, Section::Labels)),
     command(Menu::Go, "tab-design", "Design", &["<Ctrl>5"], project, |a| a.go(View::Design)),
     command(Menu::Go, "previous-page", "Previous page", &["<Ctrl>Page_Up"], design, |a| {
         crate::design::step_page(a, -1)
@@ -165,7 +167,7 @@ pub const COMMANDS: &[Command] = &[
         with_project(a, |a, p| dialogs::edit_theme(a, &p))
     }),
     command(Menu::Project, "project-settings", "Project settings", &["<Ctrl><Alt>comma"], project, |a| {
-        with_project(a, |a, p| dialogs::edit_project(a, Some(p)))
+        project_settings::open_at(a, Section::Details)
     }),
     command(Menu::Project, "change-icon", "Change icon", &["<Ctrl><Alt>i"], project, |a| {
         with_project(a, |a, p| dialogs::change_icon(a, &a.sidebar, gtk::PositionType::Right, &p))
