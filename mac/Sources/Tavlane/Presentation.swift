@@ -25,9 +25,9 @@ extension TaskStatus {
 
     var color: Color {
         switch self {
-        case .backlog, .todo: .secondary
-        case .doing: .orange
-        case .done: .green
+        case .backlog, .todo: Tone.text3
+        case .doing: Tone.inProgress
+        case .done: Tone.done
         }
     }
 }

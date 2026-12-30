@@ -169,7 +169,7 @@ struct SidebarSection<Content: View>: View {
         Button {
             var names = Set(folded.split(separator: ",").map(String.init))
             if isFolded { names.remove(id) } else { names.insert(id) }
-            withAnimation(.snappy(duration: 0.2)) { folded = names.sorted().joined(separator: ",") }
+            withAnimation(Motion.makeRoom) { folded = names.sorted().joined(separator: ",") }
         } label: {
             HStack(spacing: 4) {
                 Text(title)

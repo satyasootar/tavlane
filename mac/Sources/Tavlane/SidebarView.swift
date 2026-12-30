@@ -69,7 +69,7 @@ extension AppModel {
     }
 
     func toggleSidebar() {
-        withAnimation(.snappy(duration: 0.28)) { isSidebarVisible.toggle() }
+        withAnimation(Motion.panelIn) { isSidebarVisible.toggle() }
     }
 }
 

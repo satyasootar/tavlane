@@ -18,7 +18,7 @@ struct NewProjectPage: View {
                 VStack(spacing: 14) {
                     ProjectTile(icon: draft.icon, size: 44)
                         .padding(.top, 18)
-                        .animation(.snappy(duration: 0.2), value: draft.icon)
+                        .animation(Motion.popIn, value: draft.icon)
                     VStack(spacing: 4) {
                         Text("New Project")
                             .font(.title3.weight(.semibold))

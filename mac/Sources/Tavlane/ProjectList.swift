@@ -107,7 +107,7 @@ struct ProjectList: View {
         .frame(height: 30)
         .background {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(highlighted == project.id ? Color.accentColor.opacity(0.18) : .clear)
+                .fill(highlighted == project.id ? Tone.hover : .clear)
         }
         .contentShape(Rectangle())
         .onTapGesture { open(project.id) }

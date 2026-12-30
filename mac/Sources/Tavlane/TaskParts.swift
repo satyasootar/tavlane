@@ -9,17 +9,91 @@ enum Board {
     static let laneCorner: CGFloat = 12
     nonisolated static let space = "board"
     /// One curve for every board movement, so hover, drop, and reflow feel like one motion.
-    static let motion = Animation.spring(duration: 0.28, bounce: 0.12)
+    static var motion: Animation? { Motion.makeRoom }
 }
 
+/// A task's status as a ring: dashed in the backlog, empty to do, half full in progress (three quarters,
+/// in teal, in a later In Progress lane, where it waits for a look), a disc with a tick when done.
 struct StatusIcon: View {
     let status: TaskStatus
+    var isLater = false
+    var size: CGFloat = 16
+    var name: String?
 
     var body: some View {
-        Image(systemName: status.symbol)
-            .foregroundStyle(status.color)
-            .fontWeight(.semibold)
-            .accessibilityLabel(status.title)
+        let line = size / 16 * 1.4
+        ZStack {
+            switch status {
+            case .backlog:
+                Circle().stroke(Tone.text3, style: StrokeStyle(lineWidth: line, lineCap: .round, dash: [size * 0.12, size * 0.151]))
+            case .todo:
+                Circle().stroke(Tone.text3, lineWidth: line)
+            case .doing:
+                Circle().stroke(color, lineWidth: line)
+                Pie(share: isLater ? 0.75 : 0.5).fill(color).padding(size * 0.2)
+            case .done:
+                Circle().fill(Tone.done)
+                Tick().stroke(Tone.page, style: StrokeStyle(lineWidth: line * 1.15, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: size * 0.775, height: size * 0.775)
+        .frame(width: size, height: size)
+        .accessibilityElement()
+        .accessibilityLabel(name ?? status.title)
+    }
+
+    private var color: Color { isLater ? Tone.review : Tone.inProgress }
+}
+
+/// A part of a disc, clockwise from the top.
+nonisolated struct Pie: Shape {
+    var share: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let middle = CGPoint(x: rect.midX, y: rect.midY)
+        path.move(to: middle)
+        path.addArc(
+            center: middle, radius: min(rect.width, rect.height) / 2, startAngle: .degrees(-90),
+            endAngle: .degrees(-90 + 360 * share), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The tick of a finished task, in its disc.
+nonisolated struct Tick: Shape {
+    func path(in rect: CGRect) -> Path {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
+        }
+        var path = Path()
+        path.move(to: at(0.29, 0.52))
+        path.addLine(to: at(0.44, 0.67))
+        path.addLine(to: at(0.72, 0.36))
+        return path
+    }
+}
+
+/// A lane's status ring: a project's second and later In Progress lanes show as review.
+struct LaneIcon: View {
+    let model: AppModel
+    let lane: Lane
+    var size: CGFloat = 16
+
+    var body: some View {
+        StatusIcon(status: lane.status, isLater: model.isLater(lane), size: size, name: lane.name)
+    }
+}
+
+extension AppModel {
+    func isLater(_ lane: Lane) -> Bool {
+        lane.status == .doing && lanes(forProject: lane.projectId).first { $0.status == .doing }?.id != lane.id
+    }
+
+    /// The task waits for a look in a later In Progress lane.
+    func isLater(_ task: TaskItem) -> Bool {
+        task.status == .doing && lanes(forProject: task.projectId).first { $0.status == .doing }?.id != task.laneId
     }
 }
 
@@ -36,7 +110,7 @@ struct DueChip: View {
             Image(systemName: "calendar")
             Text(Day.label(for: dueDate))
         }
-        .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+        .foregroundStyle(isOverdue ? Tone.late : Tone.text2)
     }
 }
 
@@ -44,9 +118,9 @@ struct BlockedChip: View {
     var body: some View {
         Chip {
             Image(systemName: "exclamationmark.octagon.fill")
-                .foregroundStyle(.red)
+                .foregroundStyle(Tone.late)
             Text("Blocked")
-                .foregroundStyle(.red)
+                .foregroundStyle(Tone.late)
         }
         .help("Blocked by an unfinished work item")
         .accessibilityLabel("Blocked by an unfinished work item")
@@ -72,7 +146,7 @@ struct TaskCard: View {
     @AppStorage(SettingKey.showDueDate) private var showsDueDate = true
     @AppStorage(SettingKey.showLabels) private var showsLabels = true
     @AppStorage(SettingKey.showModule) private var showsModule = true
-    @AppStorage(SettingKey.cardStyle) private var style: SurfaceStyle = .glass
+    @AppStorage(SettingKey.cardStyle) private var style: SurfaceStyle = .solid
     @ViewState private var isHovered = false
 
     private var compositesGlassContent: Bool {
@@ -166,7 +240,6 @@ struct TaskCard: View {
         .modifier(CardContentCompositing(isEditing: isRenaming || style == .glass))
         .contentShape(RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous))
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
 
@@ -270,7 +343,7 @@ struct NewTaskField: View {
             .background {
                 if cardStyle {
                     RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor))
+                        .fill(Tone.raised)
                 }
             }
             .overlay {
@@ -300,12 +373,11 @@ private struct CardSurface: ViewModifier {
             content
                 .background(
                     shape
-                        .fill(Color(nsColor: .controlBackgroundColor))
-                        .shadow(color: .black.opacity(isHovered ? 0.10 : 0.04), radius: isHovered ? 4 : 1, y: 1)
+                        .fill(Tone.raised)
                 )
                 .overlay(
                     shape.strokeBorder(
-                        isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator.opacity(isHovered ? 1 : 0.7)),
+                        isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(isHovered ? Tone.strongLine : Tone.line),
                         lineWidth: isSelected ? 1.5 : 1
                     )
                 )

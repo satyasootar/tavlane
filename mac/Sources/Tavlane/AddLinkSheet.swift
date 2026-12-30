@@ -115,7 +115,7 @@ struct AddLinkSheet: View {
                                             if selected {
                                                 Image(systemName: "checkmark")
                                                     .font(.system(size: 11, weight: .semibold))
-                                                    .foregroundStyle(Color.accentColor)
+                                                    .foregroundStyle(.tint)
                                             }
                                         }
                                         .padding(.horizontal, 8)
@@ -123,7 +123,7 @@ struct AddLinkSheet: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .background(
                                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(selected ? Color.accentColor.opacity(0.16) : Color.clear)
+                                                .fill(selected ? Tone.selected : Color.clear)
                                         )
                                         .contentShape(Rectangle())
                                     }

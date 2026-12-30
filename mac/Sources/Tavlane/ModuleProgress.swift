@@ -97,7 +97,7 @@ struct ProgressRing: View {
         for (index, part) in progress.parts.enumerated() {
             let end = min(start + CGFloat(part.count) / CGFloat(progress.total), 1)
             // The first In Progress lane takes the accent, the lanes after it toward Done orange.
-            let color: Color = part.status == .done ? .green : (part.step == 0 ? .accentColor : .orange)
+            let color: Color = part.status == .done ? Tone.done : (part.step == 0 ? Tone.inProgress : Tone.review)
             arcs.append(Arc(id: index, from: start, to: end, color: color.opacity(part.step > 1 ? 0.6 : 1)))
             start = end
         }

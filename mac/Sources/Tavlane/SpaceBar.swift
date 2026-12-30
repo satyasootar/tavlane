@@ -22,7 +22,7 @@ struct SpaceBar: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     Circle()
-                        .fill(.orange)
+                        .fill(Tone.inProgress)
                         .frame(width: 7, height: 7)
                         .offset(x: -3, y: 3)
                         .allowsHitTesting(false)
@@ -112,7 +112,7 @@ private struct SpaceIcons: View {
         let ids = model.projects.map(\.id)
         guard let current = model.spaceID.flatMap(ids.firstIndex(of:)) else { return }
         let first = min(max(current - 1, 0), max(ids.count - Self.visibleCount, 0))
-        withAnimation(animated ? .snappy : nil) { proxy.scrollTo(ids[first], anchor: .leading) }
+        withAnimation(animated ? Motion.slide : nil) { proxy.scrollTo(ids[first], anchor: .leading) }
     }
 }
 
@@ -150,7 +150,6 @@ private struct SpaceIcon: View {
                         .opacity(isCurrent || isHovered ? 1 : 0.55)
                 }
             }
-            .animation(.snappy(duration: 0.15), value: showsIcon)
             .frame(width: SpaceIcons.iconSize, height: SpaceIcons.iconSize)
             .contentShape(Rectangle())
         }

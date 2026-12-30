@@ -39,7 +39,7 @@ struct ConnectorFieldRow: View {
         if let message = refused ?? error {
             Label(message, systemImage: "exclamationmark.circle.fill")
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(Tone.late)
                 .fixedSize(horizontal: false, vertical: true)
         } else if !field.help.isEmpty {
             Text(field.help)
@@ -304,7 +304,7 @@ private struct ChoiceField: View {
         if let loadError {
             Text(loadError)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(Tone.late)
         }
     }
 

@@ -53,8 +53,8 @@ final class SpacePager {
     /// A click or shortcut slides the whole width.
     static let clickDuration = 0.26
 
-    static func slide(duration: Double) -> Animation {
-        .timingCurve(0.3, 0.55, 0.25, 1, duration: duration)
+    static func slide(duration: Double) -> Animation? {
+        !Motion.isOn ? nil : .timingCurve(0.3, 0.55, 0.25, 1, duration: duration)
     }
 
     private enum Phase { case idle, undecided, horizontal, vertical }

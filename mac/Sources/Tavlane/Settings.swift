@@ -4,6 +4,7 @@ import SwiftUI
 enum SettingKey {
     static let appearance = "appearance"
     static let accent = "accent"
+    static let animations = "animations"
     static let appIcon = "appIcon"
     static let appIconLook = "appIconLook"
     static let density = "cardDensity"
@@ -44,7 +45,8 @@ enum SettingKey {
     static func registerDefaults(in defaults: UserDefaults) {
         defaults.register(defaults: [
             appearance: AppAppearance.system.rawValue,
-            accent: AccentChoice.blue.rawValue,
+            accent: AccentChoice.project.rawValue,
+            animations: true,
             appIcon: AppIconStyle.standard.rawValue,
             appIconLook: AppIconLook.light.rawValue,
             density: CardDensity.comfortable.rawValue,
@@ -71,8 +73,8 @@ enum SettingKey {
             sidebarWidth: Sidebar.defaultWidth,
             foldedSidebarSections: "",
             sidebarAutoHides: true,
-            cardStyle: SurfaceStyle.glass.rawValue,
-            interfaceStyle: SurfaceStyle.glass.rawValue,
+            cardStyle: SurfaceStyle.solid.rawValue,
+            interfaceStyle: SurfaceStyle.solid.rawValue,
             pageFrame: true,
             pageFrameWidth: PageFrame.defaultWidth,
             pageCornerRadius: PageFrame.defaultCornerRadius,
@@ -111,26 +113,30 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 }
 
 enum AccentChoice: String, CaseIterable, Identifiable {
-    case system, indigo, blue, purple, pink, red, orange, green, teal, graphite
+    case project, system, indigo, blue, purple, pink, red, orange, green, teal, graphite
 
     var id: Self { self }
 
     var title: String {
-        rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+        switch self {
+        case .project: "The project’s color"
+        case .system: "The Mac’s accent"
+        default: rawValue.prefix(1).uppercased() + rawValue.dropFirst()
+        }
     }
 
-    /// `nil` follows the accent color chosen in System Settings.
+    /// `nil` for the two that follow something else (see `Accent`).
     var color: Color? {
         switch self {
-        case .system: nil
+        case .project, .system: nil
         case .indigo: .indigo
-        case .blue: .blue
-        case .purple: .purple
-        case .pink: .pink
-        case .red: .red
-        case .orange: .orange
-        case .green: .green
-        case .teal: .teal
+        case .blue: Tone.blue
+        case .purple: Tone.violet
+        case .pink: Tone.pink
+        case .red: Tone.late
+        case .orange: Tone.inProgress
+        case .green: Tone.done
+        case .teal: Tone.review
         case .graphite: .gray
         }
     }
@@ -305,12 +311,14 @@ enum NewTaskPosition: String, CaseIterable, Identifiable {
 
 /// Applies the chosen accent and light or dark mode to a window's content.
 struct Themed: ViewModifier {
-    @AppStorage(SettingKey.accent) private var accent: AccentChoice = .blue
+    @AppStorage(SettingKey.accent) private var accent: AccentChoice = .project
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
 
     func body(content: Content) -> some View {
         content
-            .tint(accent.color)
+            .tint(Accent.shared.color(for: accent))
+            .font(Typo.text)
+            .foregroundStyle(Tone.text)
             .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }
     }
 }

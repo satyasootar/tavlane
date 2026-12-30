@@ -133,7 +133,7 @@ private struct ConnectorRow: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(question.title, systemImage: "questionmark.circle.fill")
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Tone.inProgress)
                     Text(question.message)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -206,7 +206,7 @@ private struct ConnectorRow: View {
                         .foregroundStyle(.secondary)
                     if !connector.attention.isEmpty {
                         Circle()
-                            .fill(.orange)
+                            .fill(Tone.inProgress)
                             .frame(width: 7, height: 7)
                             .help("Needs a look")
                     }

@@ -235,9 +235,9 @@ private struct FilterControls: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+                .foregroundStyle(isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(Tone.text))
                 .frame(width: 30, height: 24)
-                .background(isActive ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
+                .background(isActive ? Tone.selected : Color.clear, in: Capsule())
                 .frame(height: 28)
                 .contentShape(Rectangle())
         }
@@ -424,7 +424,7 @@ struct WorkItemRow: View {
 
 struct ProgressBar: View {
     let fraction: Double
-    var tint: Color = .accentColor
+    var tint: Color = Tone.text2
 
     var body: some View {
         GeometryReader { geometry in

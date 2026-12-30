@@ -959,7 +959,7 @@ private struct SwimlaneCell: View, @MainActor Equatable {
         .coordinateSpace(name: cellKey)
         .background(
             RoundedRectangle(cornerRadius: Board.cardCorner, style: .continuous)
-                .fill(dropSlot == nil ? Color.clear : Color.accentColor.opacity(0.06))
+                .fill(dropSlot == nil ? Color.clear : Tone.sunk)
         )
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Board.space)) } action: { frame in
             drag.geometry.cellMeta[cellKey] = (lane.id, row.key)

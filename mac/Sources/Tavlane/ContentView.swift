@@ -20,6 +20,11 @@ struct ContentView: View {
         return frameWidth.clamped(to: PageFrame.widths)
     }
 
+    /// The colors of the open project's theme, or its own: what the accent is made from.
+    private var accentSource: [Color] {
+        model.selectedProject.map(SpaceTheme.colors(of:)) ?? []
+    }
+
     var body: some View {
         let inset = inset
         let width = sidebarWidth.clamped(to: Sidebar.widths)
@@ -41,10 +46,10 @@ struct ContentView: View {
                 PageCard(model: model, inset: inset, cornerRadius: cornerRadius)
                 if model.showsInspector, let task = model.selectedTask {
                     TaskPanel(model: model, task: task)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(.panel)
                 }
             }
-            .animation(.snappy(duration: 0.25), value: model.showsInspector)
+            .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
             if !model.isSidebarVisible && autoHides {
                 if isPeeking {
                     PeekingSidebar(model: model, width: width, cornerRadius: cornerRadius) {
@@ -62,7 +67,7 @@ struct ContentView: View {
                 }
             }
         }
-        .animation(.snappy(duration: 0.22), value: isPeeking)
+        .animation(Motion.panelIn, value: isPeeking)
         .onChange(of: model.isSidebarVisible) { isPeeking = false }
         // The traffic lights belong to the sidebar: they hide with it and come back while it peeks.
         .background(WindowControls(isHidden: !model.isSidebarVisible && !isPeeking))
@@ -72,10 +77,11 @@ struct ContentView: View {
         .overlay {
             if model.isSearching {
                 SearchPalette(model: model)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    .transition(.pop)
             }
         }
-        .animation(.snappy(duration: 0.18), value: model.isSearching)
+        .animation(Motion.popIn, value: model.isSearching)
+        .onChange(of: accentSource, initial: true) { Accent.shared.project = accentSource.first.map(NSColor.init) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
             isFullScreen = true
         }
@@ -237,7 +243,6 @@ private struct SidebarResizeHandle: View {
                 .frame(width: 2)
                 .padding(.vertical, max(12, verticalInset))
                 .opacity(isActive ? 1 : 0)
-                .animation(.easeOut(duration: 0.15), value: isActive)
         }
         .frame(width: Self.hitWidth)
         .frame(maxHeight: .infinity)

@@ -137,12 +137,12 @@ struct SettingsView: View {
         do {
             // A pane chosen with the row appears in this same update; let it lay out first.
             try await Task.sleep(for: .milliseconds(80))
-            withAnimation { proxy.scrollTo(id, anchor: .center) }
+            withAnimation(Motion.makeRoom) { proxy.scrollTo(id, anchor: .center) }
             try await Task.sleep(for: .seconds(1.6))
         } catch {
             return
         }
-        withAnimation(.easeOut(duration: 0.4)) { revealed = nil }
+        withAnimation(Motion.quick) { revealed = nil }
         model?.revealedSetting = nil
     }
 }
@@ -218,9 +218,10 @@ private struct SidebarSettings: View {
 
 private struct AppearanceSettings: View {
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
-    @AppStorage(SettingKey.accent) private var accent: AccentChoice = .blue
-    @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
+    @AppStorage(SettingKey.accent) private var accent: AccentChoice = .project
+    @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .solid
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
+    @AppStorage(SettingKey.animations) private var animations = true
 
     var body: some View {
         Form {
@@ -236,10 +237,10 @@ private struct AppearanceSettings: View {
                             accent = choice
                         } label: {
                             Circle()
-                                .fill(choice.color.map { AnyShapeStyle($0.gradient) } ?? AnyShapeStyle(.tint))
+                                .fill(Accent.shared.color(for: choice))
                                 .overlay {
-                                    if choice == .system {
-                                        Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1).padding(5)
+                                    if choice == .system || choice == .project {
+                                        Circle().strokeBorder(Tone.page.opacity(0.8), lineWidth: 1).padding(5)
                                     }
                                 }
                                 .frame(width: 18, height: 18)
@@ -250,7 +251,8 @@ private struct AppearanceSettings: View {
                                 }
                         }
                         .buttonStyle(.plain)
-                        .help(choice == .system ? "Use the system accent color" : choice.title)
+                        .help(choice.title)
+                        .accessibilityLabel(choice.title)
                     }
                 }
             }
@@ -265,6 +267,8 @@ private struct AppearanceSettings: View {
             }
             .pickerStyle(.segmented)
             .settingAnchor(.density)
+            Toggle(SettingEntry.animations.title, isOn: $animations)
+                .settingAnchor(.animations)
             PageFrameSection()
         }
         .formStyle(.grouped)
@@ -410,7 +414,7 @@ private struct BoardSettings: View {
     @AppStorage(SettingKey.doneWindow) private var doneWindow: DoneWindow = .month
     @AppStorage(SettingKey.swimlanes) private var swimlanes: SwimlaneGroup = .none
     @AppStorage(SettingKey.showBacklogColumn) private var showsBacklog = true
-    @AppStorage(SettingKey.cardStyle) private var cardStyle: SurfaceStyle = .glass
+    @AppStorage(SettingKey.cardStyle) private var cardStyle: SurfaceStyle = .solid
 
     var body: some View {
         Form {

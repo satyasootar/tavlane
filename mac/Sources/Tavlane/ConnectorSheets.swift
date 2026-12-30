@@ -122,7 +122,7 @@ struct EveryPicker: View {
                         if let refused {
                             Label(refused, systemImage: "exclamationmark.circle.fill")
                                 .font(.caption)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Tone.late)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
                             Text("A duration (30m, 2h) or a cron line in local time: minute, hour, day, month, weekday, like 0 9 * * 1-5 for weekdays at 9, or @daily.")
@@ -137,7 +137,7 @@ struct EveryPicker: View {
             } else if let refused {
                 Label(refused, systemImage: "exclamationmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Tone.late)
             }
             if let next = connector.nextRun {
                 Text("Next run \(Self.when(next))")

@@ -279,7 +279,7 @@ private struct GanttTimeline: View {
             ForEach(scale.numbers) { mark in
                 Text(mark.text)
                     .font(.system(size: 11, weight: mark.isToday ? .semibold : .regular))
-                    .foregroundStyle(mark.isToday ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(mark.isToday ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                     .fixedSize()
                     // A day's number sits over its column; a week's beside its line.
                     .frame(width: zoom == .days ? zoom.dayWidth : nil)
@@ -320,7 +320,7 @@ private struct GanttTimeline: View {
     /// Today, over the rows.
     private func todayLine(bodyHeight: CGFloat) -> some View {
         Rectangle()
-            .fill(Color.accentColor)
+            .fill(.tint)
             .frame(width: 2, height: bodyHeight + 4)
             .padding(.leading, CGFloat(chart.offset(today)) * zoom.dayWidth + zoom.dayWidth / 2 - 1)
             .padding(.top, GanttMetrics.headerHeight - 4)
@@ -351,7 +351,7 @@ private struct GanttTimeline: View {
     private func color(of task: TaskItem) -> Color {
         if task.status == .done { return .green.opacity(0.6) }
         if task.dueDate.map(Day.isOverdue) ?? false { return .red }
-        return task.status == .doing ? .accentColor : .secondary.opacity(0.6)
+        return task.status == .doing ? Tone.inProgress : Tone.text3
     }
 
     private func dates(of task: TaskItem) -> String {

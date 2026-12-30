@@ -361,7 +361,7 @@ final class BoardDrag: NSObject {
             )
         }
         Task { [pointer] in
-            withAnimation(.smooth(duration: 0.16)) { pointer.isLifted = true }
+            withAnimation(Motion.lift) { pointer.isLifted = true }
         }
         NSCursor.closedHand.push()
         self.model = model
@@ -635,8 +635,8 @@ struct LiftedCard: View {
             .frame(width: pointer.size.width)
             .shadow(color: .black.opacity(pointer.isLifted ? 0.2 : 0), radius: pointer.isLifted ? 16 : 0,
                     y: pointer.isLifted ? 10 : 0)
-            .scaleEffect(pointer.isLifted ? 1.03 : 1)
-            .rotationEffect(.degrees(pointer.isLifted ? 1.2 : 0))
+            .scaleEffect(pointer.isLifted ? Motion.liftScale : 1)
+            .rotationEffect(.degrees(pointer.isLifted ? Motion.liftTilt : 0))
             .offset(x: pointer.origin.x, y: pointer.origin.y)
             .allowsHitTesting(false)
             .transition(.identity)
