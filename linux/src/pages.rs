@@ -1,7 +1,7 @@
 //! The page beside the sidebar: Home, and a project's Overview, Work items (Kanban, List, or
 //! Gantt), Modules, Labels, and archived items.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -11,6 +11,89 @@ use tavlane_core::{AgentSession, Lane, Module, PinKind, Priority, Project, TaskI
 
 use crate::ui::{self, Glyph, Item, Rgb};
 use crate::{A, Filter, Layout, State, View, dialogs, gantt, panel, progress};
+
+/// Cards or rows with the id of their task and what they were made from.
+type Rows = Rc<RefCell<Vec<(String, String, gtk::Box)>>>;
+
+/// One lane of the open Board or List: where its cards or rows go, and how many it says there are.
+struct Group {
+    lane: String,
+    holder: gtk::Box,
+    count: gtk::Label,
+    rows: Rows,
+}
+
+/// The lanes of the open Board or List with the toolbar's count, kept between redraws.
+pub struct Groups {
+    total: gtk::Label,
+    groups: Vec<Group>,
+}
+
+/// Everything the page shows, but the tasks of a Board or List: those are brought up to date one by one.
+fn key(app: &A) -> String {
+    let s = app.st.borrow();
+    let looks = (app.dark(), app.accent().css(), s.compact, s.sidebar_shown(), ui::today());
+    let shows = (s.view, s.layout, s.modules_list, &s.filter, s.show, s.backlog_column, s.done_days);
+    let mut key = format!("{looks:?}{shows:?}{:?}{:?}{:?}{:?}{:?}", s.pid, s.lanes, s.labels, s.modules, s.pins);
+    match s.view {
+        View::Items if s.layout != Layout::Gantt => key += &format!("{:?}", app.project()),
+        View::Home => {
+            for project in &s.projects {
+                key += &format!("{project:?}{:?}", app.store.tasks(project.id.clone()));
+            }
+        }
+        View::Archived => key += &format!("{:?}{:?}", app.project(), app.store.archived_tasks(s.pid.clone())),
+        _ => key += &format!("{:?}{:?}{:?}", app.project(), s.tasks, s.selected),
+    }
+    key
+}
+
+/// Brings the lanes of the Board or List to what the store has: a task that didn't change keeps its
+/// card or row, and with it the pointer, the focus, and an open menu.
+fn fill(app: &A, s: &State, shown_groups: &Groups) {
+    let Some(project) = s.projects.iter().find(|p| p.id == s.pid) else { return };
+    let mut total = 0;
+    for group in &shown_groups.groups {
+        let Some(lane) = s.lanes.iter().find(|l| l.id == group.lane) else { continue };
+        let tasks = shown(s, lane);
+        total += tasks.len();
+        group.count.set_text(&tasks.len().to_string());
+        let mut old = group.rows.take();
+        let mut rows = Vec::with_capacity(tasks.len());
+        for task in tasks {
+            let stamp = format!("{task:?}");
+            rows.push(match old.iter().position(|(id, made, _)| *id == task.id && *made == stamp) {
+                Some(at) => old.swap_remove(at),
+                None => {
+                    let widget = match s.layout {
+                        Layout::List => list_row(app, s, &project.key, task),
+                        _ => card(app, s, &project.key, task),
+                    };
+                    (task.id.clone(), stamp, widget)
+                }
+            });
+        }
+        for (_, _, gone) in old {
+            group.holder.remove(&gone);
+        }
+        let mut before: Option<gtk::Widget> = None;
+        for (id, _, widget) in &rows {
+            if widget.parent().is_none() {
+                group.holder.insert_child_after(widget, before.as_ref());
+            } else if widget.prev_sibling() != before {
+                group.holder.reorder_child_after(widget, before.as_ref());
+            }
+            if s.selected.as_ref() == Some(id) {
+                widget.add_css_class("ob-sel");
+            } else {
+                widget.remove_css_class("ob-sel");
+            }
+            before = Some(widget.clone().upcast());
+        }
+        group.rows.replace(rows);
+    }
+    shown_groups.total.set_text(&total.to_string());
+}
 
 pub fn build(app: &A) {
     // While the Overview's description is being typed in, the page stays as it is: a new field
@@ -23,6 +106,15 @@ pub fn build(app: &A) {
     if typing {
         return;
     }
+    let key = key(app);
+    if *app.page_key.borrow() == key {
+        if let Some(groups) = app.groups.borrow().as_ref() {
+            fill(app, &app.st.borrow(), groups);
+        }
+        return;
+    }
+    app.page_key.replace(key);
+    app.groups.replace(None);
     app.overview.replace(None);
     ui::clear(&app.page);
     let s = app.st.borrow();
@@ -38,12 +130,19 @@ pub fn build(app: &A) {
         (_, None) => page.append(&welcome(app)),
         (View::Overview, Some(p)) => shell(&page, app, p, "grid", "Overview", None, overview(app, &s, p)),
         (View::Items, Some(p)) => {
+            let mut groups = Vec::new();
             let body = match s.layout {
-                Layout::Kanban => board(app, &s, p),
-                Layout::List => list(app, &s, p),
+                Layout::Kanban => board(app, &s, &mut groups),
+                Layout::List => list(app, &s, &mut groups),
                 Layout::Gantt => gantt(app, &s, p),
             };
-            shell(&page, app, p, "layers", "Work items", Some(items_bar(app, &s)), body)
+            let (toolbar, total) = items_bar(app, &s);
+            if s.layout != Layout::Gantt {
+                let groups = Groups { total, groups };
+                fill(app, &s, &groups);
+                app.groups.replace(Some(groups));
+            }
+            shell(&page, app, p, "layers", "Work items", Some(toolbar), body)
         }
         (View::Modules, Some(p)) => {
             let a = app.clone();
@@ -60,7 +159,7 @@ pub fn build(app: &A) {
                 trailing.push(choice(icon, title, s.modules_list == list, s.compact, move || a.set_modules_list(list)));
             }
             trailing.push(add.upcast());
-            let bar = bar("cube", "Modules", s.modules.len(), trailing);
+            let (bar, _) = bar("cube", "Modules", s.modules.len(), trailing);
             shell(&page, app, p, "cube", "Modules", Some(bar), modules(app, &s))
         }
         (View::Labels, Some(p)) => {
@@ -75,7 +174,7 @@ pub fn build(app: &A) {
                     b.act(b.store.create_label(pid, name, ui::TOKENS[count % ui::TOKENS.len()].into()));
                 });
             });
-            let bar = bar("tag", "Labels", s.labels.len(), vec![add.upcast()]);
+            let (bar, _) = bar("tag", "Labels", s.labels.len(), vec![add.upcast()]);
             shell(&page, app, p, "tag", "Labels", Some(bar), labels(app, &s))
         }
         (View::Archived, Some(p)) => shell(&page, app, p, "archive", "Archived", None, archived(app, p)),
@@ -119,17 +218,18 @@ fn shell(
     page.append(&body);
 }
 
-fn bar(icon: &'static str, title: &str, count: usize, trailing: Vec<gtk::Widget>) -> gtk::Box {
+fn bar(icon: &'static str, title: &str, count: usize, trailing: Vec<gtk::Widget>) -> (gtk::Box, gtk::Label) {
     let bar = ui::hbox(10);
     bar.add_css_class("ob-page-head");
     bar.append(&ui::icon(icon));
     bar.append(&ui::lbl(title, "strong"));
-    bar.append(&ui::lbl(&count.to_string(), "count"));
+    let number = ui::lbl(&count.to_string(), "count");
+    bar.append(&number);
     bar.append(&ui::spacer());
     for widget in trailing {
         bar.append(&widget);
     }
-    bar
+    (bar, number)
 }
 
 /// One of a toolbar's choices, like Kanban or List: its icon, and its title where there is room.
@@ -260,9 +360,6 @@ fn task_id(key: &str, task: &TaskItem) -> String {
 fn card(app: &A, s: &State, key: &str, task: &TaskItem) -> gtk::Box {
     let card = ui::tab_stop(gtk::Orientation::Vertical, 7);
     card.add_css_class("ob-card");
-    if s.selected.as_ref() == Some(&task.id) {
-        card.add_css_class("ob-sel");
-    }
     if task.status == TaskStatus::Done {
         card.add_css_class("ob-done");
     }
@@ -354,18 +451,14 @@ fn lane_items(app: &A, s: &State, lane: &Lane) -> Vec<Item> {
     items
 }
 
-fn column(app: &A, s: &State, key: &str, lane: &Lane) -> gtk::Box {
+/// A lane of the Board without its cards: `fill` puts them in.
+fn column(app: &A, s: &State, lane: &Lane) -> (gtk::Box, Group) {
     let column = ui::vbox(8);
     column.add_css_class("ob-lane");
     column.set_size_request(304, -1);
-    let visible = shown(s, lane);
 
     let cards = ui::vbox(8);
-    let widgets: Rc<Vec<(String, gtk::Box)>> =
-        Rc::new(visible.iter().map(|task| (task.id.clone(), card(app, s, key, task))).collect());
-    for (_, widget) in widgets.iter() {
-        cards.append(widget);
-    }
+    let widgets = Rows::default();
 
     // "New task" turns into a field in place; Return adds the item, leaving the field puts the row back.
     let at_top = Rc::new(Cell::new(false));
@@ -405,7 +498,8 @@ fn column(app: &A, s: &State, key: &str, lane: &Lane) -> gtk::Box {
     head.set_margin_start(6);
     head.append(&ui::glyph(Glyph::Status(lane.status), 16));
     head.append(&ui::lbl(&lane.name, "strong"));
-    head.append(&ui::lbl(&visible.len().to_string(), "count"));
+    let count = ui::lbl("", "count");
+    head.append(&count);
     head.append(&ui::spacer());
     head.append(&ui::button(&ui::icon("plus"), "bare", "New task at the top", move || start(true)));
     head.append(&ui::menu_button(&ui::icon("dots"), "Lane", lane_items(app, s, lane)));
@@ -420,13 +514,14 @@ fn column(app: &A, s: &State, key: &str, lane: &Lane) -> gtk::Box {
 
     // A card dropped on the lane lands before the first card whose middle is below the pointer.
     let drop = gtk::DropTarget::new(glib::types::Type::STRING, gdk::DragAction::MOVE);
-    let (a, lane_id, target) = (app.clone(), lane.id.clone(), column.clone());
+    let (a, lane_id, target, rows) = (app.clone(), lane.id.clone(), column.clone(), widgets.clone());
     drop.connect_drop(move |_, value, _, y| {
         let Ok(id) = value.get::<String>() else { return false };
-        let others: Vec<&(String, gtk::Box)> = widgets.iter().filter(|(other, _)| *other != id).collect();
+        let rows = rows.borrow();
+        let others: Vec<_> = rows.iter().filter(|(other, _, _)| *other != id).collect();
         let above = others
             .iter()
-            .take_while(|(_, widget)| {
+            .take_while(|(_, _, widget)| {
                 widget.compute_bounds(&target).is_some_and(|b| ((b.y() + b.height() / 2.0) as f64) < y)
             })
             .count();
@@ -436,7 +531,7 @@ fn column(app: &A, s: &State, key: &str, lane: &Lane) -> gtk::Box {
             let whole: Vec<&String> =
                 s.tasks.iter().filter(|t| t.lane_id == lane_id && t.id != id).map(|t| &t.id).collect();
             match others.get(above) {
-                Some((next, _)) => whole.iter().position(|other| *other == next).unwrap_or(whole.len()),
+                Some((next, _, _)) => whole.iter().position(|other| *other == next).unwrap_or(whole.len()),
                 None => whole.len(),
             }
         };
@@ -451,7 +546,7 @@ fn column(app: &A, s: &State, key: &str, lane: &Lane) -> gtk::Box {
     let leave = column.clone();
     drop.connect_leave(move |_| leave.remove_css_class("ob-drop"));
     column.add_controller(drop);
-    column
+    (column, Group { lane: lane.id.clone(), holder: cards, count, rows: widgets })
 }
 
 fn check(list: &gtk::Box, text: &str, on: bool) -> gtk::CheckButton {
@@ -584,7 +679,7 @@ fn display_menu(app: &A, s: &State) -> gtk::MenuButton {
     })
 }
 
-fn items_bar(app: &A, s: &State) -> gtk::Box {
+fn items_bar(app: &A, s: &State) -> (gtk::Box, gtk::Label) {
     let mut trailing: Vec<gtk::Widget> = Vec::new();
     // One module's items, opened from the sidebar or the Modules page: its name, and a way back.
     if let Some(module) = s.modules.iter().find(|m| Some(&m.id) == s.filter.module.as_ref()) {
@@ -607,14 +702,16 @@ fn items_bar(app: &A, s: &State) -> gtk::Box {
     bar("layers", "Work items", count, trailing)
 }
 
-fn board(app: &A, s: &State, project: &Project) -> gtk::Widget {
+fn board(app: &A, s: &State, groups: &mut Vec<Group>) -> gtk::Widget {
     let lanes = ui::hbox(14);
     lanes.set_margin_top(14);
     lanes.set_margin_bottom(14);
     lanes.set_margin_start(14);
     lanes.set_margin_end(14);
     for lane in s.lanes.iter().filter(|l| s.backlog_column || l.status != TaskStatus::Backlog) {
-        lanes.append(&column(app, s, &project.key, lane));
+        let (column, group) = column(app, s, lane);
+        lanes.append(&column);
+        groups.push(group);
     }
     gtk::ScrolledWindow::builder()
         .vscrollbar_policy(gtk::PolicyType::Never)
@@ -649,30 +746,34 @@ fn line(app: &A, s: &State, key: &str, task: &TaskItem, extra: Option<&gtk::Widg
     row
 }
 
-fn list(app: &A, s: &State, project: &Project) -> gtk::Widget {
+fn list_row(app: &A, s: &State, key: &str, task: &TaskItem) -> gtk::Box {
+    let row = line(app, s, key, task, None);
+    let (a, t, target) = (app.clone(), task.clone(), row.clone());
+    ui::on_right_click(&row, move |x, y| ui::context_menu(&target, x, y, task_items(&a, &t)));
+    row
+}
+
+fn list(app: &A, s: &State, groups: &mut Vec<Group>) -> gtk::Widget {
     let body = ui::vbox(0);
     body.set_margin_start(18);
     body.set_margin_end(18);
     for lane in &s.lanes {
-        let tasks = shown(s, lane);
         let head = ui::hbox(8);
         head.add_css_class("ob-sep");
         head.set_margin_top(14);
         head.append(&ui::glyph(Glyph::Status(lane.status), 16));
         head.append(&ui::lbl(&lane.name, "strong"));
-        head.append(&ui::lbl(&tasks.len().to_string(), "dim small"));
+        let count = ui::lbl("", "dim small");
+        head.append(&count);
         head.append(&ui::spacer());
         let (a, lane_id) = (app.clone(), lane.id.clone());
         head.append(&ui::button(&ui::icon("plus"), "bare", "New work item here", move || {
             dialogs::new_task(&a, Some(lane_id.clone()))
         }));
         body.append(&head);
-        for task in tasks {
-            let row = line(app, s, &project.key, task, None);
-            let (a, t, target) = (app.clone(), task.clone(), row.clone());
-            ui::on_right_click(&row, move |x, y| ui::context_menu(&target, x, y, task_items(&a, &t)));
-            body.append(&row);
-        }
+        let holder = ui::vbox(0);
+        body.append(&holder);
+        groups.push(Group { lane: lane.id.clone(), holder, count, rows: Rows::default() });
     }
     scrolled(app, "list", &body)
 }

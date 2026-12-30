@@ -25,7 +25,25 @@ fn row(icon: &impl IsA<gtk::Widget>, text: &str, trailing: &str, selected: bool,
     row
 }
 
+/// Everything the sidebar shows. Of the tasks it shows only the pinned ones, and how far a module is.
+fn key(app: &A) -> String {
+    let s = app.st.borrow();
+    let counted: Vec<_> = s.tasks.iter().map(|t| (&t.module_id, &t.lane_id, t.status)).collect();
+    let pinned: Vec<_> = s
+        .tasks
+        .iter()
+        .filter(|t| s.pins.iter().any(|p| p.item_id == t.id))
+        .map(|t| (&t.id, &t.title, t.kind, t.number, s.selected.as_ref() == Some(&t.id)))
+        .collect();
+    let shows = (s.view, &s.pid, &s.filter, &s.icon, app.dark(), app.accent().css());
+    format!("{shows:?}{:?}{:?}{:?}{:?}{:?}{counted:?}{pinned:?}", s.projects, s.lanes, s.modules, s.labels, s.pins)
+}
+
 pub fn build(app: &A) {
+    let key = key(app);
+    if app.sidebar_key.replace(key.clone()) == key {
+        return;
+    }
     let bar = &app.sidebar;
     ui::clear(bar);
     let s = app.st.borrow();

@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: GTK 4
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-4-dev xvfb xauth imagemagick dbus fontconfig
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: linux
@@ -49,3 +49,12 @@ jobs:
       - name: Tests
         run: cargo test --locked
         working-directory: linux
+      - name: Pictures of every page
+        run: cargo build --locked && tools/snap.sh "$RUNNER_TEMP/shots"
+        working-directory: linux
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-pictures
+          path: ${{ runner.temp }}/shots/*.png
+          if-no-files-found: ignore

@@ -1,7 +1,8 @@
 //! Tavlane for Linux: a GTK 4 window over the same Rust core as the Mac app.
 //!
-//! The window is rebuilt from the store after each change (`App::refresh`): the store is the only
-//! state that matters, and a board is a few hundred widgets. Started with arguments, the same
+//! The window is drawn from the store after each change (`App::refresh`): the store is the only state
+//! that matters. The sidebar, the page, and the panel each keep a key of what they show and are built
+//! again only when it changes; the Board and the List then replace single cards and rows. Started with arguments, the same
 //! executable is the `tavlane` agent command and never opens a display.
 
 mod assets;
@@ -30,7 +31,7 @@ use tavlane_core::{
     CoreError, Lane, Module, Pin, PinKind, Priority, Project, ProjectStore, TaskItem, TaskKind, TaskLabel, TaskStatus,
 };
 
-#[derive(Clone, Copy, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum View {
     Home,
     Overview,
@@ -42,7 +43,7 @@ pub enum View {
 }
 
 /// How the Work items page lays its items out.
-#[derive(Clone, Copy, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Layout {
     #[default]
     Kanban,
@@ -56,7 +57,7 @@ impl Layout {
 }
 
 /// The Filters menu: a work item passes when it matches every part that is set.
-#[derive(Clone, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Filter {
     pub kinds: Vec<TaskKind>,
     pub priorities: Vec<Priority>,
@@ -148,6 +149,11 @@ pub struct App {
     pub scroll: RefCell<HashMap<String, gtk::Adjustment>>,
     /// What the task panel last showed; it is rebuilt only when this changes, so typing survives.
     pub panel_key: RefCell<Option<panel::Key>>,
+    /// What the sidebar and the page were last built from: they are built again only when it changes.
+    pub sidebar_key: RefCell<String>,
+    pub page_key: RefCell<String>,
+    /// The lanes of the open Board or List: a change to a task replaces its card or row, not the page.
+    pub groups: RefCell<Option<pages::Groups>>,
     /// The Overview's description field and its project, while that page shows: the page isn't
     /// rebuilt while the field has focus, so typing survives.
     pub overview: RefCell<Option<(String, gtk::TextView)>>,
@@ -508,9 +514,30 @@ fn load_settings(state: &mut State) {
     }
 }
 
+/// `TAVLANE_PAGE` names the page or dialog a test run opens (`tools/snap.sh`); only with a store of its own.
+fn test_page(app: &A) -> Option<String> {
+    std::env::var_os("TAVLANE_STORE").filter(|path| !path.is_empty())?;
+    let page = std::env::var("TAVLANE_PAGE").ok()?;
+    app.reload();
+    let mut s = app.st.borrow_mut();
+    s.view = match page.as_str() {
+        "home" => View::Home,
+        "overview" => View::Overview,
+        "modules" => View::Modules,
+        "labels" => View::Labels,
+        "archived" => View::Archived,
+        _ => View::Items,
+    };
+    if page == "task" {
+        s.selected = s.tasks.iter().find(|t| !t.notes.is_empty()).or(s.tasks.first()).map(|t| t.id.clone());
+    }
+    Some(page)
+}
+
 fn build(application: &gtk::Application) {
     let chosen = std::env::var("TAVLANE_STORE").ok().filter(|path| !path.is_empty());
-    let store_path = chosen.unwrap_or_else(tavlane_core::cli::default_store);
+    let store_path =
+        chosen.unwrap_or_else(|| tavlane_core::location::default_store_path().to_string_lossy().into_owned());
     let store = match ProjectStore::open(store_path.clone()) {
         Ok(store) => store,
         Err(error) => {
@@ -571,6 +598,9 @@ fn build(application: &gtk::Application) {
         st: RefCell::new(state),
         scroll: RefCell::default(),
         panel_key: RefCell::default(),
+        sidebar_key: RefCell::default(),
+        page_key: RefCell::default(),
+        groups: RefCell::default(),
         overview: RefCell::default(),
         preview: RefCell::default(),
         css,
@@ -674,8 +704,15 @@ fn build(application: &gtk::Application) {
         glib::ControlFlow::Continue
     });
 
+    let page = test_page(&app);
     app.rebuild();
     win.present();
+    match page.as_deref() {
+        Some("search") => dialogs::palette(&app),
+        Some("settings") => dialogs::settings(&app),
+        Some("new-task") => dialogs::new_task(&app, None),
+        _ => {}
+    }
     if update::due(&app) {
         update::check(&app, true);
     }
