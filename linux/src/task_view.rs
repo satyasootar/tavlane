@@ -81,7 +81,7 @@ pub fn copy_id(app: &A, id: &str) {
 }
 
 /// The dot of an agent: it breathes while the agent works.
-fn dot(stuck: bool) -> gtk::Box {
+pub fn dot(stuck: bool) -> gtk::Box {
     let dot = ui::hbox(0);
     dot.add_css_class(if stuck { "ob-dot-stuck" } else { "ob-dot-live" });
     dot.set_valign(gtk::Align::Center);
@@ -830,7 +830,7 @@ impl TaskView {
                 }
             });
             fold.set_halign(gtk::Align::Start);
-            fold.set_margin_start(-7);
+            fold.add_css_class("ob-out");
             fold.set_widget_name("panel-history");
             self.history.append(&fold);
         }
@@ -962,51 +962,65 @@ impl TaskView {
         self.drawn.take();
     }
 
-    /// Keeps the caret in view, and what the keyboard goes to: a viewport's own way jumps to the top of a
-    /// field that is taller than it.
+    /// The task in a scroller, in the middle and at most `most` wide where that is given.
     pub fn scrolls(&self, app: &A, most: Option<i32>) -> gtk::ScrolledWindow {
         let inner = match most {
             Some(most) => wrap::column(&self.root, most),
             None => self.root.clone(),
         };
-        let port = gtk::Viewport::builder().scroll_to_focus(false).child(&inner).build();
-        let scroller =
-            gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&port).build();
-        let up = scroller.vadjustment();
-        let reveal = Rc::new(move |top: f64, tall: f64| {
-            let (from, room) = (up.value(), up.page_size());
-            if top < from + 12.0 {
-                up.set_value(top - 12.0);
-            } else if top + tall > from + room - 12.0 {
-                up.set_value(top + tall + 12.0 - room);
-            }
-        });
-        for field in self.fields() {
-            let (field, root, reveal) = (field.clone(), self.root.clone(), reveal.clone());
-            field.clone().buffer().connect_cursor_position_notify(move |_| {
-                // After the line that was just typed has its room.
-                let (field, root, reveal) = (field.clone(), root.clone(), reveal.clone());
-                glib::timeout_add_local_once(Duration::from_millis(20), move || {
-                    let buffer = field.buffer();
-                    let at = field.iter_location(&buffer.iter_at_mark(&buffer.get_insert()));
-                    let place = field.compute_point(&root, &gtk::graphene::Point::new(0.0, at.y() as f32));
-                    if let Some(place) = place.filter(|_| field.has_focus()) {
-                        reveal(f64::from(place.y()), f64::from(at.height()));
-                    }
-                });
-            });
-        }
-        let root = self.root.downgrade();
-        app.win.connect_notify_local(Some("focus-widget"), move |win, _| {
-            let Some(root) = root.upgrade() else { return };
-            let now =
-                gtk::prelude::RootExt::focus(win).filter(|now| now.is_ancestor(&root) && !now.is::<gtk::TextView>());
-            if let Some(at) = now.and_then(|now| now.compute_bounds(&root)) {
-                reveal(f64::from(at.y()), f64::from(at.height()));
-            }
-        });
-        scroller
+        following(app, &self.root, &inner, self.fields().map(Clone::clone), &gtk::Adjustment::default())
     }
+}
+
+/// A scroller that keeps the caret of the fields in view, and what the keyboard goes to: a viewport's own
+/// way jumps to the top of a field that is taller than it.
+pub fn following(
+    app: &A,
+    root: &gtk::Box,
+    inner: &gtk::Box,
+    fields: impl IntoIterator<Item = gtk::TextView>,
+    up: &gtk::Adjustment,
+) -> gtk::ScrolledWindow {
+    let port = gtk::Viewport::builder().scroll_to_focus(false).child(inner).build();
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vadjustment(up)
+        .vexpand(true)
+        .child(&port)
+        .build();
+    let up = up.clone();
+    let reveal = Rc::new(move |top: f64, tall: f64| {
+        let (from, room) = (up.value(), up.page_size());
+        if top < from + 12.0 {
+            up.set_value(top - 12.0);
+        } else if top + tall > from + room - 12.0 {
+            up.set_value(top + tall + 12.0 - room);
+        }
+    });
+    for field in fields {
+        let (field, root, reveal) = (field.clone(), root.clone(), reveal.clone());
+        field.clone().buffer().connect_cursor_position_notify(move |_| {
+            // After the line that was just typed has its room.
+            let (field, root, reveal) = (field.clone(), root.clone(), reveal.clone());
+            glib::timeout_add_local_once(Duration::from_millis(20), move || {
+                let buffer = field.buffer();
+                let at = field.iter_location(&buffer.iter_at_mark(&buffer.get_insert()));
+                let place = field.compute_point(&root, &gtk::graphene::Point::new(0.0, at.y() as f32));
+                if let Some(place) = place.filter(|_| field.has_focus()) {
+                    reveal(f64::from(place.y()), f64::from(at.height()));
+                }
+            });
+        });
+    }
+    let root = root.downgrade();
+    app.win.connect_notify_local(Some("focus-widget"), move |win, _| {
+        let Some(root) = root.upgrade() else { return };
+        let now = gtk::prelude::RootExt::focus(win).filter(|now| now.is_ancestor(&root) && !now.is::<gtk::TextView>());
+        if let Some(at) = now.and_then(|now| now.compute_bounds(&root)) {
+            reveal(f64::from(at.y()), f64::from(at.height()));
+        }
+    });
+    scroller
 }
 
 fn day(millis: i64) -> String {

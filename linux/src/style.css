@@ -135,7 +135,7 @@ switch > slider { background: white; border: none; box-shadow: none; border-radi
 scale > trough { background: @strong; border-radius: 9999px; min-height: 4px; }
 scale > trough > highlight { background: @accent; border-radius: 9999px; }
 scale > trough > slider { background: white; border: 1px solid @strong; box-shadow: none; min-width: 16px; min-height: 16px; margin: -7px; border-radius: 9999px; }
-progressbar > trough, progressbar > trough > progress { min-height: 4px; border-radius: 9999px; border: none; }
+progressbar > trough, progressbar > trough > progress { margin: 0; min-width: 0; min-height: 4px; border-radius: 9999px; border: none; }
 progressbar > trough > progress { background: @accent; }
 progressbar > trough { background: @selected; }
 scrollbar { background: none; border: none; }
@@ -338,3 +338,22 @@ popover.ob-flush > contents { padding: 0; }
 .ob-hand-head { padding: 12px 12px 2px 16px; }
 .ob-hand-actions { padding: 10px 16px 12px 16px; }
 .ob-hand-foot { padding: 12px 16px; background: @sunk; border-top: 1px solid @line; border-radius: 0 0 10px 10px; min-height: 54px; }
+
+/* Home (home.rs) and the Overview (overview.rs). */
+/* A quiet button whose text, not its edge, lines up with what is over it. */
+.ob-out, button.ob-out { margin-left: -7px; }
+.ob-heading { min-height: 30px; margin-bottom: 4px; }
+.ob-task-row { min-height: 36px; padding: 0 8px 0 2px; margin: 0 -8px; border-radius: 6px; transition: opacity 200ms; }
+.ob-task-row.ob-side-row { padding: 0 8px; }
+.ob-task-row:hover { background: @hover; }
+.ob-task-row.ob-sel { background: @selected; }
+.ob-task-row.ob-finishing { opacity: 0.4; }
+.ob-task-row:focus-visible { outline: 2px solid @accent; outline-offset: -2px; }
+button.ob-ring { padding: 0 5px; }
+.ob-block.ob-working { padding: 0 16px; }
+.ob-working > box { min-height: 72px; }
+progressbar.ob-quiet > trough > progress { background: @text2; }
+.ob-reading { font-size: 14px; line-height: 1.55; }
+/* The frame of the brief while it is written lies outside the text, which doesn't move. */
+.ob-editing > textview.ob-notes.ob-plain { background: @raised; border-radius: 1px; box-shadow: 0 0 0 9px @raised; outline: 1px solid @strong; outline-offset: 9px; min-height: 120px; }
+.ob-fade-out { min-height: 64px; background: linear-gradient(to bottom, alpha(@page, 0), @page); }

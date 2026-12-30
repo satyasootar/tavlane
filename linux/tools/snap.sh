@@ -35,7 +35,8 @@ let lane = Some(\"Review\"); // the name
 "$app" link OB-7 evidence https://example.com/crash >/dev/null
 "$app" attach OB-7 ../assets/icons/tavlane-dark.png >/dev/null
 "$app" claim OB-7 --agent claude >/dev/null
-"$app" edit OB-14 --how-to-test "- [ ] Open the file" >/dev/null
+"$app" edit OB-14 --how-to-test "- [ ] Open the file" --status "In Progress" >/dev/null
+"$app" edit OB-14 --status Review >/dev/null
 # Two design pages: a flow, an ER diagram, a prototype, a note, and two comments on the first.
 "$app" canvas-add OB "Export" --mermaid 'flowchart LR
   start([Export]) --> kind{Which file?}
@@ -91,10 +92,21 @@ echo ".name { font-family: serif; font-weight: 700; }" >>"$work/about/css/site.c
 echo ".about { text-align: center; }" >>"$work/about/css/site.css"
 "$app" prototype-save OB-P2 --folder "$work/about" --variant B >/dev/null
 "$app" prototype-edit OB-P2 --state review --task OB-7 >/dev/null
+# The brief of the project, and its repository where git is there.
+"$app" project-edit OB --notes "The app itself: a **native** project manager with a Rust core. Fast, local, and quiet.
+
+## Rules to follow
+
+- Every rule gets a test in the core first.
+- No server, no sign-in, no telemetry.
+- Run \`cargo test\` before you move a task to Review." >/dev/null
 unset TAVLANE_ACTOR
+if command -v git >/dev/null; then
+  mkdir -p "$work/tavlane" && git -C "$work/tavlane" init -q && "$app" repository OB "$work/tavlane" >/dev/null
+fi
 
 # page:layout. A page is what TAVLANE_PAGE opens (main.rs); a layout is one of the settings file.
-pages="home: overview: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
+pages="home: overview: overview-edit: overview-folder: items:kanban items:list items:table items:gantt modules: labels: archived: task:kanban page:kanban review:kanban search:kanban settings:kanban new-task:kanban new-task-read:kanban new-task-date:kanban new-task-another:kanban new-task-empty:kanban handoff:kanban theme:kanban projects:kanban menu:kanban swimlanes:kanban folded:kanban filtered:kanban nothing:kanban filter:kanban display:kanban toast:kanban chosen:list folded:list date:list cell:table columns:table sorted:table items:calendar week:calendar drag:calendar add:calendar design: design-chosen: design-add: design-pages: design-comments: design-prototype: design-empty: design-tool: design-drag: design-to-page: diagram: diagram-text: prototype: prototype-phone: prototype-code: prototype-adjust: prototype-comment: prototype-versions: prototype-old-version: prototype-approved: months:gantt drag:gantt undated:gantt"
 [ -z "${ONLY:-}" ] || pages="$ONLY"
 
 shoot() { # appearance page layout

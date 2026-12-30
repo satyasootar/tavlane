@@ -16,6 +16,7 @@ mod dialogs;
 mod gantt;
 mod handoff;
 mod history;
+mod home;
 mod icons;
 mod layer;
 mod lines;
@@ -26,6 +27,7 @@ mod menu;
 mod month;
 mod motion;
 mod new_task;
+mod overview;
 mod pages;
 mod panel;
 mod pen;
@@ -162,6 +164,9 @@ pub struct State {
     pub layout: Layout,
     /// The Modules page shows one module a row instead of cards.
     pub modules_list: bool,
+    /// Home lists all of Today, however many, and the projects whose brief is shown whole.
+    pub all_today: bool,
+    pub briefs_open: Vec<String>,
     pub filter: Filter,
     pub lanes: Vec<Lane>,
     pub tasks: Vec<TaskItem>,
@@ -297,9 +302,8 @@ pub struct App {
     pub layer: layer::Layer,
     pub new_task: RefCell<Option<Rc<new_task::NewTask>>>,
     pub draft: RefCell<Option<new_task::Draft>>,
-    /// The Overview's description field and its project, while that page shows: the page isn't
-    /// rebuilt while the field has focus, so typing survives.
-    pub overview: RefCell<Option<(String, gtk::TextView)>>,
+    /// The Overview while it shows.
+    pub overview: RefCell<Option<Rc<overview::Overview>>>,
     /// A project as the theme editor has it now, shown in place of the stored one until it closes.
     /// A project that isn't created yet has no id.
     pub preview: RefCell<Option<Project>>,
@@ -467,6 +471,7 @@ impl App {
         panel::save(self);
         task_page::save(self);
         prototype::save(self);
+        overview::save(self);
     }
 
     /// Shows a task as a page of its own, over the page that is open.
@@ -954,7 +959,7 @@ fn test_page(app: &A) -> Option<String> {
     let mut s = app.st.borrow_mut();
     s.view = match page.as_str() {
         "home" => View::Home,
-        "overview" => View::Overview,
+        page if page.starts_with("overview") => View::Overview,
         "modules" => View::Modules,
         "labels" => View::Labels,
         "archived" => View::Archived,
@@ -1149,7 +1154,7 @@ fn build(application: &gtk::Application) {
         let (a, tier) = (a.clone(), Cell::new(0));
         surface.connect_width_notify(move |surface| {
             // The sidebar is a strip, the panel dims the page, a task's page has no facts at its right.
-            let now = [1100, 1052, 1000].iter().filter(|least| surface.width() < **least).count()
+            let now = [1100, 1052, 1000, 912].iter().filter(|least| surface.width() < **least).count()
                 + usize::from(surface.width() < 1224) * 8;
             if tier.replace(now) != now {
                 a.st.borrow_mut().compact = surface.width() < 1100;
@@ -1249,9 +1254,16 @@ fn build(application: &gtk::Application) {
     // Agents write through their own connection; `data_version` moves only then. One cheap query a
     // second while the window exists, and a backup check once an hour.
     let a = app.clone();
-    let ticks = Cell::new(0u32);
+    let (ticks, day) = (Cell::new(0u32), RefCell::new(ui::today()));
     glib::timeout_add_seconds_local(1, move || {
         if a.store.data_version().unwrap_or(0) != a.st.borrow().version {
+            a.refresh();
+        }
+        // Home says how long ago things were, and every page what is due today.
+        let today = ui::today();
+        if day.replace(today.clone()) != today
+            || (ticks.get().is_multiple_of(60) && a.st.borrow().view == View::Home && !a.st.borrow().full)
+        {
             a.refresh();
         }
         if ticks.replace(ticks.get() + 1).is_multiple_of(3600) {
@@ -1279,6 +1291,13 @@ fn build(application: &gtk::Application) {
             glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || design::test_state(&a, &state));
         }
         Some(state) if state.starts_with("prototype") => prototype::test_state(&app, state),
+        Some(state) if state.starts_with("overview-") => {
+            let (a, state) = (app.clone(), state.to_string());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+                let page = a.overview.borrow().clone();
+                page.inspect(|page| page.test_state(&a, &state));
+            });
+        }
         // These hang on the window, so they open once it is there.
         Some(
             over @ ("theme" | "projects" | "menu" | "filter" | "display" | "toast" | "date" | "cell" | "columns"

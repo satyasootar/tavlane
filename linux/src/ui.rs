@@ -458,25 +458,6 @@ pub fn show_at(
     pop.popup();
 }
 
-/// A small bordered pill, the building block of card properties. Returns it with a width estimate
-/// for `flow`.
-pub fn chip(icon: Option<gtk::DrawingArea>, text: &str, class: &str) -> (gtk::Box, i32) {
-    let c = hbox(4);
-    c.add_css_class("ob-chip");
-    if !class.is_empty() {
-        c.add_css_class(&format!("ob-{class}"));
-    }
-    let mut width = 14 + (text.chars().count() as f64 * 6.6) as i32;
-    if let Some(icon) = icon {
-        c.append(&icon);
-        width += 16;
-    }
-    if !text.is_empty() {
-        c.append(&gtk::Label::new(Some(text)));
-    }
-    (c, width)
-}
-
 /// The path of the icon drawn for an SF Symbol name. Names from older Mac versions come without
 /// `.fill`, and a name we have no drawing for shows the folder.
 pub fn symbol(name: &str) -> &'static str {

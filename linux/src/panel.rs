@@ -75,7 +75,7 @@ fn fill_bar(app: &A, bar: &gtk::Box, id: &str) {
     let name = ui::lbl(&crate::board::name(app, id), "faint small");
     let copy = ui::button(&name, "bare", "Copy the id", move || task_view::copy_id(&a, &own));
     copy.set_widget_name("panel-copy-id");
-    copy.set_margin_start(-7);
+    copy.add_css_class("ob-out");
     bar.append(&copy);
     bar.append(&ui::spacer());
     let hand = ui::hbox(6);

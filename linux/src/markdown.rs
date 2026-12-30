@@ -142,6 +142,14 @@ pub fn picture(line: &str) -> Option<&str> {
     ours.then_some(name)
 }
 
+/// A line without its marks.
+pub fn plain(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let spans = line_spans(&chars, &mut None);
+    let hidden = |at: usize| spans.iter().any(|(from, to, tag)| *tag == "hide" && (*from..*to).contains(&at));
+    chars.iter().enumerate().filter(|(at, _)| !hidden(*at)).map(|(_, c)| *c).collect()
+}
+
 /// How many boxes a text has, and how many are ticked.
 pub fn boxes(text: &str) -> (usize, usize) {
     let is = |line: &str, marks: &[&str]| {

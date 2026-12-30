@@ -15,6 +15,7 @@ pub struct Info {
     /// What a page says it has: a diagram is one item, however many shapes are in it.
     pub count: i64,
     pub project_id: String,
+    pub updated_at: i64,
 }
 
 impl Info {
@@ -24,6 +25,7 @@ impl Info {
             name: text(value, "name"),
             count: value["items"].as_i64().or(value["nodes"].as_i64()).unwrap_or(0),
             project_id: text(value, "project_id"),
+            updated_at: value["updated_at"].as_i64().unwrap_or(0),
         }
     }
 
