@@ -21,7 +21,7 @@ struct PaletteCommand: Identifiable {
     /// Every command that makes sense right now.
     static func available(in model: AppModel) -> [PaletteCommand] {
         var commands: [PaletteCommand] = [
-            PaletteCommand(id: "new-task", title: "New Work Item…", symbol: "square.and.pencil", shortcut: "⌘N",
+            PaletteCommand(id: "new-task", title: "New Task…", symbol: "square.and.pencil", shortcut: "⌘N",
                            keywords: "create add task issue") { $0.beginNewTask() },
             PaletteCommand(id: "new-project", title: "New Project…", symbol: "plus.square", shortcut: "⇧⌘N",
                            keywords: "create add space") { $0.beginNewProject() },
@@ -43,6 +43,11 @@ struct PaletteCommand: Identifiable {
             PaletteCommand(id: "check-updates", title: "Check for Updates…", symbol: "arrow.down.circle",
                            keywords: "update upgrade new version release download install") { $0.checkForUpdates(quiet: false) },
         ]
+        if model.spaceProject != nil {
+            let name = model.commandTask.map(model.identifier(of:)) ?? model.spaceProject?.name ?? ""
+            commands.append(PaletteCommand(id: "hand-off", title: "Hand Off \(name)…", symbol: "paperplane", shortcut: "⇧⌘H",
+                                           keywords: "copy context ai agent markdown") { $0.beginHandOff() })
+        }
         if model.runsConnectors, !model.connectors.isEmpty {
             commands.append(PaletteCommand(id: "run-connectors", title: "Run All Connectors", symbol: "arrow.triangle.2.circlepath",
                                            shortcut: "⌥⌘R", keywords: "sync now") { $0.runAllConnectors() })

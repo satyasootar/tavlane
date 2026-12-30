@@ -43,38 +43,6 @@ struct DropTarget: Equatable {
     }
 }
 
-/// What the work item sheet edits: a new work item before it exists, or an existing one opened from
-/// the task panel (`editingTaskID`).
-struct TaskDraft: Identifiable {
-    let id = UUID()
-    var projectID: String
-    var laneID: String
-    var title = ""
-    var notes = ""
-    var kind: TaskKind = .task
-    var priority: Priority = .noPriority
-    var labelIDs: Set<String> = []
-    var dueDate: String?
-    var startDate: String?
-    var commitID: String?
-    var commitDate: String?
-    var moduleID: String?
-    /// The work item being edited; `nil` for a new one.
-    var editingTaskID: String?
-    /// The work item as it was when the sheet opened, so saving changes only what the sheet changed.
-    var base: TaskItem?
-}
-
-extension TaskDraft {
-    init(editing task: TaskItem) {
-        self.init(
-            projectID: task.projectId, laneID: task.laneId, title: task.title, notes: task.notes, kind: task.kind,
-            priority: task.priority, labelIDs: Set(task.labelIds), dueDate: task.dueDate, startDate: task.startDate, commitID: task.commitId, commitDate: task.commitDate,
-            moduleID: task.moduleId, editingTaskID: task.id, base: task
-        )
-    }
-}
-
 @Observable
 final class AppModel {
     let store: ProjectStore
@@ -201,6 +169,13 @@ final class AppModel {
     var revealedSetting: String?
     var taskDraft: TaskDraft? {
         didSet { if taskDraft != nil { opened(.newTask) } }
+    }
+    /// What was written when the New task window closed without adding it.
+    // ponytail: one draft, in memory; a list of them in the settings if people lose any.
+    @ObservationIgnored var keptDraft: TaskDraft?
+    /// The hand-off popover a key or the command bar opened, at the page's top right.
+    var handingOff: HandOffRequest? {
+        didSet { if handingOff != nil { opened(.handOff) } }
     }
     var taskAddingLink: TaskItem? {
         didSet { if taskAddingLink != nil { opened(.addLink) } }
@@ -703,7 +678,7 @@ final class AppModel {
     enum Presentation {
         case commit, search, newTask, addLink, themeEditor, iconEditor, manageProjects, archive, projectSettings
         case projectDeletion, laneRename, laneDeletion, taskDeletion, moduleEditor, newModule, projectList
-        case connectorQuestion
+        case connectorQuestion, handOff
     }
 
     @ObservationIgnored private var isClosingPresentations = false
@@ -731,6 +706,7 @@ final class AppModel {
         if kept != .newModule { isCreatingModule = false }
         if kept != .projectList { isShowingProjectList = false }
         if kept != .connectorQuestion { connectorAsking = nil }
+        if kept != .handOff { handingOff = nil }
     }
 
     /// Something is open over the window (a sheet, a prompt, search), so a question waits its turn
@@ -740,7 +716,7 @@ final class AppModel {
             || iconEditorProjectID != nil || isManagingProjects || archiveProjectID != nil || projectBeingEdited != nil
             || projectPendingDeletion != nil || laneBeingRenamed != nil || lanePendingDeletion != nil
             || taskPendingDeletion != nil || moduleBeingEdited != nil || isCreatingModule || isShowingProjectList
-            || connectorAsking != nil || errorMessage != nil
+            || connectorAsking != nil || handingOff != nil || errorMessage != nil
     }
 
     /// Runs a store call. A failure is shown to the user (`errorMessage`) and returns nil, so callers

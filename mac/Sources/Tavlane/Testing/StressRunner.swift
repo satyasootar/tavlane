@@ -60,7 +60,7 @@ enum StressRunner {
         },
         Action(name: "sheet", isEveryday: true) { context in
             guard let task = context.model.tasks(forProject: context.project.id).first else { return }
-            await openAndClose { context.model.openInSheet(task) } close: { context.model.taskDraft = nil }
+            await openAndClose { context.model.openFull(task) } close: { context.model.closeTaskPage() }
         },
         Action(name: "theme", isEveryday: false) { context in
             await openAndClose { context.model.editTheme(of: context.project) } close: { context.model.themeEditorProjectID = nil }

@@ -20,6 +20,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var showsSelectionBar = false
     /// Takes a picture that is pasted; false when the clipboard has none.
     var onPastePicture: () -> Bool = { false }
+    /// Takes the keyboard each time this number changes.
+    var focus = 0
     /// Called when the editor gains (true) or loses (false) the keyboard.
     var onFocusChange: (Bool) -> Void = { _ in }
 
@@ -94,6 +96,10 @@ struct MarkdownEditor: NSViewRepresentable {
         scroll.hasVerticalScroller = maxHeight != nil
         guard let view = scroll.documentView as? MarkdownTextView else { return }
         view.placeholder = placeholder
+        if context.coordinator.focus != focus {
+            context.coordinator.focus = focus
+            DispatchQueue.main.async { [weak view] in view?.window?.makeFirstResponder(view) }
+        }
         if !view.hasMarkedText(), view.string != text {
             let selection = view.selectedRanges
             // New text from outside (another work item, an agent): the old undo steps no longer fit it.
@@ -112,7 +118,12 @@ struct MarkdownEditor: NSViewRepresentable {
         /// The paragraphs shown as raw Markdown: those under the selection while the editor is focused.
         private var activeRange: NSRange?
 
-        init(_ parent: MarkdownEditor) { self.parent = parent }
+        var focus: Int
+
+        init(_ parent: MarkdownEditor) {
+            self.parent = parent
+            focus = parent.focus
+        }
 
         func textDidChange(_ notification: Notification) {
             // An input method is still composing: wait for the committed text.

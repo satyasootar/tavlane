@@ -22,6 +22,10 @@ struct PlainTextField: NSViewRepresentable {
     var onMove: ((Int) -> Void)?
     var onCancel: (() -> Void)?
     var onEndEditing: () -> Void = {}
+    /// Parts of the text with the accent's wash behind them while it is edited.
+    var marks: [NSRange] = []
+    /// Takes the keyboard each time this number changes.
+    var focus = 0
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
@@ -67,6 +71,20 @@ struct PlainTextField: NSViewRepresentable {
             field.stringValue = shown
             field.invalidateIntrinsicContentSize()
         }
+        if context.coordinator.focus != focus {
+            context.coordinator.focus = focus
+            DispatchQueue.main.async { [weak field] in
+                guard let field else { return }
+                field.window?.makeFirstResponder(field)
+            }
+        }
+        if let layout = (field.currentEditor() as? NSTextView)?.layoutManager {
+            let all = NSRange(location: 0, length: (field.stringValue as NSString).length)
+            layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+            for mark in marks where NSMaxRange(mark) <= all.length {
+                layout.addTemporaryAttribute(.backgroundColor, value: Accent.current.withAlphaComponent(0.18), forCharacterRange: mark)
+            }
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView field: Field, context: Context) -> CGSize? {
@@ -109,8 +127,12 @@ struct PlainTextField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PlainTextField
+        var focus: Int
 
-        init(_ parent: PlainTextField) { self.parent = parent }
+        init(_ parent: PlainTextField) {
+            self.parent = parent
+            focus = parent.focus
+        }
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField, !field.isComposing else { return }

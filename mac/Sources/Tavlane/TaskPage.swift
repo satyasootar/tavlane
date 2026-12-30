@@ -69,6 +69,7 @@ struct TaskPage: View {
             Menu { TaskMenu(model: model, task: task) } label: { Image(systemName: "ellipsis") }
                 .menuControl(.quiet, icon: true)
                 .help("More")
+            HandOffButton(model: model, request: HandOffRequest(id: model.identifier(of: task)))
         }
         .pageBar()
     }

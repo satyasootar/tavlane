@@ -357,8 +357,7 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(400))
     }
 
-    /// Opens a work item in the large sheet, adds to its title, and saves with Return. Logs an `EDIT`
-    /// line and saves `edit-work-item-light/dark.png`.
+    /// ⌘O opens the selected task as a page of its own. Logs an `EDIT` line and saves `edit-work-item-light/dark.png`.
     private static func checkOpenInSheet(model: AppModel, window: NSWindow, output: URL) async {
         guard let project = model.projects.first,
               let task = model.tasks(forProject: project.id).first(where: { $0.notes.contains("Pick a photo") })
@@ -369,73 +368,29 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(500))
         press("o", [.command])
         try? await Task.sleep(for: .milliseconds(900))
-        guard let sheet = window.attachedSheet else {
-            log("EDIT no sheet")
-            return
-        }
+        check(model.showsTaskPage, "EDIT ⌘O -> full page \(model.showsTaskPage)")
         for (mode, appearance) in modes {
             NSApp.appearance = NSAppearance(named: appearance)
             try? await Task.sleep(for: .milliseconds(500))
-            capture(sheet, to: output.appending(path: "edit-work-item-\(mode).png"))
+            capture(window, to: output.appending(path: "edit-work-item-\(mode).png"))
         }
-        await checkLongNotesFit(sheet: sheet, output: output)
         NSApp.appearance = NSAppearance(named: .aqua)
-        func key(_ characters: String, code: UInt16 = 0) {
-            for type in [NSEvent.EventType.keyDown, .keyUp] {
-                if let event = NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: sheet.windowNumber, context: nil, characters: characters,
-                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
-                ) { sheet.sendEvent(event) }
-            }
-        }
-        // The title is focused with its text selected: move to the end, then type.
-        key(String(UnicodeScalar(NSDownArrowFunctionKey)!), code: 125)
-        for character in " now" { key(String(character)) }
-        key("\r", code: 36)
-        try? await Task.sleep(for: .milliseconds(900))
-        let saved = model.tasks.first { $0.id == task.id }?.title ?? ""
-        log("EDIT ⌘O, typed, Return -> title '\(saved)', sheet open \(window.attachedSheet != nil)")
+        model.closeTaskPage()
         model.selectedTaskID = nil
         try? await Task.sleep(for: .milliseconds(400))
     }
 
-    /// Notes longer than the sheet's notes box scroll inside it instead of drawing over the title and
-    /// the property buttons (#44). Injects 60 lines into the open sheet, logs a `NOTESFIT` line, and
-    /// saves `edit-work-item-long-light/dark.png`; the notes are put back before the sheet is saved.
-    private static func checkLongNotesFit(sheet: NSWindow, output: URL) async {
-        guard let notes = notesEditor(in: sheet) else {
-            fail("NOTESFIT no notes editor")
-            return
-        }
-        let original = notes.string
-        notes.string = longNotes
-        notes.didChangeText()
-        try? await Task.sleep(for: .milliseconds(700))
-        for (mode, appearance) in modes {
-            NSApp.appearance = NSAppearance(named: appearance)
-            try? await Task.sleep(for: .milliseconds(500))
-            capture(sheet, to: output.appending(path: "edit-work-item-long-\(mode).png"))
-        }
-        verifyNotesBox(in: sheet, step: "injects 60 lines")
-        notes.string = original
-        notes.didChangeText()
-        try? await Task.sleep(for: .milliseconds(400))
-    }
-
-    /// The steps in #44: a work item that already has long notes, opened in the sheet. Then typing at
+    /// The steps in #44: long notes in the New task window. Then typing at
     /// the end keeps the caret in view, a click in the middle doesn't move the scroll, and deleting the
-    /// notes shrinks the box back to its minimum height. Logs `NOTESFIT` lines; the notes are put back.
+    /// notes shrinks the box back to its minimum height. Logs `NOTESFIT` lines.
     private static func checkSavedLongNotes(model: AppModel, window: NSWindow) async {
-        guard let project = model.projects.first, let task = model.tasks(forProject: project.id).first else { return }
+        guard let project = model.projects.first else { return }
         model.destination = .project(project.id)
-        var long = task
-        long.notes = longNotes
-        model.save(long, from: task)
-        try? await Task.sleep(for: .milliseconds(300))
-        model.openInSheet(model.tasks.first { $0.id == task.id } ?? long)
+        model.selectedTaskID = nil
+        model.beginNewTask { $0.notes = longNotes }
         try? await Task.sleep(for: .milliseconds(900))
-        guard let sheet = window.attachedSheet, let notes = notesEditor(in: sheet), let box = notes.enclosingScrollView else {
+        let sheet = window
+        guard let notes = notesEditor(in: sheet), let box = notes.enclosingScrollView else {
             fail("NOTESFIT saved long notes -> no sheet")
             return
         }
@@ -470,15 +425,14 @@ enum SnapshotRunner {
         notes.didChangeText()
         try? await Task.sleep(for: .milliseconds(400))
         let empty = box.frame.height
-        // The sheet passes minHeight 220, which the editor sizes itself to (a `.frame` around it
+        // The window passes minHeight 104, which the editor sizes itself to (a `.frame` around it
         // would center the text), so deleting down shrinks the box to that floor, not below it.
-        let shrinks = short.rounded() == 220 && empty.rounded() == 220 && notes.string.isEmpty
+        let shrinks = short.rounded() == 104 && empty.rounded() == 104 && notes.string.isEmpty
         check(shrinks, "NOTESFIT delete down -> 4 lines \(Int(short)) tall, empty \(Int(empty)) tall with the placeholder")
 
         model.taskDraft = nil
         try? await Task.sleep(for: .milliseconds(400))
-        model.save(task, from: long)
-        try? await Task.sleep(for: .milliseconds(300))
+        model.keptDraft = nil
     }
 
     private static let longNotes = (1...60).map { "- Line \($0) of a long note" }.joined(separator: "\n")
@@ -490,7 +444,7 @@ enum SnapshotRunner {
         return sheet.contentView.flatMap { editors(in: $0).first }
     }
 
-    /// The notes box is capped at 460, scrolls with a scroller, sits inside the sheet, keeps clear of
+    /// The notes box is capped at 280, scrolls with a scroller, sits inside the sheet, keeps clear of
     /// the title, and its text isn't wider than what the scroller leaves.
     private static func verifyNotesBox(in sheet: NSWindow, step: String) {
         guard let content = sheet.contentView, let notes = notesEditor(in: sheet), let box = notes.enclosingScrollView else {
@@ -506,7 +460,7 @@ enum SnapshotRunner {
         let inside = content.bounds.contains(frame)
         let scrolls = box.hasVerticalScroller && notes.frame.height > box.contentSize.height + 20
         let fits = notes.frame.width <= box.contentSize.width + 0.5
-        check(tall == 460 && clear && inside && scrolls && fits, """
+        check(tall > 104 && tall <= 280 && clear && inside && scrolls && fits, """
             NOTESFIT \(step) -> notes box \(tall) tall, clear of the title \(clear), inside the sheet \(inside), \
             scroller \(box.hasVerticalScroller), scrolls \(scrolls), text within the scroller \(fits) \
             (\(box.scrollerStyle == .legacy ? "legacy" : "overlay") scrollers)
@@ -538,15 +492,12 @@ enum SnapshotRunner {
     private static func checkReturnCreates(model: AppModel, window: NSWindow) async {
         model.beginNewTask()
         try? await Task.sleep(for: .milliseconds(900))
-        guard let sheet = window.attachedSheet else {
-            log("CREATE no sheet")
-            return
-        }
+        let sheet = window
         let title = "Typed in the sheet"
-        func key(_ characters: String, code: UInt16 = 0) {
+        func key(_ characters: String, code: UInt16 = 0, _ flags: NSEvent.ModifierFlags = []) {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 if let event = NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: sheet.windowNumber, context: nil, characters: characters,
                     charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
                 ) { sheet.sendEvent(event) }
@@ -554,9 +505,10 @@ enum SnapshotRunner {
         }
         for character in title { key(String(character)) }
         key("\r", code: 36)
+        key("\r", code: 36, [.command])
         try? await Task.sleep(for: .milliseconds(900))
         let created = model.tasks.contains { $0.title == title }
-        log("CREATE Return in the title -> created \(created), sheet open \(window.attachedSheet != nil)")
+        log("CREATE Return, ⌘Return -> created \(created), window open \(model.taskDraft != nil)")
         if let task = model.tasks.first(where: { $0.title == title }) {
             model.taskPendingDeletion = nil
             model.deleteTask(task)
@@ -1433,9 +1385,7 @@ enum SnapshotRunner {
             NSApp.appearance = NSAppearance(named: appearance)
             present()
             try? await Task.sleep(for: .milliseconds(900))
-            if let sheet = window.attachedSheet {
-                capture(sheet, to: output.appending(path: "\(name(mode)).png"))
-            }
+            capture(window.attachedSheet ?? window, to: output.appending(path: "\(name(mode)).png"))
             dismiss()
             try? await Task.sleep(for: .milliseconds(500))
         }
@@ -1498,21 +1448,16 @@ enum SnapshotRunner {
         }
         if let saved = model.tasks.first(where: { $0.id == task.id }) {
             log("COMMIT hidden date retained=\(saved.commitDate != nil), completed=\(saved.completedAt != nil)")
-            var draft = TaskDraft(editing: saved)
-            draft.commitID = id
-            log("COMMIT sheet save=\(model.apply(draft))")
-            draft.editingTaskID = nil
+            var draft = TaskDraft(projectID: saved.projectId, laneID: saved.laneId, title: "No such commit")
             draft.commitID = "invalid"
             let before = model.tasks.count
             let accepted = model.create(draft)
             log("COMMIT invalid create rejected=\(!accepted && model.tasks.count == before)")
             model.errorMessage = nil
-            model.openInSheet(model.tasks.first(where: { $0.id == task.id }) ?? saved)
+            model.openFull(model.tasks.first(where: { $0.id == task.id }) ?? saved)
             try? await Task.sleep(for: .milliseconds(800))
-            if let sheet = window.attachedSheet {
-                capture(sheet, to: output.appending(path: "commit-sheet-dark.png"))
-            }
-            model.taskDraft = nil
+            capture(window, to: output.appending(path: "commit-sheet-dark.png"))
+            model.closeTaskPage()
             try? await Task.sleep(for: .milliseconds(300))
             model.defaults.set(CommitDestination.tavlane.rawValue, forKey: SettingKey.commitDestination)
             model.openCommit(projectID: project.id, id: id)

@@ -88,6 +88,14 @@ struct ContentView: View {
             }
         }
         .animation(Motion.popIn, value: model.isSearching)
+        .overlay {
+            if let draft = model.taskDraft {
+                NewTaskSheet(model: model, draft: draft)
+                    .id(draft.id)
+                    .transition(.pop)
+            }
+        }
+        .animation(Motion.popIn, value: model.taskDraft?.id)
         .onChange(of: accentSource, initial: true) { Accent.shared.project = accentSource.first.map { NSColor($0) } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
             isFullScreen = true
@@ -97,9 +105,6 @@ struct ContentView: View {
         }
         .sheet(item: $model.commitBeingViewed) { commit in
             CommitDetailSheet(commit: commit)
-        }
-        .sheet(item: $model.taskDraft) { draft in
-            NewTaskSheet(model: model, draft: draft)
         }
         .sheet(item: Binding(
             get: { model.taskAddingLink.map(LinkedTask.init) },
@@ -283,6 +288,18 @@ private struct PageCard: View {
             .animation(Motion.enter, value: model.showsTaskPage)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .animation(model.showsInspector ? Motion.panelIn : Motion.panelOut, value: model.showsInspector)
+            .overlay(alignment: .topTrailing) {
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .padding(.top, 44)
+                    .padding(.trailing, 190)
+                    .allowsHitTesting(false)
+                    .appKitPopover(
+                        isPresented: Binding(get: { model.handingOff != nil }, set: { if !$0 { model.handingOff = nil } }), arrowEdge: .bottom
+                    ) {
+                        if let request = model.handingOff { HandOffPanel(model: model, request: request) { model.handingOff = nil } }
+                    }
+            }
             .overlay(alignment: .bottom) { ToastHost(queue: model.toasts) }
             .background(Tone.page)
             .clipShape(card)

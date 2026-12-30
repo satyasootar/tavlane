@@ -212,6 +212,10 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Task") {
+            Button("Hand Off…") { model?.beginHandOff() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(model?.spaceProject == nil)
+            Divider()
             Button("Open Commit") {
                 if let task = selectedTask, let id = task.commitId { model?.openCommit(projectID: task.projectId, id: id) }
             }

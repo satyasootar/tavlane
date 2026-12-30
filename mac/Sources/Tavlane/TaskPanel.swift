@@ -78,6 +78,7 @@ struct TaskPanel: View {
             .buttonStyle(.plain)
             .help("Copy ID")
             Spacer()
+            HandOffButton(model: model, request: HandOffRequest(id: model.identifier(of: task)), kind: .quiet)
             Menu { TaskMenu(model: model, task: task) } label: { Image(systemName: "ellipsis") }
                 .menuControl(.quiet, icon: true)
                 .help("More")
