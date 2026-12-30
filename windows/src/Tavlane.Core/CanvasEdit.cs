@@ -47,6 +47,24 @@ public static class CanvasEdits
         return Math.Abs(x - at.X) <= reach && Math.Abs(y - at.Y) <= reach;
     });
 
+    /// What a flow's steps are: they have an arrow at each side that adds the next one.
+    public static bool HasNext(CanvasNode node) => node.Kind is "shape" or "task" or "text" or "table";
+
+    /// Where the arrow that adds the next step is, `away` from the middle of a side.
+    public static CanvasPoint NextAt(CanvasBox box, string side, double away)
+    {
+        var at = CanvasPlan.Anchor(box, side);
+        return side switch { "top" => new(at.X, at.Y - away), "bottom" => new(at.X, at.Y + away), "left" => new(at.X - away, at.Y), _ => new(at.X + away, at.Y) };
+    }
+
+    /// The side whose next-step arrow a point is on, or null.
+    public static string? Next(CanvasBox box, double x, double y, double away, double reach) => Handles.FirstOrDefault(side =>
+        NextAt(box, side, away) is var at && Math.Abs(x - at.X) <= reach && Math.Abs(y - at.Y) <= reach);
+
+    /// An arrow drawn between two steps of a flow has corners; between tables, and to or from a frame or a picture, it is a curve.
+    public static string Line(CanvasNode from, CanvasNode to) =>
+        from.Kind is "shape" or "task" && to.Kind is "shape" or "task" ? "elbow" : "";
+
     /// The row of a table at a height on the page, or -1 on its head and past its last row.
     public static int RowAt(CanvasNode node, double y)
     {
@@ -806,7 +824,9 @@ public sealed class CanvasEditor
     /// a diagram. One step to take back. It is selected, and answers with its id.
     public string? ConnectNew(string from, string side, CanvasPoint at, string group = "")
     {
-        var (width, height) = group.Length > 0 ? (164.0, 64.0) : (160.0, 104.0);
+        // Beside a frame it is a note about it; from a step it is the next step, in a diagram or not.
+        var note = group.Length == 0 && Board?.Nodes.FirstOrDefault(node => node.Id == from) is not { Kind: "shape" or "task" };
+        var (width, height) = !note ? (164.0, 64.0) : (160.0, 104.0);
         // The arrow arrives at the side it was drawn to: the point is the middle of that side.
         var (x, y) = side switch
         {
@@ -815,19 +835,135 @@ public sealed class CanvasEditor
             "bottom" => (at.X - width / 2, at.Y),
             _ => (at.X, at.Y - height / 2),
         };
-        return AddJoined(from, side, new CanvasBox(x, y, width, height), group, note: group.Length == 0);
+        return AddJoined(from, side, new CanvasBox(x, y, width, height), group, note);
     }
 
-    /// The next box of a flow, joined by an arrow: right of a shape, or under it, past what is there already.
-    public string? AddNext(string from, bool below)
+    /// Where the next step of a flow goes: at a side of a shape, as large as the step before, past what is there already.
+    public CanvasBox? NextBox(string from, string side)
     {
         if (Board?.Nodes.FirstOrDefault(node => node.Id == from) is not { } node) return null;
-        const double wide = 164, high = 64, gap = 24;
-        var box = below ? new CanvasBox(Math.Round(node.Box.MidX - wide / 2), node.Box.Bottom + 56, wide, high) : new CanvasBox(node.Box.Right + 80, Math.Round(node.Box.MidY - high / 2), wide, high);
-        var there = Board.Nodes.Where(other => other.Group == node.Group).ToList();
+        const double gap = 24;
+        var (wide, high) = CanvasEditor.ShapeOf(node) is "rectangle" or "rounded" && node.Kind == "shape" ? (node.Width, node.Height) : (164.0, 64.0);
+        var box = side switch
+        {
+            "left" => new CanvasBox(node.X - 80 - wide, Math.Round(node.Box.MidY - high / 2), wide, high),
+            "top" => new CanvasBox(Math.Round(node.Box.MidX - wide / 2), node.Y - 56 - high, wide, high),
+            "bottom" => new CanvasBox(Math.Round(node.Box.MidX - wide / 2), node.Box.Bottom + 56, wide, high),
+            _ => new CanvasBox(node.Box.Right + 80, Math.Round(node.Box.MidY - high / 2), wide, high),
+        };
+        var there = Board.Nodes.Where(other => other.Group == node.Group && other.Kind != "group").ToList();
         while (there.FirstOrDefault(other => other.Box.Grown(gap / 2).Touches(box)) is { } taken)
-            box = below ? box with { X = taken.Box.Right + gap } : box with { Y = taken.Box.Bottom + gap };
-        return AddJoined(from, below ? "bottom" : "right", box, node.Group, note: false);
+            box = side is "top" or "bottom" ? box with { X = taken.Box.Right + gap } : box with { Y = taken.Box.Bottom + gap };
+        return box;
+    }
+
+    /// The next step of a flow, joined by an arrow from a side.
+    public string? AddNext(string from, string side) =>
+        NextBox(from, side) is { } box && Board?.Nodes.FirstOrDefault(node => node.Id == from) is { } node ? AddJoined(from, side, box, node.Group, note: false) : null;
+
+    /// <summary>
+    /// Puts a step into an arrow: the arrow ends at it, and a new one goes on to where it went. `node` is a
+    /// shape let go on the arrow, at `at`; without one a new step is made. What follows moves on when there
+    /// is no room between. One step to take back; answers with the step's id.
+    /// </summary>
+    public string? Insert(string edgeId, string? node = null, CanvasPoint? at = null)
+    {
+        if (Board is not { } board || board.Edges.FirstOrDefault(edge => edge.Id == edgeId) is not { } arrow) return null;
+        var byId = CanvasPlan.ById(board.Nodes);
+        if (!byId.TryGetValue(arrow.From, out var from) || !byId.TryGetValue(arrow.To, out var to)) return null;
+        var given = node is not null ? byId.GetValueOrDefault(node) : null;
+        if (node is not null && (given is null || node == arrow.From || node == arrow.To)) return null;
+        var (leave, _) = CanvasPlan.Sides(arrow, from.Box, to.Box);
+        var middle = CanvasPlan.Middle(CanvasPlan.Route(arrow, from.Box, to.Box));
+        var (wide, high) = given is not null ? (given.Width, given.Height) : (164.0, 64.0);
+        var box = at is { } let ? new CanvasBox(let.X, let.Y, wide, high) : new CanvasBox(Math.Round(middle.X - wide / 2), Math.Round(middle.Y - high / 2), wide, high);
+        var id = node ?? CanvasEdits.FreshId(board, "n");
+        // Room for the step with an arrow at each side of it: else what comes after it moves on.
+        const double room = 40;
+        var (byX, byY) = (0.0, 0.0);
+        if (leave == "right" && to.X >= from.Box.Right && to.X - from.Box.Right < wide + 2 * room)
+        {
+            box = box with { X = from.Box.Right + room };
+            byX = Math.Round(box.Right + room - to.X);
+        }
+        else if (leave == "bottom" && to.Y >= from.Box.Bottom && to.Y - from.Box.Bottom < high + 2 * room)
+        {
+            box = box with { Y = from.Box.Bottom + room };
+            byY = Math.Round(box.Bottom + room - to.Y);
+        }
+        var after = new HashSet<string>();
+        if (byX != 0 || byY != 0)
+        {
+            var waiting = new Stack<string>([to.Id]);
+            while (waiting.TryPop(out var next))
+            {
+                if (next == from.Id || next == id || !after.Add(next)) continue;
+                // Only what lies further on: an arrow back to an earlier step doesn't take that along.
+                foreach (var edge in board.Edges.Where(edge => edge.From == next))
+                    if (byId.TryGetValue(edge.To, out var there) && (byX != 0 ? there.X >= to.X : there.Y >= to.Y)) waiting.Push(edge.To);
+            }
+        }
+        Dictionary<string, object?> Placed(CanvasNode one, double x, double y) => new() { ["id"] = one.Id, ["x"] = CanvasEdits.Whole(x), ["y"] = CanvasEdits.Whole(y) };
+        var moving = after.Select(one => byId[one]).ToList();
+        var places = moving.Select(one => Placed(one, one.X + byX, one.Y + byY)).ToList();
+        var were = moving.Select(one => Placed(one, one.X, one.Y)).ToList();
+        if (given is not null)
+        {
+            places.Add(Placed(given, box.X, box.Y));
+            were.Add(Placed(given, given.X, given.Y));
+        }
+        var inside = moving.Where(one => one.Group.Length > 0).Select(one => (one.Group, one.Box with { X = one.X + byX, Y = one.Y + byY }));
+        if (from.Group.Length > 0) inside = inside.Append((from.Group, box));
+        var (grown, back) = Grow(inside, after);
+        var onward = new Dictionary<string, object?>
+        {
+            ["id"] = CanvasEdits.FreshId(board, "e"), ["fromNode"] = id, ["toNode"] = arrow.To, ["line"] = arrow.Line, ["color"] = arrow.Color, ["toSide"] = arrow.ToSide, ["toEnd"] = arrow.ToEnd,
+        };
+        var call = Call(("add_edges", new[] { onward }), ("update_edges", new[] { new Dictionary<string, object?> { ["id"] = arrow.Id, ["toNode"] = id, ["toSide"] = null, ["toEnd"] = null } }));
+        var undo = Call(("update_edges", new[] { new Dictionary<string, object?> { ["id"] = arrow.Id, ["toNode"] = arrow.To, ["toSide"] = arrow.ToSide, ["toEnd"] = arrow.ToEnd } }));
+        if (given is null)
+        {
+            var made = new Dictionary<string, object?>
+            {
+                ["id"] = id, ["type"] = "shape", ["text"] = "", ["x"] = CanvasEdits.Whole(box.X), ["y"] = CanvasEdits.Whole(box.Y), ["width"] = CanvasEdits.Whole(wide), ["height"] = CanvasEdits.Whole(high),
+            };
+            if (from.Group.Length > 0) made["group"] = from.Group;
+            call["add_nodes"] = new[] { made };
+            undo["remove_nodes"] = new[] { id };
+        }
+        else
+        {
+            undo["remove_edges"] = new[] { onward["id"] };
+            if (given.Group != from.Group)
+            {
+                places[^1]["group"] = from.Group;
+                were[^1]["group"] = given.Group;
+            }
+        }
+        if (places.Count + grown.Count > 0) (call["update_nodes"], undo["update_nodes"]) = (places.Concat(grown).ToList(), were.Concat(back).ToList());
+        if (Do("Add a step", call, _ => undo) is null) return null;
+        Select(new[] { id });
+        return id;
+    }
+
+    /// Joins an end of an arrow to another node, or to another side of the same one.
+    public bool Reconnect(string edgeId, bool start, string node, string side = "")
+    {
+        if (Board?.Edges.FirstOrDefault(edge => edge.Id == edgeId) is not { } arrow) return false;
+        if (node == (start ? arrow.To : arrow.From)) return false;
+        var (end, at) = start ? ("fromNode", "fromSide") : ("toNode", "toSide");
+        var (wasNode, wasSide) = start ? (arrow.From, arrow.FromSide) : (arrow.To, arrow.ToSide);
+        if (wasNode == node && wasSide == side) return false;
+        Dictionary<string, object?> Of(string to, string by) => new() { ["id"] = arrow.Id, [end] = to, [at] = by };
+        return Do("Move arrow", Call(("update_edges", new[] { Of(node, side) })), _ => Call(("update_edges", new[] { Of(wasNode, wasSide) }))) is not null;
+    }
+
+    /// The selected arrow with corners ("elbow") or as a curve ("").
+    public bool SetLine(string line)
+    {
+        if (SelectedEdge is not { } id || Board?.Edges.FirstOrDefault(edge => edge.Id == id) is not { } arrow || arrow.Line == line) return false;
+        Dictionary<string, object?> Of(string value) => new() { ["id"] = id, ["line"] = value };
+        return Do("Change line", Call(("update_edges", new[] { Of(line) })), _ => Call(("update_edges", new[] { Of(arrow.Line) }))) is not null;
     }
 
     private string? AddJoined(string from, string side, CanvasBox box, string group, bool note)
@@ -842,6 +978,8 @@ public sealed class CanvasEditor
         if (group.Length > 0) node["group"] = group;
         if (note) node["color"] = "yellow";
         var arrow = new Dictionary<string, object?> { ["id"] = CanvasEdits.FreshId(board, "e"), ["fromNode"] = from, ["toNode"] = id, ["fromSide"] = side };
+        // A flow's arrows have corners.
+        if (!note && board.Nodes.FirstOrDefault(one => one.Id == from)?.Kind is "shape" or "task") arrow["line"] = "elbow";
         var (grown, back) = Grow([(group, box)], []);
         var call = Call(("add_nodes", new[] { node }), ("add_edges", new[] { arrow }));
         var undo = Call(("remove_nodes", new[] { id }));
@@ -853,13 +991,16 @@ public sealed class CanvasEditor
 
     /// Draws an arrow between two nodes and selects it; between tables a relation, whose ends the rows it
     /// was drawn between tell (see `CanvasEdits.Ends`).
-    public string? Connect(string from, string to, string fromSide = "", int fromRow = -1, int toRow = -1)
+    public string? Connect(string from, string to, string fromSide = "", int fromRow = -1, int toRow = -1, string toSide = "")
     {
         if (from == to) return null;
         var arrow = new Dictionary<string, object?> { ["fromNode"] = from, ["toNode"] = to };
         if (Board?.Nodes.FirstOrDefault(node => node.Id == from) is { } start && Board.Nodes.FirstOrDefault(node => node.Id == to) is { } end
             && CanvasEdits.Ends(start, fromRow, end, toRow) is { From.Length: > 0 } ends) (arrow["fromEnd"], arrow["toEnd"]) = (ends.From, ends.To);
+        if (Board?.Nodes.FirstOrDefault(node => node.Id == from) is { } one && Board.Nodes.FirstOrDefault(node => node.Id == to) is { } other
+            && CanvasEdits.Line(one, other) is { Length: > 0 } line) arrow["line"] = line;
         if (fromSide.Length > 0) arrow["fromSide"] = fromSide;
+        if (toSide.Length > 0) arrow["toSide"] = toSide;
         var written = Do("Add arrow", Call(("add_edges", new[] { arrow })), made => Call(("remove_edges", made.AddedEdges)));
         if (written?.AddedEdges.FirstOrDefault() is not { } id) return null;
         // Made again after an Undo, it keeps its id.

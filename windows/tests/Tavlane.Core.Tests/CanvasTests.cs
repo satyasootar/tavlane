@@ -160,7 +160,24 @@ public sealed class CanvasTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(new List<CanvasPoint> { new(50, 50), new(50, 175), new(70, 175), new(70, 300) }, CanvasPlan.Route(elbow, left, below));
         // One turn when it leaves sideways and arrives from above.
         var turn = new CanvasEdge { Line = "elbow", FromSide = "right", ToSide = "top" };
-        Assert.Equal(new List<CanvasPoint> { new(100, 25), new(70, 25), new(70, 300) }, CanvasPlan.Route(turn, left, below));
+        Assert.Equal(new List<CanvasPoint> { new(50, 50), new(50, 175), new(70, 175), new(70, 300) }, CanvasPlan.Route(new CanvasEdge { Line = "elbow", FromSide = "bottom" }, left, below));
+        var one = new CanvasEdge { Line = "elbow", FromSide = "right", ToSide = "top" };
+        Assert.Equal(new List<CanvasPoint> { new(100, 25), new(400, 25), new(400, 300) }, CanvasPlan.Route(one, left, new CanvasBox(350, 300, 100, 50)));
+        // Back to an earlier step, whichever sides it has: round the boxes, never through them.
+        foreach (var leave in CanvasEdits.Handles)
+        foreach (var arrive in CanvasEdits.Handles)
+        foreach (var (start, end) in new[] { (right, left), (left, right), (below, left), (left, below), (right, below) })
+        {
+            var round = CanvasPlan.Route(new CanvasEdge { Line = "elbow", FromSide = leave, ToSide = arrive }, start, end);
+            Assert.Equal((CanvasPlan.Anchor(start, leave), CanvasPlan.Anchor(end, arrive)), (round[0], round[^1]));
+            for (var index = 1; index < round.Count; index++)
+            {
+                var (a, b) = (round[index - 1], round[index]);
+                Assert.True(a.X == b.X || a.Y == b.Y, $"{leave} to {arrive}");
+                foreach (var box in new[] { start, end })
+                    Assert.False(Math.Max(a.X, b.X) > box.X && Math.Min(a.X, b.X) < box.Right && Math.Max(a.Y, b.Y) > box.Y && Math.Min(a.Y, b.Y) < box.Bottom, $"{leave} to {arrive} crosses a box");
+            }
+        }
         // Every part of an elbow runs along an axis.
         foreach (var route in new[] { CanvasPlan.Route(elbow, left, right), CanvasPlan.Route(elbow, right, below), CanvasPlan.Route(turn, left, below) })
         {
@@ -553,12 +570,38 @@ public sealed class CanvasTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("teal", Read(cart).Color);
 
         // The next box of a flow is joined to the last, right of it or under it, and never on another.
-        var next = editor.AddNext(table, below: false)!;
-        var after = editor.AddNext(table, below: false)!;
+        var next = editor.AddNext(table, "right")!;
+        var after = editor.AddNext(table, "right")!;
         Assert.True(Read(next).X >= Read(table).Box.Right + 80 && !Read(next).Box.Touches(Read(after).Box));
         Assert.Equal((table, next), (canvases.Open!.Edges.Single(edge => edge.To == next).From, canvases.Open!.Edges.Single(edge => edge.To == next).To));
-        Assert.Equal(next, editor.AddNext(next, below: true) is { } low ? canvases.Open!.Edges.Single(edge => edge.To == low).From : null);
+        Assert.Equal(next, editor.AddNext(next, "bottom") is { } low ? canvases.Open!.Edges.Single(edge => edge.To == low).From : null);
         Assert.Equal(Read(next).Box.Bottom + 56, Read(editor.Selection.Single()).Y);
+        // A step put into the arrow: it goes between, what follows makes room, and one Undo takes it out.
+        var into = canvases.Open!.Edges.Single(edge => edge.To == next).Id;
+        var (placed, arrows) = (Read(next).X, canvases.Open!.Edges.Count);
+        editor.Select(Array.Empty<string>());
+        var between = editor.Insert(into)!;
+        Assert.Equal((table, between), (canvases.Open!.Edges.Single(edge => edge.Id == into).From, canvases.Open!.Edges.Single(edge => edge.Id == into).To));
+        Assert.Equal(between, canvases.Open!.Edges.Single(edge => edge.To == next).From);
+        Assert.True(Read(next).X >= Read(between).Box.Right + 40 && Read(between).X >= Read(table).Box.Right + 40);
+        Assert.True(editor.Undo());
+        Assert.Equal((placed, arrows, next), (Read(next).X, canvases.Open!.Edges.Count, canvases.Open!.Edges.Single(edge => edge.Id == into).To));
+        // A shape that is there already goes in where it is let go; and an end of an arrow goes to another shape.
+        var loose = editor.AddAt("shape", 900, 900)!;
+        Assert.Equal(loose, editor.Insert(into, loose, new CanvasPoint(400, 420)));
+        Assert.Equal((loose, 420.0), (canvases.Open!.Edges.Single(edge => edge.Id == into).To, Read(loose).Y));
+        Assert.True(editor.Undo());
+        Assert.Equal((900.0, next), (Read(loose).X, canvases.Open!.Edges.Single(edge => edge.Id == into).To));
+        Assert.True(editor.Reconnect(into, start: false, loose, "left"));
+        Assert.Equal((loose, "left"), (canvases.Open!.Edges.Single(edge => edge.Id == into).To, canvases.Open!.Edges.Single(edge => edge.Id == into).ToSide));
+        Assert.False(editor.Reconnect(into, start: false, table));
+        Assert.True(editor.Undo());
+        Assert.Equal((next, ""), (canvases.Open!.Edges.Single(edge => edge.Id == into).To, canvases.Open!.Edges.Single(edge => edge.Id == into).ToSide));
+        editor.SelectedEdge = into;
+        Assert.True(editor.SetLine("elbow"));
+        Assert.True(editor.Undo());
+        editor.Select(new[] { loose });
+        Assert.True(editor.Delete());
         // Its ends, and the task a box stands for; each is one step back.
         editor.Select(Array.Empty<string>());
         editor.SelectedEdge = canvases.Open!.Edges.Single(edge => edge.To == next).Id;

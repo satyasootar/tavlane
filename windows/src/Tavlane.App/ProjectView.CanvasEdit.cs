@@ -21,10 +21,10 @@ namespace Tavlane.App;
 // and shows the drag while it lasts.
 public sealed partial class ProjectView
 {
-    private enum CanvasDragKind { Pan, Move, Resize, Connect, Marquee, Draw }
+    private enum CanvasDragKind { Pan, Move, Resize, Connect, Reconnect, Marquee, Draw }
 
     /// What the next press on the canvas makes. Any but Select goes back to it after one use, unless it is held (a double click).
-    private enum CanvasTool { Select, Shape, Text, Arrow, Table }
+    private enum CanvasTool { Select, Shape, Choice, Text, Arrow, Table }
 
     /// One press on the canvas, from the button going down to it coming up.
     private sealed class CanvasDragging
@@ -50,11 +50,23 @@ public sealed partial class ProjectView
         /// Connect: the row of a table a relation is drawn from, or -1.
         public int Row = -1;
         public CanvasPoint At;
+        /// Connect: it began on a side's dot or arrow, so a click there adds the next step.
+        public bool Next;
+        /// Reconnect: the arrow, and whether its start is held. Move: the arrow a shape would go into.
+        public string EdgeId = "";
+        public bool AtStart;
         /// Resize: the node's box so far. Marquee and Draw: the dragged box.
         public CanvasBox Box;
     }
 
     private CanvasEditor CanvasEdit => Model.Canvases.Editor;
+
+    /// How far outside a shape the arrows are that add the next step, and how large what takes the pointer is: pixels, whatever the zoom.
+    private const double CanvasNextAway = 24, CanvasNextReach = 11;
+    /// The side whose arrow the pointer is on: where the next step would go is drawn.
+    private string? canvasNextSide;
+    /// When a click opened a diagram: a double click that began before it isn't one on what is inside.
+    private long canvasEnteredAt;
 
     /// The one selected node, for what works on one: Tab, a comment, the resize corner.
     private string? canvasSelectedId
@@ -121,10 +133,8 @@ public sealed partial class ProjectView
             CanvasEndText(saves);
             entered = false;
             canvasFocus.Focus(FocusState.Programmatic);
-            if (!next || CanvasEdit.AddNext(box!, below: e.Key == VirtualKey.Tab) is not { } made) return;
-            CanvasAfterEdit();
-            if (canvasById.TryGetValue(made, out var added)) CanvasBringIntoView(added.Box);
-            CanvasBeginText(made);
+            if (!next ) return;
+            CanvasAddNext(box!, e.Key == VirtualKey.Tab ? "bottom" : "right");
         };
         canvasOverlay = new Canvas();
         canvasOverlay.Children.Add(canvasTextBox);
@@ -157,7 +167,8 @@ public sealed partial class ProjectView
         add.Click += (_, _) => CanvasShowAddMenu(add);
         canvasTools.Child = Ui.Popover(Ui.Row(2,
             Tool(CanvasTool.Select, LineIcon.Pointer, "Select", "V"),
-            Tool(CanvasTool.Shape, LineIcon.Rectangle, "Shape", "R"),
+            Tool(CanvasTool.Shape, LineIcon.Rectangle, "Step", "R").Id("canvas-tool-shape", "Step"),
+            Tool(CanvasTool.Choice, LineIcon.Diamond, "Choice", "D"),
             Tool(CanvasTool.Text, LineIcon.TextTool, "Text", "T"),
             Tool(CanvasTool.Arrow, LineIcon.Arrow, "Arrow", "A"),
             Tool(CanvasTool.Table, LineIcon.Table, "Table", "E"),
@@ -223,7 +234,8 @@ public sealed partial class ProjectView
         }
         var says = canvasTool switch
         {
-            CanvasTool.Shape => "Click where the shape goes",
+            CanvasTool.Shape => "Click where the step goes",
+            CanvasTool.Choice => "Click where the choice goes",
             CanvasTool.Text => "Click where the text goes",
             CanvasTool.Table => "Click where the table goes",
             CanvasTool.Arrow => canvasArrowFrom is null ? "Click where the arrow starts" : "Now click where the arrow ends",
@@ -305,6 +317,25 @@ public sealed partial class ProjectView
         CanvasBeginText(id);
     }
 
+    /// The next step of a flow, open for typing.
+    private void CanvasAddNext(string from, string side)
+    {
+        canvasNextSide = null;
+        if (CanvasEdit.AddNext(from, side) is not { } made) return;
+        CanvasAfterEdit();
+        if (canvasById.TryGetValue(made, out var added)) CanvasBringIntoView(added.Box);
+        CanvasBeginText(made);
+    }
+
+    /// A step in the middle of an arrow, open for typing.
+    private void CanvasInsert(string edge)
+    {
+        if (CanvasEdit.Insert(edge) is not { } made) return;
+        CanvasAfterEdit();
+        if (canvasById.TryGetValue(made, out var added)) CanvasBringIntoView(added.Box);
+        CanvasBeginText(made);
+    }
+
     /// Uses the tool that is picked at a point, or on a dragged box.
     private void CanvasUseTool(CanvasPoint? at, CanvasBox? drawn = null)
     {
@@ -312,7 +343,7 @@ public sealed partial class ProjectView
         // With the keyboard, into the diagram that is chosen.
         if (at is null && drawn is null && canvasLevel.Length == 0 && canvasSelectedId is { } chosen && canvasById.TryGetValue(chosen, out var frame) && frame.IsDiagram) canvasLevel = chosen;
         CanvasToolUsed();
-        CanvasPlaceNew(tool switch { CanvasTool.Table => "table", CanvasTool.Text => "text", _ => "shape" }, "", at, drawn);
+        CanvasPlaceNew(tool switch { CanvasTool.Table => "table", CanvasTool.Text => "text", _ => "shape" }, tool == CanvasTool.Choice ? "diamond" : "", at, drawn);
     }
 
     /// Image (I): a picked picture as a frame. A test run names the file in APP_PICK_FILE.
@@ -528,10 +559,10 @@ public sealed partial class ProjectView
         return drag.Kind == CanvasDragKind.Resize && drag.NodeId == node.Id ? drag.Box : node.Box;
     }
 
-    private void CanvasHover(string? id, int row = -1)
+    private void CanvasHover(string? id, int row = -1, string? next = null)
     {
-        if (canvasHoverId == id && canvasHoverRow == row) return;
-        (canvasHoverId, canvasHoverRow) = (id, row);
+        if (canvasHoverId == id && canvasHoverRow == row && canvasNextSide == next) return;
+        (canvasHoverId, canvasHoverRow, canvasNextSide) = (id, row, next);
         CanvasShowSelection();
     }
 
@@ -567,7 +598,7 @@ public sealed partial class ProjectView
         }
         var at = canvasView.ToCanvas(point.Position.X, point.Position.Y);
         drag.At = at;
-        if (canvasTool is CanvasTool.Shape or CanvasTool.Text or CanvasTool.Table)
+        if (canvasTool is CanvasTool.Shape or CanvasTool.Choice or CanvasTool.Text or CanvasTool.Table)
         {
             drag.Kind = CanvasDragKind.Draw;
             drag.Click = false;
@@ -586,16 +617,31 @@ public sealed partial class ProjectView
                 (drag.Kind, drag.NodeId, drag.Box) = (CanvasDragKind.Resize, selected[0].Id, selected[0].Box);
                 return;
             }
+            // The ends of the selected arrow go to another shape.
+            if (editor.SelectedEdge is { } held && CanvasEnds(held) is { } both)
+            {
+                foreach (var (start, end) in new[] { (true, both.From), (false, both.To) })
+                {
+                    if (Math.Abs(end.X - at.X) > reach || Math.Abs(end.Y - at.Y) > reach) continue;
+                    (drag.Kind, drag.EdgeId, drag.AtStart, drag.Click) = (CanvasDragKind.Reconnect, held, start, false);
+                    return;
+                }
+            }
             foreach (var one in new[] { selected.Count == 1 ? selected[0] : null, canvasHoverId is { } over ? canvasById.GetValueOrDefault(over) : null })
             {
                 if (one is null) continue;
+                if (CanvasEdits.HasNext(one) && CanvasEdits.Next(one.Box, at.X, at.Y, CanvasNextAway / canvasView.Scale, CanvasNextReach / canvasView.Scale) is { } on)
+                {
+                    (drag.Kind, drag.NodeId, drag.Side, drag.Next) = (CanvasDragKind.Connect, one.Id, on, true);
+                    return;
+                }
                 if (CanvasEdits.RowHandle(one, at.X, at.Y, reach) is { } end)
                 {
                     (drag.Kind, drag.NodeId, drag.Side, drag.Row) = (CanvasDragKind.Connect, one.Id, end.Side, end.Row);
                     return;
                 }
                 if (CanvasEdits.Handle(one.Box, at.X, at.Y, reach) is not { } side) continue;
-                (drag.Kind, drag.NodeId, drag.Side) = (CanvasDragKind.Connect, one.Id, side);
+                (drag.Kind, drag.NodeId, drag.Side, drag.Next) = (CanvasDragKind.Connect, one.Id, side, CanvasEdits.HasNext(one));
                 return;
             }
         }
@@ -646,9 +692,24 @@ public sealed partial class ProjectView
             // The handles of the frame under the pointer; they reach a little outside it.
             if (canvasEditing is not null || e.Pointer.PointerDeviceType == PointerDeviceType.Touch) return;
             var over = canvasView.ToCanvas(screen.X, screen.Y);
+            // What the selected shape and the one under the pointer show beside them: on the way out to an arrow the shape stays the one.
+            var pointed = CanvasNodeAt(screen);
+            foreach (var id in new[] { canvasSelectedId, canvasHoverId })
+            {
+                if (id is null || canvasTool != CanvasTool.Select || !canvasById.TryGetValue(id, out var near) || !CanvasEdits.HasNext(near)) continue;
+                if (CanvasEdits.Next(near.Box, over.X, over.Y, CanvasNextAway / canvasView.Scale, CanvasNextReach / canvasView.Scale) is { } side)
+                {
+                    CanvasHover(id, -1, side);
+                    return;
+                }
+                if (id == canvasHoverId && pointed is null && near.Box.Grown((CanvasNextAway + CanvasNextReach) / canvasView.Scale).Holds(over.X, over.Y))
+                {
+                    CanvasHover(id);
+                    return;
+                }
+            }
             if (canvasHoverId is { } last && canvasById.TryGetValue(last, out var was)
                 && (CanvasEdits.Handle(was.Box, over.X, over.Y, 10 / canvasView.Scale) is not null || CanvasEdits.RowHandle(was, over.X, over.Y, 10 / canvasView.Scale)?.Row == canvasHoverRow)) return;
-            var pointed = CanvasNodeAt(screen);
             CanvasHover(pointed?.Id, pointed is null ? -1 : CanvasEdits.RowAt(pointed, over.Y));
             return;
         }
@@ -679,7 +740,7 @@ public sealed partial class ProjectView
                     sized.Element.Height = drag.Box.Height;
                 }
                 break;
-            case CanvasDragKind.Connect:
+            case CanvasDragKind.Connect or CanvasDragKind.Reconnect:
                 drag.At = at;
                 break;
             case CanvasDragKind.Marquee or CanvasDragKind.Draw:
@@ -715,6 +776,19 @@ public sealed partial class ProjectView
         (drag.Dx, drag.Dy) = (Math.Round(dx), Math.Round(dy));
         drag.Join = canvasLevel.Length == 0 && CanvasEdit.Selected().All(node => node.Joins)
             ? CanvasEdits.Joining(board.Nodes, drag.Around with { X = drag.Around.X + drag.Dx, Y = drag.Around.Y + drag.Dy }, drag.Ids) : "";
+        // One step that no arrow touches yet, held with its middle on an arrow, goes into it.
+        drag.EdgeId = "";
+        if (drag.Ids.Count == 1 && CanvasEdit.Selected() is [{ Kind: "shape" or "task" } one] && board.Edges.All(edge => edge.From != one.Id && edge.To != one.Id)
+            && CanvasEdits.EdgeAt(board, canvasById, one.Box.MidX + drag.Dx, one.Box.MidY + drag.Dy, 14 / canvasView.Scale) is { } into) drag.EdgeId = into.Id;
+    }
+
+    /// Where the drawn arrow starts and ends.
+    private (CanvasPoint From, CanvasPoint To)? CanvasEnds(string id)
+    {
+        if (canvasBoard?.Edges.FirstOrDefault(edge => edge.Id == id) is not { } edge
+            || !canvasById.TryGetValue(edge.From, out var from) || !canvasById.TryGetValue(edge.To, out var to)) return null;
+        var route = CanvasPlan.Route(edge, CanvasBoxNow(from), CanvasBoxNow(to));
+        return (route[0], route[^1]);
     }
 
     /// Moves what is held by its Translation alone: nothing is laid out until it is let go.
@@ -748,7 +822,20 @@ public sealed partial class ProjectView
                 CanvasUseTool(drag.At);
                 return;
             }
-            if (drag.PressedId is { } pressed) editor.Select(new[] { pressed });
+            if (drag.Next)
+            {
+                CanvasAddNext(drag.NodeId, drag.Side);
+                return;
+            }
+            // A click on a diagram that is chosen already opens it, at the shape under the pointer.
+            if (drag.PressedId is { } frame && canvasTool == CanvasTool.Select && editor.Selection.Count == 1 && canvasById.GetValueOrDefault(frame) is { IsDiagram: true })
+            {
+                canvasLevel = frame;
+                canvasEnteredAt = Environment.TickCount64;
+                editor.Select(CanvasNodeAt(drag.Start) is { } inside && inside.Id != frame ? new[] { inside.Id } : Array.Empty<string>());
+                CanvasSay("Editing the diagram. The arrows beside a step add the next one. Escape leaves it.");
+            }
+            else if (drag.PressedId is { } pressed) editor.Select(new[] { pressed });
             else if (drag.Click && drag.Kind == CanvasDragKind.Marquee) editor.Select(Array.Empty<string>());
         }
         else if (canvasBoard is { } board)
@@ -763,6 +850,12 @@ public sealed partial class ProjectView
                 case CanvasDragKind.Move when choosing:
                     // Let go over the pages: on one it goes there, beside them it stays.
                     if (page is not null) CanvasMoveTo(page);
+                    break;
+                case CanvasDragKind.Move when drag.EdgeId.Length > 0 && canvasById.TryGetValue(drag.Ids.First(), out var step):
+                    editor.Insert(drag.EdgeId, step.Id, new CanvasPoint(step.X + drag.Dx, step.Y + drag.Dy));
+                    break;
+                case CanvasDragKind.Reconnect:
+                    if (CanvasTargetAt(board, drag.At) is { } goes) editor.Reconnect(drag.EdgeId, drag.AtStart, goes.Id, CanvasSideAt(goes, drag.At));
                     break;
                 case CanvasDragKind.Move:
                     var to = drag.Ids.Where(canvasById.ContainsKey).ToDictionary(id => id, id => new CanvasPoint(canvasById[id].X + drag.Dx, canvasById[id].Y + drag.Dy));
@@ -786,15 +879,20 @@ public sealed partial class ProjectView
         if (drag.Moved) CanvasDrawEdges();
     }
 
+    /// What an arrow let go at a point would join.
+    private CanvasNode? CanvasTargetAt(CanvasBoard board, CanvasPoint at) =>
+        CanvasPlan.Hit(board.Nodes, at.X, at.Y) is { } hit && hit.Id != canvasLevel ? CanvasPlan.At(hit, canvasLevel, canvasById) : null;
+
+    /// The side an arrow is let go on: the dot under the pointer, or none, and then the arrow finds its own.
+    private string CanvasSideAt(CanvasNode node, CanvasPoint at) => node.IsFrame ? "" : CanvasEdits.Handle(node.Box, at.X, at.Y, 14 / canvasView.Scale) ?? "";
+
     /// An arrow let go on a node joins it; on empty space it makes the next one there, open for typing.
     private void CanvasDropArrow(CanvasBoard board, CanvasDragging drag)
     {
         if (!canvasById.TryGetValue(drag.NodeId, out var from)) return;
-        var hit = CanvasPlan.Hit(board.Nodes, drag.At.X, drag.At.Y);
-        var to = hit is null || hit.Id == canvasLevel ? null : CanvasPlan.At(hit, canvasLevel, canvasById);
-        if (to is not null)
+        if (CanvasTargetAt(board, drag.At) is { } to)
         {
-            if (to.Id != from.Id) CanvasEdit.Connect(from.Id, to.Id, drag.Side, drag.Row, CanvasEdits.RowAt(to, drag.At.Y));
+            if (to.Id != from.Id) CanvasEdit.Connect(from.Id, to.Id, drag.Side, drag.Row, CanvasEdits.RowAt(to, drag.At.Y), CanvasSideAt(to, drag.At));
             CanvasToolUsed();
             CanvasAfterEdit();
             return;
@@ -841,7 +939,7 @@ public sealed partial class ProjectView
     /// panel, a shape's text, an arrow's label. On empty space it adds a text there.
     private void CanvasDoubleTapped(Point screen)
     {
-        if (canvasBoard is not { } board || canvasTool != CanvasTool.Select) return;
+        if (canvasBoard is not { } board || canvasTool != CanvasTool.Select || canvasEditing is not null) return;
         var at = canvasView.ToCanvas(screen.X, screen.Y);
         // The first step, or table, of a diagram with nothing in it.
         var blank = CanvasNodeAt(screen) is { IsDiagram: true } pressed ? pressed : canvasById.GetValueOrDefault(canvasLevel);
@@ -852,6 +950,8 @@ public sealed partial class ProjectView
         }
         else if (CanvasNodeAt(screen) is { } node) CanvasOpenNode(node);
         else if (CanvasEdits.EdgeAt(board, canvasById, at.X, at.Y, 6 / canvasView.Scale) is { } edge) CanvasBeginLabel(edge);
+        // The first click of the two opened the diagram: nothing is added in its empty part.
+        else if (Environment.TickCount64 - canvasEnteredAt < 700) return;
         else CanvasPlaceNew("text", "", at);
     }
 
@@ -914,11 +1014,16 @@ public sealed partial class ProjectView
             case VirtualKey.V when ctrl && !shift: _ = CanvasPaste(); return true;
             case VirtualKey.V when tools: CanvasPickTool(CanvasTool.Select); return true;
             case VirtualKey.R when tools: CanvasPickTool(CanvasTool.Shape); return true;
+            case VirtualKey.D when tools: CanvasPickTool(CanvasTool.Choice); return true;
             case VirtualKey.T when tools: CanvasPickTool(CanvasTool.Text); return true;
             case VirtualKey.A when tools: CanvasPickTool(CanvasTool.Arrow); return true;
             case VirtualKey.E when tools: CanvasPickTool(CanvasTool.Table); return true;
             case VirtualKey.I when tools: _ = CanvasPickImage(); return true;
             case VirtualKey.Delete or VirtualKey.Back when !ctrl && (has || editor.SelectedEdge is not null): editor.Delete(); return true;
+            // Ctrl with an arrow key adds the next step that way.
+            case VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down when ctrl && canvasSelectedId is { } step1 && canvasById.TryGetValue(step1, out var last) && CanvasEdits.HasNext(last):
+                CanvasAddNext(step1, key switch { VirtualKey.Left => "left", VirtualKey.Up => "top", VirtualKey.Down => "bottom", _ => "right" });
+                return true;
             case VirtualKey.Left when !ctrl && has: editor.Nudge(-step, 0); return true;
             case VirtualKey.Right when !ctrl && has: editor.Nudge(step, 0); return true;
             case VirtualKey.Up when !ctrl && has: editor.Nudge(0, -step); return true;
@@ -996,6 +1101,28 @@ public sealed partial class ProjectView
                 Place(new Ellipse { Width = 11 * pixel, Height = 11 * pixel, Fill = Ui.Raised, Stroke = Ui.Accent, StrokeThickness = 2 * pixel }, anchor.X - 5.5 * pixel, anchor.Y - 5.5 * pixel);
             }
         }
+        // An arrow at each side, a little outside: a click adds the next step there.
+        void Next(CanvasNode node, CanvasBox box)
+        {
+            if (canvasTool != CanvasTool.Select || canvasDrag is { Moved: true } || canvasDetail == CanvasDetail.Boxes || !CanvasEdits.HasNext(node)) return;
+            foreach (var side in CanvasEdits.Handles)
+            {
+                var on = node.Id == canvasHoverId && side == canvasNextSide;
+                var at = CanvasEdits.NextAt(box, side, CanvasNextAway * pixel);
+                var size = 20 * pixel;
+                Place(new Border
+                {
+                    Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = on ? Ui.Accent : Ui.Raised, BorderBrush = on ? Ui.Accent : Ui.StrongLine, BorderThickness = new Thickness(pixel),
+                    Child = new Viewbox
+                    {
+                        Width = 12 * pixel, Height = 12 * pixel,
+                        Child = Ui.Icon(side switch { "left" => LineIcon.ChevronLeft, "top" => LineIcon.ChevronUp, "bottom" => LineIcon.ChevronDown, _ => LineIcon.ChevronRight }, 16, on ? Ui.PageBackground : Ui.TextSecondary),
+                    },
+                }, at.X - size / 2, at.Y - size / 2);
+                if (!on || CanvasEdit.NextBox(node.Id, side) is not { } ghost) continue;
+                Place(new Rectangle { Width = ghost.Width, Height = ghost.Height, RadiusX = 8, RadiusY = 8, Stroke = Ui.Accent, StrokeThickness = 1.5 * pixel, StrokeDashArray = new DoubleCollection { 4, 3 }, Opacity = 0.7 }, ghost.X, ghost.Y);
+            }
+        }
         var dragging = canvasDrag is { Moved: true };
         // The diagram that is open, and the one a held shape would join.
         if (canvasLevel.Length > 0 && canvasById.TryGetValue(canvasLevel, out var open)) Ring(CanvasBoxNow(open), Ui.TextTertiary, 1);
@@ -1005,12 +1132,14 @@ public sealed partial class ProjectView
         {
             Ring(hover.Box, Ui.TextTertiary, 1);
             if (canvasTool == CanvasTool.Select) Handles(hover, hover.Box);
+            Next(hover, hover.Box);
         }
         foreach (var node in nodes) Ring(CanvasBoxNow(node), Ui.Accent, 2);
         if (nodes.Count == 1 && canvasDrag is not { Moved: true, Kind: CanvasDragKind.Move })
         {
             var box = CanvasBoxNow(nodes[0]);
             Handles(nodes[0], box);
+            Next(nodes[0], box);
             // The corner that resizes.
             Place(new Border { Width = 10 * pixel, Height = 10 * pixel, Background = Ui.Accent, BorderBrush = Ui.Raised, BorderThickness = new Thickness(1.5 * pixel), CornerRadius = new CornerRadius(2 * pixel) },
                 box.Right - 5 * pixel, box.Bottom - 5 * pixel);
@@ -1021,6 +1150,9 @@ public sealed partial class ProjectView
             var corners = new PointCollection();
             foreach (var corner in CanvasPlan.Route(arrow, CanvasBoxNow(from), CanvasBoxNow(to))) corners.Add(new Point(corner.X, corner.Y));
             canvasSelectionLayer.Children.Add(new Polyline { Points = corners, Stroke = Ui.Accent, StrokeThickness = 4 * pixel, Opacity = 0.55, StrokeLineJoin = PenLineJoin.Round });
+            // Its two ends can be dragged to another shape.
+            foreach (var end in new[] { corners[0], corners[^1] })
+                Place(new Ellipse { Width = 11 * pixel, Height = 11 * pixel, Fill = Ui.Accent, Stroke = Ui.Raised, StrokeThickness = 2 * pixel }, end.X - 5.5 * pixel, end.Y - 5.5 * pixel);
         }
         if (canvasDrag is { Kind: CanvasDragKind.Connect, Moved: true } connecting && canvasById.TryGetValue(connecting.NodeId, out var start))
         {
@@ -1033,8 +1165,28 @@ public sealed partial class ProjectView
             var geometry = new PathGeometry();
             geometry.Figures.Add(figure);
             canvasSelectionLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = Ui.Accent, StrokeThickness = 2 * pixel });
-            if (CanvasPlan.Hit(board.Nodes, connecting.At.X, connecting.At.Y) is { } under && under.Id != canvasLevel
-                && CanvasPlan.At(under, canvasLevel, canvasById) is var target && target.Id != start.Id) Ring(target.Box, Ui.Accent, 2);
+            if (CanvasTargetAt(board, connecting.At) is { } target && target.Id != start.Id)
+            {
+                Ring(target.Box, Ui.Accent, 2);
+                if (!target.IsFrame) Handles(target, target.Box);
+            }
+        }
+        if (canvasDrag is { Kind: CanvasDragKind.Reconnect, Moved: true } pulling && CanvasEnds(pulling.EdgeId) is { } both)
+        {
+            var still = pulling.AtStart ? both.To : both.From;
+            canvasSelectionLayer.Children.Add(new Line { X1 = still.X, Y1 = still.Y, X2 = pulling.At.X, Y2 = pulling.At.Y, Stroke = Ui.Accent, StrokeThickness = 2 * pixel, StrokeDashArray = new DoubleCollection { 4, 3 } });
+            if (CanvasTargetAt(board, pulling.At) is { } goes)
+            {
+                Ring(goes.Box, Ui.Accent, 2);
+                if (!goes.IsFrame) Handles(goes, goes.Box);
+            }
+        }
+        if (canvasDrag is { Kind: CanvasDragKind.Move, Moved: true, EdgeId.Length: > 0 } dropping && board.Edges.FirstOrDefault(edge => edge.Id == dropping.EdgeId) is { } takes
+            && canvasById.TryGetValue(takes.From, out var before) && canvasById.TryGetValue(takes.To, out var behind))
+        {
+            var way = new PointCollection();
+            foreach (var corner in CanvasPlan.Route(takes, before.Box, behind.Box)) way.Add(new Point(corner.X, corner.Y));
+            canvasSelectionLayer.Children.Add(new Polyline { Points = way, Stroke = Ui.Accent, StrokeThickness = 3 * pixel, StrokeLineJoin = PenLineJoin.Round });
         }
         if (canvasDrag is { Kind: CanvasDragKind.Marquee or CanvasDragKind.Draw, Moved: true } marquee)
         {
@@ -1146,6 +1298,10 @@ public sealed partial class ProjectView
             var edge = canvasBoard?.Edges.FirstOrDefault(one => one.Id == CanvasEdit.SelectedEdge);
             var (starts, ends) = (edge?.FromEnd is { Length: > 0 } from ? from : "none", edge?.ToEnd is { Length: > 0 } to ? to : "arrow");
             return Ui.Row(0, colors, line,
+                edge is null || canvasById.GetValueOrDefault(edge.From) is not { IsFrame: false } || canvasById.GetValueOrDefault(edge.To) is not { IsFrame: false } ? null
+                    : Ui.IconButton(LineIcon.Plus, "Add a step here", () => CanvasInsert(edge.Id)).Id("canvas-arrow-insert", "Add a step here"),
+                Menu(LineIcon.Return, "Line", "canvas-line", () => Ui.Menu(new[] { ("Corners", "elbow"), ("Curve", "") }.Select(kind =>
+                    (MenuFlyoutItemBase)Ui.Radio(kind.Item1, "canvas-line", (edge?.Line ?? "") == kind.Item2, () => Edit(() => CanvasEdit.SetLine(kind.Item2))).Id($"canvas-line-{(kind.Item2.Length > 0 ? kind.Item2 : "curve")}")).ToArray())),
                 Ui.IconButton(LineIcon.TextTool, "Label", () => { if (edge is not null) CanvasBeginLabel(edge); }, "Enter").Id("canvas-arrow-label", "Label"),
                 Menu(LineIcon.Arrow, "Ends", "canvas-ends", () => Ui.Menu(new[]
                 {
@@ -1204,9 +1360,10 @@ public sealed partial class ProjectView
         var top = canvasView.ToScreen(box.X, box.Y);
         var bottom = canvasView.ToScreen(box.Right, box.Bottom);
         var (width, height) = (canvasSurface.ActualWidth, canvasSurface.ActualHeight);
-        var under = bottom.Y + 8;
+        // Past the arrows that add the next step.
+        var under = bottom.Y + (nodes.Count == 1 && CanvasEdits.HasNext(nodes[0]) ? CanvasNextAway + 18 : 8);
         // Over a frame its name comes first.
-        var over = top.Y - size.Height - (nodes.Any(node => node.IsFrame) ? 30 : 10);
+        var over = top.Y - size.Height - (nodes.Any(node => node.IsFrame) ? 30 : nodes.Count == 1 && CanvasEdits.HasNext(nodes[0]) ? CanvasNextAway + 20 : 10);
         var frame = nodes.Count == 1 && nodes[0].IsFrame;
         var y = frame ? under + size.Height <= height - tools ? under : over : over >= 8 ? over : under;
         bar.Translation = new Vector3((float)Math.Round(Math.Clamp((top.X + bottom.X - size.Width) / 2, 8, Math.Max(8, width - size.Width - 8))),

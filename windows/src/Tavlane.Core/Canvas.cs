@@ -482,20 +482,101 @@ public static class CanvasPlan
             points.Add(b);
             return points;
         }
-        if (Sideways(leave) && Sideways(arrive))
+        // Straight ahead, or with one step across half way.
+        var (outX, outY) = Out(leave);
+        var (inX, inY) = Out(arrive);
+        if (outX == -inX && outY == -inY && (b.X - a.X) * outX + (b.Y - a.Y) * outY > 0)
         {
-            if (a.Y == b.Y) return new() { a, b };
-            var middle = (a.X + b.X) / 2;
-            return new() { a, new(middle, a.Y), new(middle, b.Y), b };
-        }
-        if (!Sideways(leave) && !Sideways(arrive))
-        {
+            if (Sideways(leave))
+            {
+                if (a.Y == b.Y) return new() { a, b };
+                var middle = (a.X + b.X) / 2;
+                return new() { a, new(middle, a.Y), new(middle, b.Y), b };
+            }
             if (a.X == b.X) return new() { a, b };
-            var middle = (a.Y + b.Y) / 2;
-            return new() { a, new(a.X, middle), new(b.X, middle), b };
+            var half = (a.Y + b.Y) / 2;
+            return new() { a, new(a.X, half), new(b.X, half), b };
         }
-        // One turn: along the leaving side's axis first.
-        return Sideways(leave) ? new() { a, new(b.X, a.Y), b } : new() { a, new(a.X, b.Y), b };
+        // One turn, when that goes on the way it leaves and comes in from outside.
+        if (Sideways(leave) != Sideways(arrive))
+        {
+            var turn = Sideways(leave) ? new CanvasPoint(b.X, a.Y) : new CanvasPoint(a.X, b.Y);
+            if ((turn.X - a.X) * outX + (turn.Y - a.Y) * outY >= Stub && (turn.X - b.X) * inX + (turn.Y - b.Y) * inY >= Stub) return new() { a, turn, b };
+        }
+        return Around(a, leave, b, arrive, from, to);
+    }
+
+    /// How far an arrow with corners goes straight out of a shape before it turns.
+    private const double Stub = 20;
+
+    private static (int X, int Y) Out(string side) => side switch { "left" => (-1, 0), "top" => (0, -1), "bottom" => (0, 1), _ => (1, 0) };
+
+    /// The way round for an arrow that can't go straight there, such as one back to an earlier step: the
+    /// shortest with the fewest corners, along lines beside and between the two boxes and never through them.
+    private static List<CanvasPoint> Around(CanvasPoint a, string leave, CanvasPoint b, string arrive, CanvasBox from, CanvasBox to)
+    {
+        var (first, last) = (Out(leave), Out(arrive));
+        var start = new CanvasPoint(a.X + first.X * Stub, a.Y + first.Y * Stub);
+        var end = new CanvasPoint(b.X + last.X * Stub, b.Y + last.Y * Stub);
+        // Lines between two boxes that are close lie half way, so the arrow isn't drawn along an edge.
+        double[] xs = new[] { start.X, end.X, from.X - Stub, from.Right + Stub, to.X - Stub, to.Right + Stub, (from.Right + to.X) / 2, (to.Right + from.X) / 2 }.Distinct().Order().ToArray();
+        double[] ys = new[] { start.Y, end.Y, from.Y - Stub, from.Bottom + Stub, to.Y - Stub, to.Bottom + Stub, (from.Bottom + to.Y) / 2, (to.Bottom + from.Y) / 2 }.Distinct().Order().ToArray();
+        static bool Crosses(CanvasBox box, double x1, double y1, double x2, double y2) =>
+            Math.Max(x1, x2) > box.X && Math.Min(x1, x2) < box.Right && Math.Max(y1, y2) > box.Y && Math.Min(y1, y2) < box.Bottom;
+        (int Dx, int Dy)[] ways = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+        // Dijkstra over the crossings of these lines, with the way it came in, since a corner has a price.
+        var best = new Dictionary<(int X, int Y, int Way), double>();
+        var before = new Dictionary<(int X, int Y, int Way), (int X, int Y, int Way)>();
+        var queue = new PriorityQueue<(int X, int Y, int Way), double>();
+        var begins = (Array.IndexOf(xs, start.X), Array.IndexOf(ys, start.Y), Array.IndexOf(ways, first));
+        best[begins] = 0;
+        queue.Enqueue(begins, 0);
+        while (queue.TryDequeue(out var at, out var cost))
+        {
+            if (cost > best[at]) continue;
+            if (xs[at.X] == end.X && ys[at.Y] == end.Y)
+            {
+                var points = new List<CanvasPoint> { b, end };
+                for (var step = at; ; step = before[step])
+                {
+                    points.Add(new(xs[step.X], ys[step.Y]));
+                    if (!before.ContainsKey(step)) break;
+                }
+                points.Add(a);
+                points.Reverse();
+                return Straightened(points);
+            }
+            for (var way = 0; way < ways.Length; way++)
+            {
+                var (dx, dy) = ways[way];
+                // Never back the way it came.
+                if (dx == -ways[at.Way].Dx && dy == -ways[at.Way].Dy) continue;
+                var (x, y) = (at.X + dx, at.Y + dy);
+                if (x < 0 || y < 0 || x >= xs.Length || y >= ys.Length) continue;
+                if (Crosses(from, xs[at.X], ys[at.Y], xs[x], ys[y]) || Crosses(to, xs[at.X], ys[at.Y], xs[x], ys[y])) continue;
+                var arrives = xs[x] == end.X && ys[y] == end.Y && (dx, dy) != (-last.X, -last.Y);
+                var next = cost + Math.Abs(xs[x] - xs[at.X]) + Math.Abs(ys[y] - ys[at.Y]) + (way == at.Way ? 0 : 40) + (arrives ? 40 : 0);
+                if (best.TryGetValue((x, y, way), out var known) && known <= next) continue;
+                best[(x, y, way)] = next;
+                before[(x, y, way)] = at;
+                queue.Enqueue((x, y, way), next);
+            }
+        }
+        // The boxes overlap so that nothing is free: straight there.
+        return Straightened(Sideways(leave) ? new() { a, new(b.X, a.Y), b } : new() { a, new(a.X, b.Y), b });
+    }
+
+    /// Without the points that lie on a straight part.
+    private static List<CanvasPoint> Straightened(List<CanvasPoint> points)
+    {
+        var kept = new List<CanvasPoint>();
+        foreach (var point in points)
+        {
+            if (kept.Count > 0 && kept[^1] == point) continue;
+            if (kept.Count > 1 && ((kept[^1].X == point.X && kept[^2].X == point.X) || (kept[^1].Y == point.Y && kept[^2].Y == point.Y))) kept[^1] = point;
+            else kept.Add(point);
+        }
+        return kept;
     }
 
     /// The three corners of the head of an arrow that ends at `tip` coming from `before`.
