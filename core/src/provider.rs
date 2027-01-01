@@ -25,6 +25,7 @@ pub const UNKNOWN: Provider = Provider { id: "agent", name: "Agent" };
 const PROVIDERS: &[(Provider, &[&str])] = &[
     (Provider { id: "claude", name: "Claude" }, &["claude", "anthropic"]),
     (Provider { id: "openai", name: "OpenAI" }, &["codex", "gpt", "chatgpt", "openai"]),
+    (Provider { id: "antigravity", name: "Antigravity" }, &["antigravity", "agy"]),
     (Provider { id: "gemini", name: "Gemini" }, &["gemini", "google", "jules"]),
     (Provider { id: "deepseek", name: "DeepSeek" }, &["deepseek"]),
     (Provider { id: "grok", name: "Grok" }, &["grok", "xai"]),
@@ -32,6 +33,8 @@ const PROVIDERS: &[(Provider, &[&str])] = &[
     (Provider { id: "qwen", name: "Qwen" }, &["qwen"]),
     (Provider { id: "copilot", name: "GitHub Copilot" }, &["copilot", "github-copilot"]),
     (Provider { id: "cursor", name: "Cursor" }, &["cursor"]),
+    (Provider { id: "opencode", name: "OpenCode" }, &["opencode"]),
+    (Provider { id: "kiro", name: "Kiro" }, &["kiro"]),
 ];
 
 /// The provider an actor name stands for, whatever its case.
@@ -79,6 +82,12 @@ mod tests {
         assert_eq!(provider("Claude-Code").name, "Claude");
         assert_eq!(provider("CODEX").name, "OpenAI");
         assert_eq!(provider("github-copilot").id, "copilot");
+        // What the tools send as `clientInfo.name`.
+        assert_eq!(provider("antigravity-client").id, "antigravity");
+        assert_eq!(provider("google").id, "gemini");
+        assert_eq!(provider("opencode").id, "opencode");
+        assert_eq!(provider("openai").id, "openai");
+        assert_eq!(provider("Kiro CLI").id, "kiro");
         // By the start of the name, on purpose.
         assert_eq!(provider("claudette").id, "claude");
         // Not by a name inside it.
@@ -97,6 +106,9 @@ mod tests {
         assert!(matches("claude-code", "Claude-Code"));
         assert!(matches("codex", "openai"));
         assert!(matches("codex", "gpt"));
+        assert!(matches("antigravity-client", "antigravity") && !matches("antigravity-client", "gemini"));
+        assert!(matches("opencode", "OpenCode") && !matches("opencode", "openai"));
+        assert!(matches("Kiro CLI", "kiro"));
         assert!(matches("copilot-agent", "GitHub Copilot"));
         assert!(!matches("codex", "claude"));
         assert!(matches("my-bot", "my-bot"));

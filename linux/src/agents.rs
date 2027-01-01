@@ -23,7 +23,7 @@ pub struct Tool {
 
 const ONCE: &str = "Run it once in a terminal.";
 
-pub const TOOLS: [Tool; 9] = [
+pub const TOOLS: [Tool; 11] = [
     Tool {
         id: "claude",
         name: "Claude Code",
@@ -47,6 +47,14 @@ pub const TOOLS: [Tool; 9] = [
         help: ONCE,
         set_up: |command| format!("gemini mcp add tavlane \"{command}\" mcp"),
         file: ("", ".gemini", "settings.json"),
+    },
+    Tool {
+        id: "antigravity",
+        name: "Antigravity",
+        letter: "A",
+        help: "Paste it into .gemini/config/mcp_config.json in your home folder.",
+        set_up: servers,
+        file: ("", ".gemini/config", "mcp_config.json"),
     },
     Tool {
         id: "cursor",
@@ -89,7 +97,7 @@ pub const TOOLS: [Tool; 9] = [
         id: "opencode",
         name: "OpenCode",
         letter: "O",
-        help: "Paste it into opencode.json in .config/opencode in your home folder.",
+        help: "Paste it into opencode.json or opencode.jsonc in .config/opencode in your home folder.",
         set_up: |command| {
             let command = Value::from(command);
             format!(
@@ -97,6 +105,14 @@ pub const TOOLS: [Tool; 9] = [
             )
         },
         file: ("XDG_CONFIG_HOME", ".config", "opencode/opencode.json"),
+    },
+    Tool {
+        id: "kiro",
+        name: "Kiro",
+        letter: "K",
+        help: "Paste it into .kiro/settings/mcp.json in your home folder.",
+        set_up: servers,
+        file: ("", ".kiro/settings", "mcp.json"),
     },
     Tool {
         id: "qwen",
@@ -130,7 +146,12 @@ impl Tool {
     fn has(&self, home: &Path, env: impl Fn(&str) -> Option<String>) -> bool {
         let (variable, usual, file) = self.file;
         let folder = env(variable).filter(|set| !variable.is_empty() && !set.is_empty());
-        let file = folder.map_or(home.join(usual), PathBuf::from).join(file);
+        let mut file = folder.map_or(home.join(usual), PathBuf::from).join(file);
+        // OpenCode reads either name; the one with comments wins where both are.
+        let commented = file.with_extension("jsonc");
+        if self.id == "opencode" && commented.exists() {
+            file = commented;
+        }
         let Ok(text) = std::fs::read_to_string(file) else { return false };
         if self.id == "codex" {
             return text.lines().any(|line| line.trim_start().starts_with("[mcp_servers.") && named(line));
@@ -289,6 +310,19 @@ mod tests {
         write(".codex/config.toml", "[mcp_servers.tavlane]\ncommand = \"x\"\n");
         assert!(tool("codex").has(&home, none));
         write(".config/opencode/opencode.json", "{ // mine\n \"mcp\": { \"tavlane\": {} } }");
+        assert!(tool("opencode").has(&home, none));
+        for (id, file) in [("antigravity", ".gemini/config/mcp_config.json"), ("kiro", ".kiro/settings/mcp.json")] {
+            assert!(!tool(id).has(&home, none));
+            for other in ["", r#"{"mcpServers": {"github": {}}}"#] {
+                write(file, other);
+                assert!(!tool(id).has(&home, none));
+            }
+            write(file, &servers("/my apps/tavlane"));
+            assert!(tool(id).has(&home, none));
+        }
+        write(".config/opencode/opencode.jsonc", r#"{"mcp": {"other": {}}}"#);
+        assert!(!tool("opencode").has(&home, none));
+        write(".config/opencode/opencode.jsonc", "{ // mine\n \"mcp\": { \"servers\": { \"tavlane\": {} } } }");
         assert!(tool("opencode").has(&home, none));
         let elsewhere = home.join("other").to_string_lossy().into_owned();
         assert!(!tool("codex").has(&home, |name| (name == "CODEX_HOME").then(|| elsewhere.clone())));

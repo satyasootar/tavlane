@@ -423,7 +423,10 @@ public static class AgentSetUp
             "qwen" => Path.Combine(home, ".qwen", "settings.json"),
             "copilot" => Path.Combine(home, ".copilot", "mcp-config.json"),
             "windsurf" => Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"),
-            "opencode" => Path.Combine(In("XDG_CONFIG_HOME", ".config"), "opencode", "opencode.json"),
+            // Either name; opencode.jsonc wins where both are.
+            "opencode" => Path.Combine(In("XDG_CONFIG_HOME", ".config"), "opencode", "opencode.jsonc") is var commented && File.Exists(commented) ? commented : Path.ChangeExtension(commented, ".json"),
+            "antigravity" => Path.Combine(home, ".gemini", "config", "mcp_config.json"),
+            "kiro" => Path.Combine(home, ".kiro", "settings", "mcp.json"),
             "vscode" => Path.Combine(In("APPDATA", Path.Combine("AppData", "Roaming")), "Code", "User", "mcp.json"),
             "claude-desktop" => Path.Combine(In("APPDATA", Path.Combine("AppData", "Roaming")), "Claude", "claude_desktop_config.json"),
             _ => Path.Combine(home, ".cursor", "mcp.json"),

@@ -113,7 +113,7 @@ const fn tool(at: usize, words: &'static str) -> Entry {
 }
 
 /// Every setting, once, in the order the page shows them. Names and help are the Windows app's.
-pub const ENTRIES: [Entry; 43] = [
+pub const ENTRIES: [Entry; 45] = [
     entry(
         Is::Launch,
         Pane::General,
@@ -271,12 +271,14 @@ pub const ENTRIES: [Entry; 43] = [
     tool(0, "mcp server agent anthropic set-up setup test check works"),
     tool(1, "openai mcp server agent set-up setup test"),
     tool(2, "google mcp server agent set-up setup test"),
-    tool(3, "json mcp server agent set-up setup test"),
-    tool(4, "github copilot visual studio code json mcp server agent set-up setup test"),
-    tool(5, "github mcp server agent set-up setup test"),
-    tool(6, "codeium cascade json mcp server agent set-up setup test"),
-    tool(7, "json mcp server agent set-up setup test"),
-    tool(8, "alibaba mcp server agent set-up setup test"),
+    tool(3, "google agy json mcp server agent set-up setup test"),
+    tool(4, "json mcp server agent set-up setup test"),
+    tool(5, "github copilot visual studio code json mcp server agent set-up setup test"),
+    tool(6, "github mcp server agent set-up setup test"),
+    tool(7, "codeium cascade json mcp server agent set-up setup test"),
+    tool(8, "json mcp server agent set-up setup test"),
+    tool(9, "aws amazon json mcp server agent set-up setup test"),
+    tool(10, "alibaba mcp server agent set-up setup test"),
     entry(
         Is::Instructions,
         Pane::Agents,

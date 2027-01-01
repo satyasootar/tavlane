@@ -31,6 +31,17 @@ public static class AgentMarks
     private const string OpenAiBlossom = "M 22.2819 9.8211 a 5.9847 5.9847 0 0 0 -.5157 -4.9108 6.0462 6.0462 0 0 0 -6.5098 -2.9 A 6.0651 6.0651 0 0 0 4.9807 4.1818 a 5.9847 5.9847 0 0 0 -3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001 A 5.9847 5.9847 0 0 0 13.2599 24 a 6.0557 6.0557 0 0 0 5.7718 -4.2058 5.9894 5.9894 0 0 0 3.9977 -2.9001 6.0557 6.0557 0 0 0 -.7475 -7.0729 z m -9.022 12.6081 a 4.4755 4.4755 0 0 1 -2.8764 -1.0408 l .1419 -.0804 4.7783 -2.7582 a .7948 .7948 0 0 0 .3927 -.6813 v -6.7369 l 2.02 1.1686 a .071 .071 0 0 1 .038 .052 v 5.5826 a 4.504 4.504 0 0 1 -4.4945 4.4944 z m -9.6607 -4.1254 a 4.4708 4.4708 0 0 1 -.5346 -3.0137 l .142 .0852 4.783 2.7582 a .7712 .7712 0 0 0 .7806 0 l 5.8428 -3.3685 v 2.3324 a .0804 .0804 0 0 1 -.0332 .0615 L 9.74 19.9502 a 4.4992 4.4992 0 0 1 -6.1408 -1.6464 z M 2.3408 7.8956 a 4.485 4.485 0 0 1 2.3655 -1.9728 V 11.6 a .7664 .7664 0 0 0 .3879 .6765 l 5.8144 3.3543 -2.0201 1.1685 a .0757 .0757 0 0 1 -.071 0 l -4.8303 -2.7865 A 4.504 4.504 0 0 1 2.3408 7.872 z m 16.5963 3.8558 L 13.1038 8.364 15.1192 7.2 a .0757 .0757 0 0 1 .071 0 l 4.8303 2.7913 a 4.4944 4.4944 0 0 1 -.6765 8.1042 v -5.6772 a .79 .79 0 0 0 -.407 -.667 z m 2.0107 -3.0231 l -.142 -.0852 -4.7735 -2.7818 a .7759 .7759 0 0 0 -.7854 0 L 9.409 9.2297 V 6.8974 a .0662 .0662 0 0 1 .0284 -.0615 l 4.8303 -2.7866 a 4.4992 4.4992 0 0 1 6.6802 4.66 z M 8.3065 12.863 l -2.02 -1.1638 a .0804 .0804 0 0 1 -.038 -.0567 V 6.0742 a 4.4992 4.4992 0 0 1 7.3757 -3.4537 l -.142 .0805 L 8.704 5.459 a .7948 .7948 0 0 0 -.3927 .6813 z m 1.0976 -2.3654 l 2.602 -1.4998 2.6069 1.4998 v 2.9994 l -2.5974 1.4997 -2.6067 -1.4997 Z";
     private const string GeminiStar = "M 11.04 19.32 Q 12 21.51 12 24 q 0 -2.49 .93 -4.68 .96 -2.19 2.58 -3.81 t 3.81 -2.55 Q 21.51 12 24 12 q -2.49 0 -4.68 -.93 a 12.3 12.3 0 0 1 -3.81 -2.58 12.3 12.3 0 0 1 -2.58 -3.81 Q 12 2.49 12 0 q 0 2.49 -.96 4.68 -.93 2.19 -2.55 3.81 a 12.3 12.3 0 0 1 -3.81 2.58 Q 2.49 12 0 12 q 2.49 0 4.68 .96 2.19 .93 3.81 2.55 t 2.55 3.81";
 
+    // Antigravity's icon in one color: the path of https://antigravity.google/assets/brand/logos/antigravity-symbol-one-color.svg,
+    // which https://antigravity.google/press offers in black and in white (taken 2026-12-31), 207 by 207.
+    private const string AntigravityIcon = "M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.598 21.7824 61.2722 130.83 20.3793 170.484C5.50921 185.354 21.6185 189.071 31.532 181.636C69.9465 155.614 67.4681 109.764 103.404 109.764C139.34 109.764 136.862 155.614 175.277 181.636Z";
+
+    // OpenCode's logo: the two paths of opencode-logo-light-square.svg and opencode-logo-dark-square.svg from
+    // https://opencode.ai/brand (taken 2026-12-31), 240 by 300. The page says to keep its two tones and its shape.
+    private const string OpenCodeFrame = "M180 60H60V240H180V60ZM240 300H0V0H240V300Z";
+    private const string OpenCodeInside = "M180 240H60V120H180V240Z";
+
+    // Kiro has a letter tile: https://aws.amazon.com/trademark-guidelines/ asks for a licence to use its logo.
+
     // Mistral AI's mark: the ten rectangles of https://mistral.ai/favicon.svg (taken 2026-12-23), a
     // 183 by 183 file: x, y, width, height, fill. https://mistral.ai/brand offers the same mark as
     // PNG only, and says not to deform or recolor it and to use one color on a busy background.
@@ -53,7 +64,8 @@ public static class AgentMarks
         // The square of the file that holds the mark: its left, top, and side.
         var (left, top, side) = providerId switch
         {
-            "cursor" => (388.395, 395.0, 190.0), "mistral" => (10.0, 9.5, 164.0), "claude" or "openai" or "gemini" => (0.0, 0.0, 24.0), _ => (0, 0, 0),
+            "cursor" => (388.395, 395.0, 190.0), "mistral" => (10.0, 9.5, 164.0), "claude" or "openai" or "gemini" => (0.0, 0.0, 24.0),
+            "antigravity" => (0.0, 0.0, 207.0), "opencode" => (-30.0, 0.0, 300.0), _ => (0, 0, 0),
         };
         if (side == 0) return null;
         var canvas = new Canvas { Width = side, Height = side };
@@ -67,9 +79,16 @@ public static class AgentMarks
         var (path, fill) = providerId switch
         {
             "cursor" => (CursorCube, null), "claude" => (ClaudeSpark, "#D97757"), "openai" => (OpenAiBlossom, null), "gemini" => (GeminiStar, "#4796E3"),
+            "antigravity" => (AntigravityIcon, null),
             _ => (null, (string?)null),
         };
-        if (path is not null)
+        if (providerId == "opencode")
+        {
+            var dark = Ui.IsDark;
+            foreach (var (part, tone) in new[] { (OpenCodeInside, dark ? "#4B4B4B" : "#D2D2D2"), (OpenCodeFrame, dark ? "#EEEEEE" : "#1F1F1F") })
+                Add(new Microsoft.UI.Xaml.Shapes.Path { Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), part), Fill = Ui.HexBrush(tone) }, 0, 0);
+        }
+        else if (path is not null)
         {
             Add(new Microsoft.UI.Xaml.Shapes.Path
             {
@@ -97,6 +116,7 @@ public static class AgentMarks
         "qwen" => ("Q", "purple"),
         "copilot" => ("Co", "#6E7781"),
         "cursor" => ("Cu", "teal"),
+        "kiro" => ("K", "purple"),
         _ => ("?", "#737373"),
     };
 

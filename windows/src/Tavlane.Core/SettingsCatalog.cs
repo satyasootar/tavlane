@@ -177,6 +177,10 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         "mcpGemini", SettingsTab.Agents, "Gemini CLI", ConnectSection,
         Keywords: "google mcp server agent clipboard set-up setup test",
         Help: "Run it once in a terminal.");
+    public static readonly SettingEntry McpAntigravity = new(
+        "mcpAntigravity", SettingsTab.Agents, "Antigravity", ConnectSection,
+        Keywords: "google agy json mcp server agent clipboard set-up setup test",
+        Help: "Paste it into .gemini\\config\\mcp_config.json in your user folder.");
     public static readonly SettingEntry McpJson = new(
         "mcpJson", SettingsTab.Agents, "Cursor and others", ConnectSection,
         Keywords: "json mcp server agent clipboard set-up setup test",
@@ -200,7 +204,11 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
     public static readonly SettingEntry McpOpenCode = new(
         "mcpOpenCode", SettingsTab.Agents, "OpenCode", ConnectSection,
         Keywords: "json mcp server agent clipboard set-up setup test",
-        Help: "Paste it into opencode.json in .config\\opencode in your user folder.");
+        Help: "Paste it into opencode.json or opencode.jsonc in .config\\opencode in your user folder.");
+    public static readonly SettingEntry McpKiro = new(
+        "mcpKiro", SettingsTab.Agents, "Kiro", ConnectSection,
+        Keywords: "aws amazon json mcp server agent clipboard set-up setup test",
+        Help: "Paste it into .kiro\\settings\\mcp.json in your user folder.");
     public static readonly SettingEntry McpQwen = new(
         "mcpQwen", SettingsTab.Agents, "Qwen Code", ConnectSection,
         Keywords: "alibaba mcp server agent clipboard set-up setup test",
@@ -257,7 +265,7 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
             LaunchPage, ConfirmDeletes, CheckForUpdates, SidebarAutoHides, SwipeBetweenProjects, SidebarShowsPlanning, SidebarShowsUpNext,
             Appearance, Accent, Density, ThemeTint, PageFrame, PageFrameWidth, PageCornerRadius, PageFrameInFullScreen, TintedOverlays, Animations,
             NewTaskPosition, CardStyle, CardsShow, ShowBacklogColumn, DoneDisplay, DoneWindow,
-            CommandPath, CopyMcpCommand, McpWsl, McpCodex, McpGemini, McpJson, McpVsCode, McpCopilot, McpClaudeDesktop, McpWindsurf, McpOpenCode, McpQwen, AgentInstructions, AgentAccess,
+            CommandPath, CopyMcpCommand, McpWsl, McpCodex, McpGemini, McpAntigravity, McpJson, McpVsCode, McpCopilot, McpClaudeDesktop, McpWindsurf, McpOpenCode, McpKiro, McpQwen, AgentInstructions, AgentAccess,
             DataFile, Export, Import, PrototypeData, ResourceUse, DiskUse, AutomaticBackups, LastBackup,
             Version, WhatsNew, Privacy, SourceCode, Report, Licences,
         })

@@ -671,6 +671,19 @@ public class AppIconTests
         Write("AppData/Roaming/Code/User/mcp.json", McpCommand.VsCode(@"C:\apps\tavlane.exe"));
         Write("AppData/Roaming/Claude/claude_desktop_config.json", McpCommand.Json(@"C:\apps\tavlane.exe"));
         Assert.All(new[] { "qwen", "copilot", "windsurf", "opencode", "vscode", "claude-desktop" }, tool => Assert.True(AgentSetUp.IsSetUp(tool, home)));
+        // Antigravity and Kiro: missing, empty, another server only, then what Copy set-up gives.
+        foreach (var (tool, file) in new[] { ("antigravity", ".gemini/config/mcp_config.json"), ("kiro", ".kiro/settings/mcp.json") })
+        {
+            Assert.False(AgentSetUp.IsSetUp(tool, home));
+            foreach (var other in new[] { "", @"{""mcpServers"":{""github"":{}}}" }) { Write(file, other); Assert.False(AgentSetUp.IsSetUp(tool, home)); }
+            Write(file, McpCommand.Json(@"C:\my apps\tavlane.exe"));
+            Assert.True(AgentSetUp.IsSetUp(tool, home));
+        }
+        // OpenCode reads opencode.jsonc too, comments and all.
+        Write(".config/opencode/opencode.jsonc", "{ // mine\n \"mcp\": { \"other\": {} } }");
+        Assert.False(AgentSetUp.IsSetUp("opencode", home));
+        Write(".config/opencode/opencode.jsonc", "{ // mine\n \"mcp\": { \"servers\": { \"tavlane\": {} } }, }");
+        Assert.True(AgentSetUp.IsSetUp("opencode", home));
         Assert.False(AgentSetUp.IsSetUp("claude", home, name => name == "CLAUDE_CONFIG_DIR" ? Path.Combine(home, "other") : null));
     }
 

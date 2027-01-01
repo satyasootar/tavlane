@@ -27,6 +27,13 @@ final class AgentToolsTests: XCTestCase {
         XCTAssertTrue(try has("codex"))
         try write(".config/opencode/opencode.json", "{ // mine\n \"mcp\": { \"tavlane\": {} } }")
         XCTAssertTrue(try has("opencode"))
+        for (id, file) in [("antigravity", ".gemini/config/mcp_config.json"), ("kiro", ".kiro/settings/mcp.json")] {
+            XCTAssertFalse(try has(id))
+            try write(file, try tool(id).setUp(command: "/my apps/tavlane"))
+            XCTAssertTrue(try has(id))
+        }
+        try write(".config/opencode/opencode.jsonc", #"{"mcp": {"other": {}}}"#)
+        XCTAssertFalse(try has("opencode"))
         XCTAssertFalse(try has("codex", ["CODEX_HOME": home.appending(path: "other").path(percentEncoded: false)]))
     }
 

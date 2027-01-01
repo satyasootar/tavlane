@@ -188,7 +188,7 @@ public sealed class SettingsPage
         }
         // Whose logos the app shows; the licence files say the rest.
         if (tab == SettingsTab.About)
-            column.Children.Add(Ui.Text("The Cursor and Mistral AI logos belong to their owners. They only name the agent that did the work.", 12, null, Ui.TextTertiary, wrap: true).Margin(0, 16, 0, 0));
+            column.Children.Add(Ui.Text("The Claude, OpenAI, Gemini, Antigravity, Cursor, OpenCode and Mistral AI logos belong to their owners. They only name the agent that did the work.", 12, null, Ui.TextTertiary, wrap: true).Margin(0, 16, 0, 0));
     }
 
     /// A sentence under a group's title.
@@ -650,12 +650,14 @@ public sealed class SettingsPage
             "mcpWsl" => ("", "wsl", "claude", _ => McpCommand.Wsl(CommandPath.ForWsl)),
             "mcpCodex" => ("codex", "codex", "codex", McpCommand.Codex),
             "mcpGemini" => ("gemini", "gemini", "gemini", McpCommand.Gemini),
+            "mcpAntigravity" => ("antigravity", "antigravity", "antigravity", McpCommand.Json),
             "mcpJson" => ("cursor", "json", "cursor", McpCommand.Json),
             "mcpVsCode" => ("vscode", "vscode", "vscode", McpCommand.VsCode),
             "mcpCopilot" => ("copilot", "copilot", "copilot", McpCommand.Copilot),
             "mcpClaudeDesktop" => ("claude-desktop", "claude-desktop", "claude", McpCommand.Json),
             "mcpWindsurf" => ("windsurf", "windsurf", "windsurf", McpCommand.Json),
             "mcpOpenCode" => ("opencode", "opencode", "opencode", McpCommand.OpenCode),
+            "mcpKiro" => ("kiro", "kiro", "kiro", McpCommand.Json),
             "mcpQwen" => ("qwen", "qwen", "qwen", McpCommand.Qwen),
             _ => throw new InvalidOperationException($"No control for the setting {entry.Id}"),
         };

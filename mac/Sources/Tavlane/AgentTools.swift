@@ -15,14 +15,18 @@ nonisolated struct AgentTool: Identifiable, Sendable {
         AgentTool(id: "claude", name: "Claude Code", help: once, file: ("CLAUDE_CONFIG_DIR", "", ".claude.json")),
         AgentTool(id: "codex", name: "Codex", help: once, file: ("CODEX_HOME", ".codex", "config.toml")),
         AgentTool(id: "gemini", name: "Gemini CLI", help: once, file: ("", ".gemini", "settings.json")),
+        AgentTool(id: "antigravity", name: "Antigravity", help: "Paste it into .gemini/config/mcp_config.json in your home folder.",
+                  file: ("", ".gemini/config", "mcp_config.json")),
         AgentTool(id: "cursor", name: "Cursor and others", help: "Paste it into the tool's mcp.json.", file: ("", ".cursor", "mcp.json")),
         AgentTool(id: "vscode", name: "VS Code", help: "Run MCP: Open User Configuration in VS Code and paste it there.",
                   file: ("", "Library/Application Support/Code/User", "mcp.json")),
         AgentTool(id: "copilot", name: "Copilot CLI", help: once, file: ("", ".copilot", "mcp-config.json")),
         AgentTool(id: "windsurf", name: "Windsurf", help: "Paste it into .codeium/windsurf/mcp_config.json in your home folder.",
                   file: ("", ".codeium/windsurf", "mcp_config.json")),
-        AgentTool(id: "opencode", name: "OpenCode", help: "Paste it into opencode.json in .config/opencode in your home folder.",
+        AgentTool(id: "opencode", name: "OpenCode", help: "Paste it into opencode.json or opencode.jsonc in .config/opencode in your home folder.",
                   file: ("XDG_CONFIG_HOME", ".config", "opencode/opencode.json")),
+        AgentTool(id: "kiro", name: "Kiro", help: "Paste it into .kiro/settings/mcp.json in your home folder.",
+                  file: ("", ".kiro/settings", "mcp.json")),
         AgentTool(id: "qwen", name: "Qwen Code", help: once, file: ("", ".qwen", "settings.json")),
     ]
 
@@ -35,7 +39,7 @@ nonisolated struct AgentTool: Identifiable, Sendable {
         case "vscode": "{\n  \"servers\": {\n    \"tavlane\": {\n      \"type\": \"stdio\",\n      \"command\": \(quoted),\n      \"args\": [\"mcp\"]\n    }\n  }\n}"
         case "opencode":
             "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"mcp\": {\n    \"tavlane\": {\n      \"type\": \"local\",\n      \"command\": [\(quoted), \"mcp\"]\n    }\n  }\n}"
-        case "cursor", "windsurf": "{\n  \"mcpServers\": {\n    \"tavlane\": {\n      \"command\": \(quoted),\n      \"args\": [\"mcp\"]\n    }\n  }\n}"
+        case "antigravity", "cursor", "kiro", "windsurf": "{\n  \"mcpServers\": {\n    \"tavlane\": {\n      \"command\": \(quoted),\n      \"args\": [\"mcp\"]\n    }\n  }\n}"
         default: "\(id) mcp add tavlane -- \(quoted) mcp"
         }
     }
@@ -44,7 +48,11 @@ nonisolated struct AgentTool: Identifiable, Sendable {
     func isSetUp(home: URL = FileManager.default.homeDirectoryForCurrentUser, environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         let set = file.variable.isEmpty ? nil : environment[file.variable].flatMap { $0.isEmpty ? nil : URL(filePath: $0) }
         let folder = set ?? (file.folder.isEmpty ? home : home.appending(path: file.folder))
-        guard let text = try? String(contentsOf: folder.appending(path: file.name), encoding: .utf8) else { return false }
+        var at = folder.appending(path: file.name)
+        // OpenCode reads either name; the one with comments wins where both are.
+        let commented = at.deletingPathExtension().appendingPathExtension("jsonc")
+        if id == "opencode", FileManager.default.fileExists(atPath: commented.path(percentEncoded: false)) { at = commented }
+        guard let text = try? String(contentsOf: at, encoding: .utf8) else { return false }
         if id == "codex" {
             return text.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("[mcp_servers.") && Self.names(String($0)) }
         }

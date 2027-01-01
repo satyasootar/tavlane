@@ -346,7 +346,8 @@ public class ModelTests
     public void EachDoneLaneFoldsOnItsOwn()
     {
         using var temp = new TempStore(seeded: true);
-        var model = temp.Model(AppSettings.InMemory());
+        var file = Path.Combine(temp.Folder, "settings.json");
+        var model = temp.Model(AppSettings.Load(file));
         model.Destination = Destination.Project(model.Projects[0].Id);
         model.CreateLane("Cancelled", TaskStatus.Done);
         var done = model.BoardLanes.Where(lane => lane.Status == TaskStatus.Done).ToList();
@@ -359,6 +360,10 @@ public class ModelTests
         model.SetLaneFolded(done[1], false);
         model.SetLaneFolded(done[0], true);
         Assert.Equal(new[] { true, false }, Folded());
+        // After a restart each is as it was left.
+        var again = temp.Model(AppSettings.Load(file));
+        again.Destination = Destination.Project(model.Projects[0].Id);
+        Assert.Equal(new[] { true, false }, done.Select(again.IsLaneFolded).ToArray());
 
         // The command folds both while one is open, then opens both.
         Assert.True(model.IsDoneOpen);
