@@ -3626,7 +3626,9 @@ button.co-add[data-pressed] {
   margin: 0;
 }
 .install .command {
+  justify-self: end;
   min-width: 0;
+  max-width: 100%;
   margin: 0;
 }
 .install + .fine {
@@ -4302,6 +4304,7 @@ button.co-add[data-pressed] {
   .install article > :last-child {
     grid-column: 1 / -1;
     justify-content: flex-start;
+    justify-self: start;
     margin-top: 12px;
   }
 }

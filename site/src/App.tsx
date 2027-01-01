@@ -40,7 +40,7 @@ const Logo = ({ path, size = 20 }: { path: string; size?: number }) => (
 // Under the footer's brand. One without an address is drawn, and is no link yet.
 const SOCIAL: [name: string, path: string, url: string][] = [
   ['GitHub', GITHUB, REPO],
-  ['Instagram', INSTAGRAM, ''],
+  ['Instagram', INSTAGRAM, 'https://www.instagram.com/satyasootar'],
   ['X', X, 'https://x.com/satyasootar'],
   ['LinkedIn', LINKEDIN, 'https://www.linkedin.com/in/satyaprangyasootar/'],
 ]

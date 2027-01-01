@@ -241,7 +241,7 @@ Bugs, ideas, and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) s
 
 ## Privacy
 
-No account, no analytics, no tracking. [PRIVACY.md](PRIVACY.md) says what is kept where, and when the app goes online.
+The app has no account, no analytics, and no tracking. [PRIVACY.md](PRIVACY.md) says what is kept where, and when the app goes online.
 
 ## License
 

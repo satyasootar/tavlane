@@ -1,4 +1,9 @@
 // What the docs page does by itself: Copy on code, a link on each heading, and the contents that follow the reader.
+import { inject } from '@vercel/analytics'
+
+// Counts the visit, as <Analytics /> does on the home page. The privacy page says so (PRIVACY.md, privacy.html).
+inject()
+
 const contents = document.querySelector<HTMLDetailsElement>('.contents')!
 const small = matchMedia('(max-width: 900px)')
 const fold = () => (contents.open = !small.matches)

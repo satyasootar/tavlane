@@ -1,9 +1,9 @@
 # Privacy
 
-Last changed: 30 December 2026
+Last changed: 1 January 2027
 
-Tavlane collects nothing about you. There is no account, no analytics, no advertising, and no crash
-reporting. Your projects stay in files on your own computer. This text covers the Tavlane apps, the
+The Tavlane app collects nothing about you. It has no account, no analytics, no advertising, and no crash
+reporting. Your projects stay in files on your own computer. The website counts its visits, without cookies. This text covers the Tavlane apps, the
 `tavlane` command, and the website.
 
 ## What Tavlane keeps, and where
@@ -50,13 +50,17 @@ Tavlane leaves the folder where it is, so your projects are still there if you i
 
 ## The website
 
-The website sets no cookies, uses no browser storage, and has no analytics. Its fonts and scripts come from
-the site itself. The company that hosts it (Vercel) and GitHub, where the downloads are, see your IP
+The website sets no cookies and uses no browser storage. Its home and docs pages count visits with
+[Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy): the page, the time, the page you came from, your
+country, region, and city, and the kind of device, system, and browser. This is used for totals only and isn't tied to your name or IP
+address. To count a visitor once, Vercel makes a code from the request and discards it after 24 hours.
+
+The site's fonts and scripts come from the site itself. The company that hosts it (Vercel) and GitHub, where the downloads are, see your IP
 address when you visit, as every web server does.
 
 ## Children
 
-Tavlane collects no personal information from anyone, children included.
+The app collects no personal information from anyone, children included, and the website counts visits only as described above.
 
 ## Changes and questions
 
