@@ -601,7 +601,7 @@ impl Page {
             &row,
             0.0,
             move || Some(id.clone()),
-            move || {
+            move |_| {
                 now(&begun).inspect(|page| drop(page.held.replace(Some(held.clone()))));
             },
             move || {

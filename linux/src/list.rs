@@ -307,7 +307,7 @@ fn line(app: &A, slot: &Rc<Slot>) -> Rc<Line> {
     let own = Rc::downgrade(slot);
     let id = move || own.upgrade().and_then(|slot| slot.task());
     let (a, of) = (app.clone(), id.clone());
-    let begin = move || {
+    let begin = move |_| {
         if let Some(task) = of().and_then(|id| a.task(&id)) {
             a.drag.replace(Some(board::Drag::row(&task)));
         }

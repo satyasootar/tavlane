@@ -508,9 +508,12 @@ pub fn glyph(g: Glyph, size: i32) -> gtk::DrawingArea {
 
 /// Another drawing in the same place.
 pub fn set_glyph(area: &gtk::DrawingArea, g: Glyph) {
-    area.set_draw_func(move |area, cr, w, _| {
+    area.set_draw_func(move |area, cr, w, h| {
         let fg = area.color();
-        cr.scale(w as f64 / 16.0, w as f64 / 16.0);
+        // In the middle of its place, which a button can make wider than the drawing.
+        let size = w.min(h) as f64;
+        cr.translate((w as f64 - size) / 2.0, (h as f64 - size) / 2.0);
+        cr.scale(size / 16.0, size / 16.0);
         cr.set_line_width(1.4);
         cr.set_line_cap(cairo::LineCap::Round);
         cr.set_line_join(cairo::LineJoin::Round);

@@ -99,6 +99,8 @@ pub struct Drag {
     lane: String,
     group: Option<Rc<Group>>,
     height: i32,
+    /// How far under its top edge the card is held.
+    hold: f64,
     keys: bool,
     card: Option<gtk::Box>,
     at: Option<(Rc<Place>, usize)>,
@@ -112,6 +114,7 @@ impl Drag {
             lane: task.lane_id.clone(),
             group: None,
             height: 0,
+            hold: 0.0,
             keys: false,
             card: None,
             at: None,
@@ -274,12 +277,13 @@ pub fn lifted(widget: &impl IsA<gtk::Widget>, turn: f32) -> Option<gdk::Paintabl
     snapshot.to_paintable(Some(&graphene::Size::new(w * 1.02 + 2.0 * ROOM, h * 1.02 + 2.0 * ROOM)))
 }
 
-/// `lifted`, held where the widget was pressed. Runs `begin` once the drag is on, and `end` as it ends.
+/// `lifted`, held where the widget was pressed. Runs `begin` once the drag is on, with how far
+/// under its top edge it is held, and `end` as it ends.
 pub fn drags(
     widget: &gtk::Box,
     turn: f32,
     id: impl Fn() -> Option<String> + 'static,
-    begin: impl Fn() + 'static,
+    begin: impl Fn(f64) + 'static,
     end: impl Fn() + 'static,
 ) {
     let drag = gtk::DragSource::new();
@@ -291,15 +295,39 @@ pub fn drags(
         id().map(|id| gdk::ContentProvider::for_value(&id.to_value()))
     });
     let (weak, begin) = (widget.downgrade(), Rc::new(begin));
+    let escape: Rc<RefCell<Option<(gtk::Root, gtk::EventControllerKey)>>> = Rc::default();
+    let listens = escape.clone();
     drag.connect_drag_begin(move |drag, _| {
         let Some(widget) = weak.upgrade() else { return };
         let (x, y) = hold.get();
         drag.set_icon(lifted(&widget, turn).as_ref(), (x as i32).min(LIFTED - 20) + 16, y as i32 + 16);
+        // On X11 GTK can miss Escape while a drag is on; the window hears it.
+        if let Some(root) = widget.root() {
+            let keys = gtk::EventControllerKey::new();
+            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let source = drag.downgrade();
+            keys.connect_key_pressed(move |_, key, _, _| {
+                if key != gdk::Key::Escape {
+                    return glib::Propagation::Proceed;
+                }
+                source.upgrade().inspect(|drag| drag.drag_cancel());
+                glib::Propagation::Stop
+            });
+            root.add_controller(keys.clone());
+            if let Some(old) = escape.replace(Some((root, keys))) {
+                old.0.remove_controller(&old.1);
+            }
+        }
         // Not in this call: it hides the widget the drag is just starting from.
         let begin = begin.clone();
-        glib::idle_add_local_once(move || begin());
+        glib::idle_add_local_once(move || begin(y));
     });
-    drag.connect_drag_end(move |_, _, _| end());
+    drag.connect_drag_end(move |_, _, _| {
+        if let Some((root, keys)) = listens.take() {
+            root.remove_controller(&keys);
+        }
+        end();
+    });
     widget.add_controller(drag);
 }
 
@@ -345,7 +373,7 @@ impl Place {
         self.cards.borrow().iter().filter(|c| c.id != drag).map(|c| c.widget.clone()).collect()
     }
 
-    /// How many cards are above the pointer, counted as if there were no gap: so the gap that opens
+    /// How many cards are above the top edge of the one in the air, counted as if there were no gap: so the gap that opens
     /// doesn't move what is measured.
     fn above(&self, drag: &str, y: f64) -> usize {
         let Some(top) = self.area.compute_point(&self.holder, &graphene::Point::new(0.0, y as f32)) else { return 0 };
@@ -480,8 +508,9 @@ fn takes_drop(app: &A, place: &Rc<Place>) {
         let (a, place) = (app.clone(), place.clone());
         move |y: f64| {
             // Something else in the air, like a project of the switcher.
-            let Some(id) = a.drag.borrow().as_ref().map(|d| d.id.clone()) else { return gdk::DragAction::empty() };
-            show_gap(&a, &place, place.above(&id, y), true);
+            let held = a.drag.borrow().as_ref().map(|d| (d.id.clone(), d.hold));
+            let Some((id, hold)) = held else { return gdk::DragAction::empty() };
+            show_gap(&a, &place, place.above(&id, y - hold), true);
             gdk::DragAction::MOVE
         }
     };
@@ -492,9 +521,9 @@ fn takes_drop(app: &A, place: &Rc<Place>) {
     drop.connect_leave(move |_| no_gap(&a));
     let (a, to) = (app.clone(), place.clone());
     drop.connect_drop(move |_, _, _, y| {
-        let Some(id) = a.drag.borrow().as_ref().map(|d| d.id.clone()) else { return false };
+        let Some((id, hold)) = a.drag.borrow().as_ref().map(|d| (d.id.clone(), d.hold)) else { return false };
         // GTK says the pointer left before it says the card was dropped.
-        show_gap(&a, &to, to.above(&id, y), false);
+        show_gap(&a, &to, to.above(&id, y - hold), false);
         land(&a)
     });
     place.area.add_controller(drop);
@@ -608,9 +637,9 @@ fn card(app: &A, s: &State, key: &str, place: &Rc<Place>, task: &TaskItem) -> gt
     card.add_controller(keys);
 
     let (own, id, a, from) = (card.downgrade(), task.id.clone(), app.clone(), place.clone());
-    let begin = move || {
+    let begin = move |hold| {
         let Some(own) = own.upgrade() else { return };
-        pick_up(&a, &from, &id, &own, false);
+        pick_up(&a, &from, &id, &own, Some(hold));
         own.set_visible(false);
     };
     let (id, a) = (task.id.clone(), app.clone());
@@ -628,7 +657,7 @@ fn card(app: &A, s: &State, key: &str, place: &Rc<Place>, task: &TaskItem) -> gt
     card
 }
 
-fn pick_up(app: &A, place: &Rc<Place>, id: &str, card: &gtk::Box, keys: bool) {
+fn pick_up(app: &A, place: &Rc<Place>, id: &str, card: &gtk::Box, hold: Option<f64>) {
     end_drag(app);
     let above = place.cards.borrow().iter().position(|c| c.id == id).unwrap_or(0);
     app.drag.replace(Some(Drag {
@@ -636,7 +665,8 @@ fn pick_up(app: &A, place: &Rc<Place>, id: &str, card: &gtk::Box, keys: bool) {
         lane: place.lane.clone(),
         group: place.group.clone(),
         height: card.height(),
-        keys,
+        hold: hold.unwrap_or(0.0),
+        keys: hold.is_none(),
         card: Some(card.clone()),
         at: None,
         gap: None,
@@ -714,7 +744,7 @@ fn on_key(app: &A, place: &Rc<Place>, id: &str, key: gdk::Key, mods: gdk::Modifi
         Key::space => {
             let card = place.cards.borrow().get(at).map(|c| c.widget.clone());
             if let Some(card) = card {
-                pick_up(app, place, id, &card, true);
+                pick_up(app, place, id, &card, None);
                 card.add_css_class("ob-carried");
                 let says =
                     format!("{} is picked up. Arrows move it, Space lets it go, Esc puts it back", name(app, id));

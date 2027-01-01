@@ -465,7 +465,7 @@ fn drags(app: &A, page: &Rc<Modules>, widget: &gtk::Box, held: Held) {
         widget,
         0.0,
         move || Some(id.clone()),
-        move || drop(begun.upgrade().inspect(|page| drop(page.held.replace(Some(own.clone()))))),
+        move |_| drop(begun.upgrade().inspect(|page| drop(page.held.replace(Some(own.clone()))))),
         move || {
             ended.upgrade().inspect(|page| drop(page.held.take()));
             a.refresh();

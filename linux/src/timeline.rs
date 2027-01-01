@@ -943,6 +943,10 @@ fn carry(app: &A, timeline: &Rc<Timeline>) {
             if let Some((start, end)) = own.moved(&drag).filter(|_| save) {
                 own.save(&a, &drag.task, start, end);
             }
+            // The bar has the keyboard afterwards, so Alt and an arrow go on from there.
+            let count = own.rows.borrow().len();
+            let row = (0..count).find(|row| own.task(*row).is_some_and(|task| task.id == drag.task.id));
+            row.inspect(|row| own.activate(&a, *row));
             own.area.queue_draw();
         }
     };
