@@ -94,7 +94,10 @@ function Open-AppMenu([string] $menu = '') {
     Invoke-Ui 'app-menu'
     if ($menu) {
         Wait "menu-$menu"
+        # The menu is still coming in: a click on a moving line opens nothing.
+        Start-Sleep -Milliseconds 400
         Ui click "menu-$menu" | Out-Null
+        Start-Sleep -Milliseconds 400
     }
 }
 # get-property prints the element's own line too, and a new one each time: this is the Name alone.
@@ -110,10 +113,18 @@ function Keys([string] $keys) {
             Ui send-keys $keys --target 'spacebar-settings' --via send-input | Out-Null
         } catch {
             Start-Sleep -Milliseconds 1500
+            # Another program's window may have come to the front.
+            Ui focus | Out-Null
             Ui send-keys $keys --target 'spacebar-settings' --via send-input | Out-Null
         }
     } else {
-        Ui send-keys $keys --via send-input | Out-Null
+        try {
+            Ui send-keys $keys --via send-input | Out-Null
+        } catch {
+            if ("$_" -notmatch 'not in the foreground') { throw }
+            Ui focus | Out-Null
+            Ui send-keys $keys --via send-input | Out-Null
+        }
     }
     Start-Sleep -Milliseconds 400
 }
@@ -182,9 +193,9 @@ foreach ($theme in $Themes) {
     $script:store = Join-Path $folder 'Tavlane.sqlite'
     $env:APP_STORE = $script:store
     $env:APP_SEED = '1'
-    # The Modules and Labels sections are off by default since OB-48, and Done lanes start as a strip
+    # The Modules and Labels sections are off by default since OB-48, the sidebar's card since TAV-109, and Done lanes start as a strip
     # since OB-49; the steps below were written for both shown.
-    $env:APP_SET = "appearance=$theme,launchPage=home,sidebarShowsPlanning=true,doneDisplay=expanded,showCreatedBy=true"
+    $env:APP_SET = "appearance=$theme,launchPage=home,sidebarShowsPlanning=true,doneDisplay=expanded,showCreatedBy=true,sidebarShowsUpNext=true"
     if ($From) { $env:APP_SET = $env:APP_SET -replace 'launchPage=home', 'launchPage=lastProject' }
     if ($windowPlace) { $env:APP_WINDOW = $windowPlace }
     $env:APP_PICK_FILE = Join-Path $folder 'export.json'
@@ -984,9 +995,8 @@ foreach ($theme in $Themes) {
         if ($title -notmatch [regex]::Escape($month)) { throw "expected the calendar to open on $month, got: $title" }
         # A task is on its due date; one with a start date is a bar from there (some days of this month).
         $first = Get-Date -Day 1
-        $due = $first.AddDays(14).ToString('yyyy-MM-dd')
-        $from = $first.AddDays(9).ToString('yyyy-MM-dd')
-        $alone = $first.AddDays(7).ToString('yyyy-MM-dd')
+        # The sample's tasks are from 5 days before today to 12 after: days that are free of them, or a full row folds one away.
+        $alone, $from, $due = $(if ((Get-Date).Day -le 10) { 22, 23, 27 } else { 0, 1, 4 }) | ForEach-Object { $first.AddDays($_).ToString('yyyy-MM-dd') }
         # A day shows what it has room for; a task it leaves out is in the list its "more" opens (OB-54).
         function OnDay([string] $id, [string] $day) {
             try { Wait "calendar-item-$id" 5000 }
