@@ -47,7 +47,8 @@ else works without it.
 
 **macOS** (15 or later): there is no download yet. [Build it from source](#build-from-source).
 
-Tavlane updates itself from this repository's releases, after asking. Want to look around first?
+Tavlane updates itself from this repository's releases, after asking. The [docs](https://tavlaneapp.vercel.app/docs) go from
+installing it to a connected AI agent. Want to look around first?
 Import `samples/sample-data.json` (app menu › File › Import…).
 
 ## What it's for
@@ -237,3 +238,6 @@ No account, no analytics, no tracking. [PRIVACY.md](PRIVACY.md) says what is kep
 ## License
 
 [MIT](LICENSE)
+
+The Claude, OpenAI, Gemini, Antigravity, Cursor, OpenCode, and Mistral AI names and logos belong to their owners.
+Tavlane uses them only to name the agent that did the work.

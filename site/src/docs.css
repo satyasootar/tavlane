@@ -1,0 +1,310 @@
+@import '@fontsource-variable/geist';
+
+/* The docs page: the site's black page and type. The contents stay beside the text, and on a small screen fold above it. */
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../node_modules/geist/dist/fonts/geist-mono/GeistMono-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --bone: #f1f1ee;
+  --soft: #b4b4b0;
+  --quiet: #8b8a85;
+  --line: #262624;
+  --accent: #a9b8ff;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: 88px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+body {
+  margin: 0;
+  background: #000;
+  color: var(--soft);
+  font: 16px/1.65 'Geist Variable', system-ui, sans-serif;
+}
+a {
+  color: var(--bone);
+  text-underline-offset: 3px;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.skip {
+  position: fixed;
+  top: -60px;
+  left: 16px;
+  z-index: 3;
+  padding: 8px 14px;
+  background: var(--bone);
+  color: #111;
+}
+.skip:focus {
+  top: 12px;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 60px;
+  padding: 0 max(24px, 50% - 540px);
+  background: rgb(0 0 0 / 0.86);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+header a {
+  text-decoration: none;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+}
+.page {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 720px);
+  gap: 72px;
+  width: min(1080px, 100% - 48px);
+  margin: 0 auto;
+}
+
+/* ---------- contents ---------- */
+.contents {
+  position: sticky;
+  top: 60px;
+  align-self: start;
+  max-height: calc(100vh - 60px);
+  padding: 56px 4px 40px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
+}
+.contents summary {
+  display: none;
+}
+.contents ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contents a {
+  display: block;
+  padding: 5px 0;
+  color: var(--quiet);
+  font-size: 15px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.contents a:hover,
+.contents a[aria-current] {
+  color: var(--bone);
+}
+.contents ul ul {
+  display: none;
+  margin: 2px 0 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.contents li:has(> a[aria-current]) > ul {
+  display: block;
+}
+.contents ul ul a {
+  font-size: 14px;
+}
+
+/* ---------- text ---------- */
+main {
+  min-width: 0;
+  padding: 48px 0 160px;
+}
+h1,
+h2,
+h3,
+h4,
+strong,
+th {
+  color: var(--bone);
+}
+h1 {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+h2 {
+  margin: 0 0 14px;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+h3 {
+  margin: 40px 0 8px;
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+h4 {
+  margin: 24px 0 6px;
+  font-size: 16px;
+}
+section {
+  padding-top: 72px;
+}
+h1 + section {
+  padding-top: 40px;
+}
+p {
+  margin: 12px 0;
+}
+ul,
+ol {
+  margin: 12px 0;
+  padding-left: 22px;
+}
+li {
+  margin: 8px 0;
+}
+.anchor {
+  margin-left: 8px;
+  color: var(--quiet);
+  font-weight: 400;
+  text-decoration: none;
+  opacity: 0;
+}
+:is(h2, h3):hover .anchor,
+.anchor:focus-visible {
+  opacity: 1;
+}
+code,
+kbd {
+  font-family: 'Geist Mono', ui-monospace, Consolas, monospace;
+}
+code {
+  color: #dededa;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+kbd {
+  padding: 2px 6px;
+  border: 1px solid #3a3a37;
+  border-radius: 4px;
+  color: var(--bone);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.code {
+  display: flex;
+  align-items: flex-start;
+  margin: 14px 0;
+  background: #0d0d0d;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
+  line-height: 1.55;
+}
+pre code {
+  overflow-wrap: normal;
+}
+.code button {
+  flex: none;
+  min-width: 72px;
+  min-height: 32px;
+  margin: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #1d1d1c;
+  color: var(--bone);
+  font: 500 13px 'Geist Variable', system-ui, sans-serif;
+  cursor: pointer;
+}
+.code button:hover {
+  background: #2a2a28;
+}
+.button {
+  display: inline-block;
+  margin: 4px 6px 4px 0;
+  padding: 9px 16px;
+  border-radius: 4px;
+  background: var(--bone);
+  color: #111;
+  font-weight: 600;
+  text-decoration: none;
+}
+.button:hover {
+  background: #fff;
+}
+.button.quiet {
+  background: #1d1d1c;
+  color: var(--bone);
+}
+.button.quiet:hover {
+  background: #2a2a28;
+}
+.fit {
+  margin: 16px 0;
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 10px 20px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+@media (max-width: 900px) {
+  html {
+    scroll-padding-top: 128px;
+  }
+  .page {
+    display: block;
+  }
+  .contents {
+    z-index: 1;
+    max-height: calc(100vh - 60px);
+    margin: 0 -24px;
+    padding: 0 24px;
+    background: #000;
+    border-bottom: 1px solid var(--line);
+  }
+  .contents summary {
+    display: list-item;
+    padding: 12px 0;
+    color: var(--bone);
+    cursor: pointer;
+  }
+  .contents nav {
+    padding-bottom: 16px;
+  }
+  .contents a {
+    padding: 9px 0;
+  }
+  h1 {
+    font-size: 36px;
+  }
+}

@@ -103,6 +103,7 @@ export default function App() {
     { name: 'Go to A look around', run: () => go('look') },
     { name: 'Go to Canvas', run: () => go('canvas') },
     { name: 'Go to Install', run: () => go('install') },
+    { name: 'Open the docs', run: () => (location.href = './docs.html') },
     ...PROJECTS.map((p, i) => ({ name: `Switch to ${p.name}`, hint: `Alt ${i + 1}`, run: () => pick(i) })),
     { name: 'Open the repository on GitHub', run: () => window.open(REPO, '_blank', 'noopener') },
   ]
@@ -113,6 +114,9 @@ export default function App() {
         <div className="wrap">
           <a className="brand" href="#top">
             <Mark /> Tavlane
+          </a>
+          <a className="nav-docs" href="./docs.html">
+            Docs
           </a>
           <a className="nav-github" href={REPO} target="_blank" rel="noopener" aria-label="Tavlane on GitHub" title="GitHub">
             <Logo path={GITHUB} size={22} />
@@ -251,7 +255,7 @@ export default function App() {
             </article>
           </div>
           <p className="fine">
-            Windows may warn you the first time. <a href={`${REPO}#install`} target="_blank" rel="noopener">Here is why</a>
+            Windows may warn you the first time. <a href="./docs.html#windows">Here is why</a>
           </p>
         </section>
       </main>
@@ -293,9 +297,10 @@ export default function App() {
           </nav>
           <nav aria-label="Guides">
             <h3>Guides</h3>
+            <a href="./docs.html">Docs</a>
             <a href={`${REPO}/blob/main/AGENTS.md`} target="_blank" rel="noopener">Guide for agents</a>
             <a href={`${REPO}/blob/main/CONNECTORS.md`} target="_blank" rel="noopener">Writing a connector</a>
-            <a href={`${REPO}#shortcuts`} target="_blank" rel="noopener">Shortcuts</a>
+            <a href="./docs.html#shortcuts">Shortcuts</a>
             <a href={`${REPO}#build-from-source`} target="_blank" rel="noopener">Build from source</a>
           </nav>
         </div>

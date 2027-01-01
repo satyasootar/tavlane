@@ -23,6 +23,9 @@ npm run build    # writes dist/, with relative paths, so it can be served from a
 - `src/components/Looks.tsx` is the Home, task, and Design pages of A look around.
 - `src/components/AgentIcon.tsx` has the marks of Claude, OpenAI, and Gemini.
 
+- `docs.html` is the docs page and `privacy.html` the privacy text: plain HTML with a stylesheet of its own (`src/docs.css`,
+  `src/privacy.css`), no React. `src/docs.ts` adds Copy, the links on headings, and the marker in the contents.
+
 The footer's marks are in `SOCIAL` in `src/App.tsx`: one without an address is drawn and is no link.
 
 The page says what the app's README says, in fewer words: a heading and a picture, no text under the boxes. When one changes (a download's name, a requirement, a command),

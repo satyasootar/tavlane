@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <title>Tavlane docs: install it and connect your AI agents</title>
+    <meta name="description" content="Install Tavlane on Windows, Linux, or macOS, connect Claude Code, Codex, Gemini and other agents, and learn the app." />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="canonical" href="https://tavlaneapp.vercel.app/docs" />
+    <!-- Shared links: the picture's address must be whole, so a new domain changes these lines. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tavlane" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://tavlaneapp.vercel.app/docs" />
+    <meta property="og:title" content="Tavlane docs: install it and connect your AI agents" />
+    <meta property="og:description" content="Install Tavlane on Windows, Linux, or macOS, connect Claude Code, Codex, Gemini and other agents, and learn the app." />
+    <meta property="og:image" content="https://tavlaneapp.vercel.app/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Tavlane logo over the app's board, with tasks that Claude and Codex are working on" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Tavlane docs: install it and connect your AI agents" />
+    <meta name="twitter:description" content="Install Tavlane on Windows, Linux, or macOS, connect Claude Code, Codex, Gemini and other agents, and learn the app." />
+    <meta name="twitter:image" content="https://tavlaneapp.vercel.app/og.png" />
+    <meta name="twitter:image:alt" content="The Tavlane logo over the app's board, with tasks that Claude and Codex are working on" />
+    <link rel="stylesheet" href="/src/docs.css" />
+  </head>
+  <body>
+    <a class="skip" href="#start">Skip to the text</a>
+    <header>
+      <a class="brand" href="./"><img src="./favicon.svg" alt="" width="22" height="22" />Tavlane</a>
+      <a href="https://github.com/satyasootar/tavlane" target="_blank" rel="noopener">GitHub</a>
+    </header>
+    <div class="page">
+      <details class="contents" open>
+        <summary>Contents</summary>
+        <nav aria-label="Contents">
+          <ul>
+          <li><a href="#start">Get started</a></li>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#agents">Connect your agents</a></li>
+          <li><a href="#working">Work with agents</a></li>
+          <li><a href="#app">Use the app</a></li>
+          <li><a href="#command">The tavlane command</a></li>
+          <li><a href="#connectors">Connectors</a></li>
+          <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+          <li><a href="#data">Your data</a></li>
+          <li><a href="#help">Troubleshooting</a></li>
+          <li><a href="#contribute">Contribute</a></li>
+          </ul>
+        </nav>
+      </details>
+      <main>
+<h1>Docs</h1>
+<section id="start">
+<h2>Get started</h2>
+<p>Tavlane is a project manager for one person and their AI agents. It is an app on your computer: no account, no server, and your projects stay in one file. The same app has a command, <code>tavlane</code>, that agents use to read the board, take a task, and finish it.</p>
+<ol>
+<li><a href="#install">Install the app</a> and open it.</li>
+<li>Make your first project. It needs a name; Tavlane suggests a short key such as <code>WEB</code>, and tasks are then named <code>WEB-1</code>, <code>WEB-2</code>. To look around first, choose <strong>Look around with sample tasks</strong> in the app menu.</li>
+<li>Choose the project's folder if it has code in Git. Tasks can then point to commits, and an agent you hand a task to knows where the code is.</li>
+<li>Press <kbd>Ctrl</kbd> <kbd>N</kbd> and write a task.</li>
+<li><a href="#agents">Connect your AI agent</a> and ask it: “List my Tavlane projects.”</li>
+</ol>
+</section>
+<section id="install">
+<h2>Install</h2>
+<h3 id="windows">Windows</h3>
+<p>Windows 10 version 2004 or later. Download the setup file for your processor and run it. Most PCs are x64.</p>
+<p><a class="button" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-x64.exe">Download for x64</a> <a class="button quiet" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-arm64.exe">Download for ARM64</a></p>
+<p>It installs for you alone and needs no administrator rights. The setup file isn't signed yet, so Windows may show a blue warning the first time: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+<p>You can also take the zip (<a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-x64.zip">x64</a>, <a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-arm64.zip">ARM64</a>), unzip it into any folder, and start <code>Tavlane.exe</code>.</p>
+<h3 id="linux">Linux</h3>
+<p>Ubuntu 24.04 or later, or another system with GTK 4.12 or later, on an Intel or AMD processor. Run this in a terminal:</p>
+<pre><code>curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz | tar -xz &amp;&amp; Tavlane/install.sh</code></pre>
+<p>It installs for you alone, in <code>~/.local</code>, and puts Tavlane in your launcher. It unpacks a folder named <code>Tavlane</code> where you run it, which you can delete afterwards.</p>
+<p>Prototypes open inside the app when WebKitGTK is there. Everything else works without it.</p>
+<pre><code>sudo apt install libwebkitgtk-6.0-4</code></pre>
+<h3 id="macos">macOS</h3>
+<p>macOS 15 or later. There is no download yet: <a href="https://github.com/satyasootar/tavlane#build-from-source">build it from source</a>.</p>
+<h3 id="updates">Updates</h3>
+<p>Tavlane looks for a new version on GitHub and shows a card in the sidebar when there is one. Nothing is installed until you choose <strong>Download</strong> and then <strong>Restart</strong>. Turn the check off in <strong>Settings › General › Check for updates</strong>.</p>
+<h3 id="uninstall">Uninstall</h3>
+<p>Your projects stay on your computer when you uninstall. To delete them too, delete <a href="#data">the data folder</a>.</p>
+<ul>
+<li><strong>Windows:</strong> Settings › Apps › Installed apps › Tavlane › Uninstall. If you used the zip, delete its folder. If you installed the command, remove it first in Tavlane's Settings › Agents.</li>
+<li><strong>Linux:</strong> delete the app and its launcher entry:</li>
+</ul>
+<pre><code>rm ~/.local/bin/tavlane ~/.local/share/applications/io.github.satyasootar.Tavlane.desktop</code></pre>
+</section>
+<section id="agents">
+<h2>Connect your agents</h2>
+<p>Agents talk to Tavlane over MCP, a standard way for AI tools to use other programs. The server is part of the app, so there is nothing else to install. Open the app once first: that makes the place where your data is kept.</p>
+<h3 id="command-install">1. Make the command available</h3>
+<p>On <strong>Windows</strong>, open <strong>Settings › Agents</strong> and choose <strong>Install</strong> beside The tavlane command. On <strong>Linux</strong>, <code>install.sh</code> has done it. Open a new terminal and check it:</p>
+<pre><code>tavlane projects</code></pre>
+<p>It prints your projects as JSON.</p>
+<h3 id="connect">2. Add Tavlane to your agent</h3>
+<p><strong>Settings › Agents</strong> has a set-up to copy for every tool here, with the full path of your copy of Tavlane. The ones below use the short name, so they need step 1.</p>
+<h4>Claude Code</h4>
+<pre><code>claude mcp add tavlane -- tavlane mcp</code></pre>
+<h4>Codex</h4>
+<pre><code>codex mcp add tavlane -- tavlane mcp</code></pre>
+<h4>Gemini CLI</h4>
+<pre><code>gemini mcp add tavlane tavlane mcp</code></pre>
+<h4>Copilot CLI</h4>
+<pre><code>copilot mcp add tavlane -- tavlane mcp</code></pre>
+<h4>Qwen Code</h4>
+<pre><code>qwen mcp add --scope user tavlane tavlane mcp</code></pre>
+<h4>Cursor, Antigravity, Kiro, Windsurf, Claude Desktop, and others</h4>
+<p>Paste this into the tool's MCP file. If the file already has <code>mcpServers</code>, add only the <code>tavlane</code> part.</p>
+<pre><code>{
+  "mcpServers": {
+    "tavlane": {
+      "command": "tavlane",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+<div class="fit"><table>
+<tr><th>Tool</th><th>File</th></tr>
+<tr><td>Cursor</td><td><code>.cursor/mcp.json</code> in your home folder</td></tr>
+<tr><td>Antigravity</td><td><code>.gemini/config/mcp_config.json</code> in your home folder</td></tr>
+<tr><td>Kiro</td><td><code>.kiro/settings/mcp.json</code> in your home folder</td></tr>
+<tr><td>Windsurf</td><td><code>.codeium/windsurf/mcp_config.json</code> in your home folder</td></tr>
+<tr><td>Claude Desktop</td><td><code>claude_desktop_config.json</code>: Settings › Developer › Edit Config. Restart Claude afterwards</td></tr>
+</table></div>
+<h4>VS Code</h4>
+<p>Run <strong>MCP: Open User Configuration</strong> from the command palette and paste:</p>
+<pre><code>{
+  "servers": {
+    "tavlane": {
+      "type": "stdio",
+      "command": "tavlane",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+<h4>OpenCode</h4>
+<p>Paste it into <code>.config/opencode/opencode.json</code> (or <code>opencode.jsonc</code>) in your home folder:</p>
+<pre><code>{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "tavlane": {
+      "type": "local",
+      "command": ["tavlane", "mcp"]
+    }
+  }
+}</code></pre>
+<h3 id="test">3. Test it</h3>
+<p>Choose <strong>Test</strong> beside the tool in Settings › Agents, then start the agent again and ask it: “List my Tavlane projects.”</p>
+<h3 id="wsl">Claude Code in WSL</h3>
+<p>Use the Windows app's own command from WSL. Settings › Agents › <strong>Claude Code in WSL</strong> copies it with the right path; it looks like this:</p>
+<pre><code>claude mcp add tavlane -- /mnt/c/Users/you/AppData/Local/Programs/Tavlane/bin/tavlane.exe mcp</code></pre>
+<p>Don't install the Linux version inside WSL as well. It would keep its own, separate projects.</p>
+<h3 id="rights">What an agent may do</h3>
+<p>Over MCP an agent can read, make, change, and archive tasks, diagrams, and prototypes. It can't delete, export, or approve a prototype. Every change is in the task's history with the agent's name, and you can set a value back from there.</p>
+</section>
+<section id="working">
+<h2>Work with agents</h2>
+<h3 id="flow">How a task moves</h3>
+<ol>
+<li><strong>You write it.</strong> A clear title, what you want in the notes, and how to test it.</li>
+<li><strong>The agent claims it.</strong> The task moves to In Progress and its card says who is working. No other agent can take it.</li>
+<li><strong>It works,</strong> and adds what it did to the notes. If it is stuck, it marks the task blocked and the card says that it needs you.</li>
+<li><strong>It hands it back.</strong> New projects have a Review column. A task that waits there is at the top of Home.</li>
+<li><strong>You decide.</strong> Approve moves it to Done. Send back returns it with your comment.</li>
+</ol>
+<p>To stop an agent, open the task and choose <strong>Take back</strong>.</p>
+<h3 id="prompt">A prompt to start with</h3>
+<pre><code>Use Tavlane for this project. Its key is WEB.
+Claim the top To Do task and read its notes and how to test.
+Do the work, add what you did to the notes, and move it to Review.
+If something is unclear, mark the task blocked and ask me.</code></pre>
+<h3 id="hand-off">Hand off</h3>
+<p>No MCP? Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>H</kbd> on a task, a project, or a diagram. It copies everything an AI needs to start: the task with its checklist, how to test, the project's brief, linked designs, and the repository. Paste it into any chat.</p>
+<h3 id="instructions">Tell every agent how to use it</h3>
+<p><strong>Settings › Agents › Instructions for any other AI</strong> copies one text that explains the command. Paste it into your project's <code>AGENTS.md</code> or <code>CLAUDE.md</code>.</p>
+</section>
+<section id="app">
+<h2>Use the app</h2>
+<h3 id="tasks">Tasks and views</h3>
+<p>One set of tasks, five views: <strong>Board</strong>, <strong>List</strong>, <strong>Table</strong>, <strong>Calendar</strong>, and <strong>Timeline</strong>. They share one filter. <strong>Display</strong> sets what the open view shows. Drag a card to another column, a task onto a day, or the end of a bar on the timeline to change its dates.</p>
+<h3 id="new-task">Write a task quickly</h3>
+<p>In the title of a new task you can also write its module or label, its priority, and its due date:</p>
+<pre><code>Add a search page #Blog !high friday</code></pre>
+<p><code>#</code> and the name of a module or label, <code>!low</code> to <code>!urgent</code>, and a day such as <code>today</code>, <code>friday</code>, or <code>jan 3</code>. <kbd>Ctrl</kbd> <kbd>Enter</kbd> adds the task from anywhere in the window.</p>
+<h3 id="organize">Modules and labels</h3>
+<p>A <strong>module</strong> is a part of the project, such as Checkout. A task is in one module at most, and the Modules page shows how far each one is. A <strong>label</strong> is a mark, such as Bug, and a task can have several.</p>
+<h3 id="home">Home</h3>
+<p>Home looks across every project: what agents work on, what waits for your review, what is late or due today, what comes next, and what changed since yesterday.</p>
+<h3 id="design">Design</h3>
+<p>Each project has pages to draw on: flows, ER diagrams, notes, and images. Choose a shape and use the arrow at its side to add the next step. An agent can draw too, also from Mermaid text.</p>
+<p><strong>Prototypes</strong> are small clickable pages that an agent makes. Try one inside the app, pin comments on it, change its spacing and colors, and approve the version to build. A prototype can't reach the internet from inside the app.</p>
+<h3 id="search">Search and commands</h3>
+<p><kbd>Ctrl</kbd> <kbd>K</kbd> finds tasks, designs, projects, and settings, and runs any command. Start with <code>&gt;</code> for commands only, <code>#</code> for labels and modules, or <code>@</code> for tasks an agent holds.</p>
+<h3 id="themes">Themes</h3>
+<p>Give each project up to three colors, so you see at once where you are: <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>T</kbd>. Light, dark, or the system's look is in Settings › Appearance.</p>
+<h3 id="archive">Archive</h3>
+<p>Archiving hides a task, a design page, a prototype, or a project and keeps all of it. Open the Archive from the bottom of the sidebar to bring something back or delete it for good.</p>
+</section>
+<section id="command">
+<h2>The tavlane command</h2>
+<p>Everything an agent can do, you can do in a terminal or a script. Every command prints JSON. <code>tavlane help</code> prints the whole guide.</p>
+<div class="fit"><table>
+<tr><th>To do this</th><th>Run</th></tr>
+<tr><td>See the projects</td><td><code>tavlane projects</code></td></tr>
+<tr><td>List what is to do</td><td><code>tavlane tasks WEB --status todo</code></td></tr>
+<tr><td>Read a task</td><td><code>tavlane show WEB-12</code></td></tr>
+<tr><td>Search every project</td><td><code>tavlane search "header bug"</code></td></tr>
+<tr><td>Add a task</td><td><code>tavlane add WEB "Fix the footer links" --priority high</code></td></tr>
+<tr><td>Take the next task</td><td><code>tavlane claim WEB --agent claude</code></td></tr>
+<tr><td>Add what you did</td><td><code>tavlane edit WEB-12 --append-notes "Fixed the links."</code></td></tr>
+<tr><td>Move it</td><td><code>tavlane move WEB-12 Review</code></td></tr>
+<tr><td>Finish it</td><td><code>tavlane done WEB-12</code></td></tr>
+<tr><td>Get all an AI needs</td><td><code>tavlane handoff WEB-12</code></td></tr>
+<tr><td>Draw a flow from a file</td><td><code>tavlane canvas-add WEB "Checkout" --mermaid @flow.mmd</code></td></tr>
+<tr><td>Export everything</td><td><code>tavlane export backup.json</code></td></tr>
+</table></div>
+<p>To try something without touching your projects, use another file: <code>tavlane --store test.sqlite projects</code>. The file has to exist, so copy one first.</p>
+<p>The <a href="https://github.com/satyasootar/tavlane/blob/main/AGENTS.md">guide for agents</a> has every command and option.</p>
+</section>
+<section id="connectors">
+<h2>Connectors</h2>
+<p>A connector links Tavlane to another service or to your other computers. It is a small program in a folder. Two are in the repository: <code>inbox</code> turns the lines of a text file into tasks, and <code>s3</code> keeps boards the same on several devices through an S3 bucket, encrypted on your device.</p>
+<p>Add one from a folder. The first command shows what it asks for, and <code>--yes</code> adds it:</p>
+<pre><code>tavlane connector add samples/connector/inbox
+tavlane connector add samples/connector/inbox --yes
+tavlane connector set inbox file ~/inbox.txt
+tavlane connector set inbox project WEB
+tavlane connector enable inbox
+tavlane connector run inbox</code></pre>
+<p>It can only do what the permissions you saw allow. On Windows and Linux connectors run from the command; <code>tavlane connector serve</code> keeps the ones that are turned on running. The macOS app has a page for them in Settings.</p>
+<p><a href="https://github.com/satyasootar/tavlane/blob/main/CONNECTORS.md">How to write a connector</a></p>
+</section>
+<section id="shortcuts">
+<h2>Keyboard shortcuts</h2>
+<div class="fit"><table>
+<tr><th>Do this</th><th>Windows and Linux</th><th>macOS</th></tr>
+<tr><td>Search and commands</td><td><kbd>Ctrl</kbd> <kbd>K</kbd></td><td><kbd>⌘</kbd> <kbd>K</kbd></td></tr>
+<tr><td>Commands only</td><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></td><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>P</kbd></td></tr>
+<tr><td>New task</td><td><kbd>Ctrl</kbd> <kbd>N</kbd></td><td><kbd>⌘</kbd> <kbd>N</kbd></td></tr>
+<tr><td>New project</td><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd></td><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>N</kbd></td></tr>
+<tr><td>Home</td><td><kbd>Ctrl</kbd> <kbd>0</kbd></td><td><kbd>⌘</kbd> <kbd>0</kbd></td></tr>
+<tr><td>Overview, Tasks, Modules, Labels, Design</td><td><kbd>Ctrl</kbd> <kbd>1–5</kbd></td><td><kbd>⌘</kbd> <kbd>1–5</kbd></td></tr>
+<tr><td>Board, List, Table, Calendar, Timeline</td><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>1–5</kbd></td><td><kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>1–5</kbd></td></tr>
+<tr><td>All projects</td><td><kbd>Ctrl</kbd> <kbd>P</kbd></td><td><kbd>⌘</kbd> <kbd>P</kbd></td></tr>
+<tr><td>Go to a project</td><td><kbd>Alt</kbd> <kbd>1–9</kbd></td><td><kbd>⌃</kbd> <kbd>1–9</kbd></td></tr>
+<tr><td>Open a task as a full page</td><td><kbd>Ctrl</kbd> <kbd>O</kbd></td><td><kbd>⌘</kbd> <kbd>O</kbd></td></tr>
+<tr><td>Move a task one column</td><td><kbd>Ctrl</kbd> <kbd>[</kbd> <kbd>]</kbd></td><td><kbd>⌘</kbd> <kbd>[</kbd> <kbd>]</kbd></td></tr>
+<tr><td>Mark as done</td><td><kbd>Ctrl</kbd> <kbd>Enter</kbd></td><td><kbd>⌘</kbd> <kbd>Return</kbd></td></tr>
+<tr><td>Hand off</td><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>H</kbd></td><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>H</kbd></td></tr>
+<tr><td>Link a task</td><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td><kbd>⌘</kbd> <kbd>L</kbd></td></tr>
+<tr><td>Edit the theme</td><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>T</kbd></td><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>T</kbd></td></tr>
+<tr><td>Sidebar as icons</td><td><kbd>Ctrl</kbd> <kbd>S</kbd></td><td><kbd>⌘</kbd> <kbd>S</kbd></td></tr>
+<tr><td>Settings</td><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td><kbd>⌘</kbd> <kbd>,</kbd></td></tr>
+</table></div>
+<p>On Windows, <kbd>Ctrl</kbd> <kbd>/</kbd> shows all of them.</p>
+</section>
+<section id="data">
+<h2>Your data</h2>
+<p>Everything is in one folder on your computer. Tavlane sends it nowhere.</p>
+<div class="fit"><table>
+<tr><th>System</th><th>Folder</th></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\Tavlane</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/Tavlane</code></td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/Tavlane</code></td></tr>
+</table></div>
+<p><code>Tavlane.sqlite</code> has your projects, <code>Backups</code> the daily backups, and <code>Screenshots</code> and <code>Prototypes</code> the images and pages.</p>
+<h3 id="backups">Backups</h3>
+<p>Tavlane writes a backup every day while you use it and keeps the newest 14. <strong>Settings › Data</strong> shows the last one and has <strong>Back up now</strong>. To go back to a backup, import it.</p>
+<h3 id="move">Move to another computer</h3>
+<p>Export on the old one (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>E</kbd>) and import on the new one (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>I</kbd>). Merge adds to what is there, and Replace puts the file in place of everything. Images and the files of prototypes are not in an export or a backup: copy the whole folder, with Tavlane closed, to take them along.</p>
+<p>Coming from Jira, Linear, or GitHub? Import a CSV from Jira or Linear, or the JSON of GitHub's <code>gh</code> command, into a project.</p>
+<h3 id="privacy">Privacy</h3>
+<p>No account, no analytics, no tracking. The app goes online to look for updates, which you can turn off, and for connectors you add. <a href="./privacy.html">Read the whole text</a>.</p>
+</section>
+<section id="help">
+<h2>Troubleshooting</h2>
+<h3 id="not-found">“tavlane” is not found</h3>
+<p>Open a new terminal: one that was open before doesn't know the command yet. Still nothing? Install it in Settings › Agents. On Linux, <code>~/.local/bin</code> must be on your PATH; many systems add it when you sign in again.</p>
+<h3 id="no-connection">The agent doesn't see Tavlane</h3>
+<ul>
+<li>Start the agent again. Most read their MCP servers only at the start.</li>
+<li>Choose Test beside the tool in Settings › Agents. It says whether the command answers.</li>
+<li>Copy the set-up from Settings › Agents. It has the full path, so it works without the PATH.</li>
+</ul>
+<h3 id="two-stores">The agent sees other projects than I do</h3>
+<p>There are two copies of the data. This happens when the Linux version is installed inside WSL beside the Windows app. Connect the agent to the Windows command instead, as in <a href="#wsl">Claude Code in WSL</a>.</p>
+<h3 id="no-start">Your data can't be opened</h3>
+<p>Tavlane then shows a page with your backups. Restoring one keeps the old file beside it.</p>
+</section>
+<section id="contribute">
+<h2>Contribute</h2>
+<p>Tavlane is open source under the MIT License.</p>
+<ul>
+<li><a href="https://github.com/satyasootar/tavlane/issues/new/choose">Report a problem or suggest something</a></li>
+<li><a href="https://github.com/satyasootar/tavlane/blob/main/CONTRIBUTING.md">How to contribute</a></li>
+<li><a href="https://github.com/satyasootar/tavlane#build-from-source">Build from source</a></li>
+<li><a href="https://github.com/satyasootar/tavlane/blob/main/SECURITY.md">Report a security problem in private</a></li>
+</ul>
+</section>
+      </main>
+    </div>
+    <script type="module" src="/src/docs.ts"></script>
+  </body>
+</html>

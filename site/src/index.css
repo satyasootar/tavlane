@@ -415,8 +415,16 @@ body::after {
 .foot nav a:hover {
   color: var(--bone);
 }
-.nav-github {
+.nav-docs {
   margin-left: auto;
+  color: var(--soft);
+  font-size: 0.95rem;
+  transition: color 0.2s;
+}
+.nav-docs:hover {
+  color: #fff;
+}
+.nav-github {
   display: grid;
   place-items: center;
   width: 36px;
