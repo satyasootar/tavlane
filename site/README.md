@@ -25,6 +25,8 @@ npm run build    # writes dist/, with relative paths, so it can be served from a
 
 - `docs.html` is the docs page and `privacy.html` the privacy text: plain HTML with a stylesheet of its own (`src/docs.css`,
   `src/privacy.css`), no React. `src/docs.ts` adds Copy, the links on headings, and the marker in the contents.
+  `markdown.ts` makes `/docs.md` (what Copy page copies) from `docs.html` as the site is built, and `/llms.txt`; what has
+  `data-page-only` is left out of it. Keep to the plain tags it reads: headings, p, pre, lists, and tables.
 
 The footer's marks are in `SOCIAL` in `src/App.tsx`: one without an address is drawn and is no link.
 

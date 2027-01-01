@@ -36,18 +36,26 @@ Or take the [zip](https://github.com/satyasootar/tavlane/releases/latest/downloa
 ([ARM64](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-arm64.zip)), unzip it
 anywhere, and run `Tavlane.exe`. Either way there is nothing else to install: the runtimes are inside.
 
-**Linux** (Ubuntu 24.04 or later, GTK 4.12 or later)
+**Ubuntu and Debian** (Ubuntu 24.04 or later, Debian 13 or later)
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/tavlane.asc https://satyasootar.github.io/tavlane/tavlane.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/tavlane.sources https://satyasootar.github.io/tavlane/tavlane.sources
+sudo apt update && sudo apt install tavlane
+```
+
+**Other Linux systems** (GTK 4.12 or later)
 
 ```sh
 curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz | tar -xz && Tavlane/install.sh
 ```
 
-Prototypes open inside the app when WebKitGTK is there (`sudo apt install libwebkitgtk-6.0-4`); everything
-else works without it.
+Prototypes are small web pages: to open them inside the app this way, install WebKitGTK 6.0 from your system's
+packages. apt brings it along. Everything else works without it.
 
 **macOS** (15 or later): there is no download yet. [Build it from source](#build-from-source).
 
-Tavlane updates itself from this repository's releases, after asking. The [docs](https://tavlaneapp.vercel.app/docs) go from
+Tavlane updates itself from this repository's releases, after asking (an apt install updates with apt). The [docs](https://tavlaneapp.vercel.app/docs) go from
 installing it to a connected AI agent. Want to look around first?
 Import `samples/sample-data.json` (app menu › File › Import…).
 

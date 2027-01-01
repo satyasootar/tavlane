@@ -101,14 +101,15 @@ export function copy(text: string) {
 
 // A command with a button that copies it and says so. `line` keeps it on one
 // line: where there is no room its end is cut, and Copy still takes all of it.
-export function Command({ text, line }: { text: string; line?: boolean }) {
+/** `copies` is what Copy gives when that is more than the line shown. */
+export function Command({ text, copies = text, line }: { text: string; copies?: string; line?: boolean }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className={line ? 'command command-line' : 'command'}>
-      <code title={line ? text : undefined}>{text}</code>
+      <code title={line ? copies : undefined}>{text}</code>
       <button
         type="button"
-        onClick={() => copy(text).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1600)))}
+        onClick={() => copy(copies).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1600)))}
       >
         {copied ? 'Copied' : 'Copy'}
       </button>

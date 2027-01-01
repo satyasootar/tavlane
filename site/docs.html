@@ -26,6 +26,7 @@
     <meta name="twitter:description" content="Install Tavlane on Windows, Linux, or macOS, connect Claude Code, Codex, Gemini and other agents, and learn the app." />
     <meta name="twitter:image" content="https://tavlaneapp.vercel.app/og.png" />
     <meta name="twitter:image:alt" content="The Tavlane logo over the app's board, with tasks that Claude and Codex are working on" />
+    <link rel="alternate" type="text/markdown" href="https://tavlaneapp.vercel.app/docs.md" title="This page as Markdown" />
     <link rel="stylesheet" href="/src/docs.css" />
   </head>
   <body>
@@ -54,7 +55,8 @@
         </nav>
       </details>
       <main>
-<h1>Docs</h1>
+<div class="top" data-page-only><h1>Docs</h1><button type="button" id="copy-page">Copy page</button><a href="./docs.md">View as Markdown</a></div>
+<p data-page-only>Using an AI agent? Copy the page and paste it into the chat: it then knows how to install, connect, and use Tavlane.</p>
 <section id="start">
 <h2>Get started</h2>
 <p>Tavlane is a project manager for one person and their AI agents. It is an app on your computer: no account, no server, and your projects stay in one file. The same app has a command, <code>tavlane</code>, that agents use to read the board, take a task, and finish it.</p>
@@ -68,34 +70,50 @@
 </section>
 <section id="install">
 <h2>Install</h2>
+<div class="choices" data-page-only><a href="#windows"><strong>Windows</strong>Setup file or zip</a><a href="#linux"><strong>Ubuntu and Debian</strong>sudo apt install</a><a href="#linux-other"><strong>Other Linux</strong>One command, no root</a><a href="#macos"><strong>macOS</strong>Build from source</a></div>
 <h3 id="windows">Windows</h3>
 <p>Windows 10 version 2004 or later. Download the setup file for your processor and run it. Most PCs are x64.</p>
 <p><a class="button" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-x64.exe">Download for x64</a> <a class="button quiet" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-arm64.exe">Download for ARM64</a></p>
 <p>It installs for you alone and needs no administrator rights. The setup file isn't signed yet, so Windows may show a blue warning the first time: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
 <p>You can also take the zip (<a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-x64.zip">x64</a>, <a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-windows-arm64.zip">ARM64</a>), unzip it into any folder, and start <code>Tavlane.exe</code>.</p>
-<h3 id="linux">Linux</h3>
-<p>Ubuntu 24.04 or later, or another system with GTK 4.12 or later, on an Intel or AMD processor. Run this in a terminal:</p>
+<h3 id="linux">Ubuntu and Debian</h3>
+<p>Ubuntu 24.04 or later, or Debian 13 or later, on an Intel or AMD processor. Run this in a terminal:</p>
+<pre><code>sudo curl -fsSLo /usr/share/keyrings/tavlane.asc https://satyasootar.github.io/tavlane/tavlane.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/tavlane.sources https://satyasootar.github.io/tavlane/tavlane.sources
+sudo apt update
+sudo apt install tavlane</code></pre>
+<p>The first two lines tell your system where Tavlane is and how to check that a download is really ours. You need them once. If <code>curl</code> is not found, run <code>sudo apt install curl</code> first. Then open Tavlane from your launcher.</p>
+<h3 id="linux-other">Other Linux systems</h3>
+<p>Any system with GTK 4.12 or later, on an Intel or AMD processor:</p>
 <pre><code>curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz | tar -xz &amp;&amp; Tavlane/install.sh</code></pre>
 <p>It installs for you alone, in <code>~/.local</code>, and puts Tavlane in your launcher. It unpacks a folder named <code>Tavlane</code> where you run it, which you can delete afterwards.</p>
-<p>Prototypes open inside the app when WebKitGTK is there. Everything else works without it.</p>
-<pre><code>sudo apt install libwebkitgtk-6.0-4</code></pre>
+<h4 id="webkit">Do I need WebKitGTK?</h4>
+<p>Only to open <a href="#design">prototypes</a> inside the app. They are small web pages, and WebKitGTK is the part of Linux that shows web pages inside an app. Everything else works without it.</p>
+<p>With <code>sudo apt install tavlane</code> you have it already. With the other way, install it from your system's packages. Its name differs: <code>webkitgtk-6.0</code> on Arch, <code>webkitgtk6.0</code> on Fedora.</p>
 <h3 id="macos">macOS</h3>
 <p>macOS 15 or later. There is no download yet: <a href="https://github.com/satyasootar/tavlane#build-from-source">build it from source</a>.</p>
 <h3 id="updates">Updates</h3>
 <p>Tavlane looks for a new version on GitHub and shows a card in the sidebar when there is one. Nothing is installed until you choose <strong>Download</strong> and then <strong>Restart</strong>. Turn the check off in <strong>Settings › General › Check for updates</strong>.</p>
+<p>Installed with apt? Then <code>sudo apt update &amp;&amp; sudo apt upgrade</code> updates it with everything else, and the app doesn't look by itself.</p>
 <h3 id="uninstall">Uninstall</h3>
 <p>Your projects stay on your computer when you uninstall. To delete them too, delete <a href="#data">the data folder</a>.</p>
 <ul>
 <li><strong>Windows:</strong> Settings › Apps › Installed apps › Tavlane › Uninstall. If you used the zip, delete its folder. If you installed the command, remove it first in Tavlane's Settings › Agents.</li>
-<li><strong>Linux:</strong> delete the app and its launcher entry:</li>
+<li><strong>Ubuntu and Debian:</strong> <code>sudo apt purge tavlane</code></li>
+<li><strong>Other Linux systems:</strong> delete the app and its launcher entry:</li>
 </ul>
 <pre><code>rm ~/.local/bin/tavlane ~/.local/share/applications/io.github.satyasootar.Tavlane.desktop</code></pre>
 </section>
 <section id="agents">
 <h2>Connect your agents</h2>
 <p>Agents talk to Tavlane over MCP, a standard way for AI tools to use other programs. The server is part of the app, so there is nothing else to install. Open the app once first: that makes the place where your data is kept.</p>
+<h3 id="let-it">Let your agent do it</h3>
+<p>Paste this into an agent that can run commands. Or do the three steps below yourself.</p>
+<pre><code>Read https://tavlaneapp.vercel.app/docs.md and connect Tavlane to yourself
+as an MCP server, the way the page says for your tool. Then tell me to
+restart you, and after that list my Tavlane projects.</code></pre>
 <h3 id="command-install">1. Make the command available</h3>
-<p>On <strong>Windows</strong>, open <strong>Settings › Agents</strong> and choose <strong>Install</strong> beside The tavlane command. On <strong>Linux</strong>, <code>install.sh</code> has done it. Open a new terminal and check it:</p>
+<p>On <strong>Windows</strong>, open <strong>Settings › Agents</strong> and choose <strong>Install</strong> beside The tavlane command. On <strong>Linux</strong> it is there already. Open a new terminal and check it:</p>
 <pre><code>tavlane projects</code></pre>
 <p>It prints your projects as JSON.</p>
 <h3 id="connect">2. Add Tavlane to your agent</h3>
@@ -281,7 +299,7 @@ tavlane connector run inbox</code></pre>
 <section id="help">
 <h2>Troubleshooting</h2>
 <h3 id="not-found">“tavlane” is not found</h3>
-<p>Open a new terminal: one that was open before doesn't know the command yet. Still nothing? Install it in Settings › Agents. On Linux, <code>~/.local/bin</code> must be on your PATH; many systems add it when you sign in again.</p>
+<p>Open a new terminal: one that was open before doesn't know the command yet. Still nothing? Install it in Settings › Agents. On Linux without apt, <code>~/.local/bin</code> must be on your PATH; many systems add it when you sign in again.</p>
 <h3 id="no-connection">The agent doesn't see Tavlane</h3>
 <ul>
 <li>Start the agent again. Most read their MCP servers only at the start.</li>
@@ -301,6 +319,7 @@ tavlane connector run inbox</code></pre>
 <li><a href="https://github.com/satyasootar/tavlane/blob/main/CONTRIBUTING.md">How to contribute</a></li>
 <li><a href="https://github.com/satyasootar/tavlane#build-from-source">Build from source</a></li>
 <li><a href="https://github.com/satyasootar/tavlane/blob/main/SECURITY.md">Report a security problem in private</a></li>
+<li><a href="https://github.com/satyasootar/tavlane/edit/main/site/docs.html">Edit this page</a></li>
 </ul>
 </section>
       </main>

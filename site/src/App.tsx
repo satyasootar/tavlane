@@ -15,8 +15,11 @@ import { Command, copy, Fit, useTabPill } from '@/components/bits'
 const REPO = 'https://github.com/satyasootar/tavlane'
 const LATEST = `${REPO}/releases/latest/download`
 const MCP = 'claude mcp add tavlane -- tavlane mcp'
-const LINUX =
-  'curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-linux-x86_64.tar.gz | tar -xz && Tavlane/install.sh'
+const APT = 'https://satyasootar.github.io/tavlane'
+// apt finds Tavlane only after the first two lines, so Copy gives all of them.
+const LINUX = `sudo curl -fsSLo /usr/share/keyrings/tavlane.asc ${APT}/tavlane.asc &&
+sudo curl -fsSLo /etc/apt/sources.list.d/tavlane.sources ${APT}/tavlane.sources &&
+sudo apt update && sudo apt install tavlane`
 
 // The brands' own marks, on a grid of 16.
 const GITHUB =
@@ -38,8 +41,8 @@ const Logo = ({ path, size = 20 }: { path: string; size?: number }) => (
 const SOCIAL: [name: string, path: string, url: string][] = [
   ['GitHub', GITHUB, REPO],
   ['Instagram', INSTAGRAM, ''],
-  ['X', X, ''],
-  ['LinkedIn', LINKEDIN, ''],
+  ['X', X, 'https://x.com/satyasootar'],
+  ['LinkedIn', LINKEDIN, 'https://www.linkedin.com/in/satyaprangyasootar/'],
 ]
 
 const LOOKS = [
@@ -242,7 +245,7 @@ export default function App() {
             <article>
               <h3>Linux</h3>
               <p>Ubuntu 24.04 or later</p>
-              <Command text={LINUX} line />
+              <Command text="sudo apt install tavlane" copies={LINUX} line />
             </article>
             <article>
               <h3>macOS</h3>
@@ -256,6 +259,8 @@ export default function App() {
           </div>
           <p className="fine">
             Windows may warn you the first time. <a href="./docs.html#windows">Here is why</a>
+            <br />
+            On Linux, Copy includes a one-time setup. <a href="./docs.html#linux-other">Not on Ubuntu or Debian?</a>
           </p>
         </section>
       </main>

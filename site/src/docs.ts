@@ -10,6 +10,19 @@ said.setAttribute('role', 'status')
 said.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
 document.body.append(said)
 
+const copy = async (button: HTMLElement, what: () => string | Promise<string>) => {
+  const label = button.dataset.label ?? (button.dataset.label = button.textContent!)
+  const ok = await Promise.resolve().then(what).then((text) => navigator.clipboard.writeText(text)).then(() => true, () => false)
+  said.textContent = button.textContent = ok ? 'Copied' : 'Not copied'
+  setTimeout(() => (button.textContent = label), 1600)
+}
+
+// Fetched ahead, since a browser lets a page copy only right after the click.
+const page = fetch('./docs.md').then((answer) => (answer.ok ? answer.text() : Promise.reject()))
+page.catch(() => {})
+const whole = document.querySelector<HTMLButtonElement>('#copy-page')!
+whole.onclick = () => copy(whole, () => page)
+
 for (const pre of document.querySelectorAll('pre')) {
   const box = document.createElement('div')
   box.className = 'code'
@@ -18,11 +31,7 @@ for (const pre of document.querySelectorAll('pre')) {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = 'Copy'
-  button.onclick = async () => {
-    const ok = await navigator.clipboard.writeText(pre.textContent!).then(() => true, () => false)
-    said.textContent = button.textContent = ok ? 'Copied' : 'Select it'
-    setTimeout(() => (button.textContent = 'Copy'), 1600)
-  }
+  button.onclick = () => copy(button, () => pre.textContent!)
   box.append(pre, button)
 }
 
