@@ -30,6 +30,8 @@ public static class Ui
     public static Brush PageBackground => Theme.Page.Brush;
     public static Brush Raised => Theme.Raised.Brush;
     public static Brush Sunk => Theme.Sunk.Brush;
+    /// See-through, for what fades to Sunk: Transparent is a white, and a fade from it is light gray halfway in dark.
+    public static Brush SunkClear => Solid(Color.FromArgb(0, Theme.Sunk.Color.R, Theme.Sunk.Color.G, Theme.Sunk.Color.B));
     public static Brush Hover => Theme.Hover.Brush;
     public static Brush Selected => Theme.Selected.Brush;
     public static Brush Line => Theme.Line.Brush;

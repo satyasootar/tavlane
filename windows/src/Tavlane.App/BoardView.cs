@@ -386,7 +386,7 @@ public sealed class BoardView
         {
             Width = width,
             CornerRadius = new CornerRadius(8),
-            Background = Ui.Transparent,
+            Background = Ui.SunkClear,
             Child = Ui.Rows("auto,*", header, laneScroll),
             VerticalAlignment = VerticalAlignment.Stretch,
         }.Id($"lane-{lane.Name}", lane.Name);
@@ -634,7 +634,7 @@ public sealed class BoardView
                             Width = width,
                             MinHeight = 44,
                             CornerRadius = new CornerRadius(8),
-                            Background = Ui.Transparent,
+                            Background = Ui.SunkClear,
                             Child = items,
                         };
                     }
