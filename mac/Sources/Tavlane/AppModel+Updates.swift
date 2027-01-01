@@ -72,7 +72,7 @@ extension AppModel {
             return
         }
         updateNews = .downloading(update, 0)
-        updateDownload = Task {
+        updateDownload = Task { [self] in
             do {
                 let folder = FileManager.default.temporaryDirectory.appending(path: "Tavlane-update", directoryHint: .isDirectory)
                 // What the last update left behind.

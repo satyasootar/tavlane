@@ -98,9 +98,10 @@ struct TaskPage: View {
             if !pictures.isEmpty { TaskPictures(model: model, task: task, pictures: pictures) }
             if !text.howToTest.isEmpty || addsHowToTest {
                 section("How to test", note: Checklist.says(text.howToTest)) {
-                    MarkdownEditor(text: $text.howToTest, placeholder: "- [ ] One step to try", minHeight: 40, showsSelectionBar: true) {
-                        if !$0 { text.save() }
-                    }
+                    MarkdownEditor(
+                        text: $text.howToTest, placeholder: "- [ ] One step to try", minHeight: 40,
+                        showsSelectionBar: true, onFocusChange: { if !$0 { text.save() } }
+                    )
                 }
             }
             if !links.isEmpty {
@@ -159,7 +160,7 @@ struct TaskPage: View {
 enum Checklist {
     /// "1 of 3 checked", for a text with boxes.
     static func says(_ text: String) -> String? {
-        let boxes = text.split(separator: "\n").compactMap { $0.firstMatch(of: /^\s*[-*+] \[([ xX])\] /)?.1 }
+        let boxes = text.split(separator: "\n").compactMap { $0.firstMatch(of: #/^\s*[-*+] \[([ xX])\] /#)?.1 }
         return boxes.isEmpty ? nil : "\(boxes.count(where: { $0 != " " })) of \(boxes.count) checked"
     }
 }

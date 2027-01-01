@@ -110,9 +110,10 @@ struct TaskPanel: View {
             ) { if !$0 { text.save() } }
             if !text.howToTest.isEmpty || addsHowToTest {
                 section("How to test") {
-                    MarkdownEditor(text: $text.howToTest, placeholder: "- [ ] One step to try", minHeight: 40, showsSelectionBar: true) {
-                        if !$0 { text.save() }
-                    }
+                    MarkdownEditor(
+                        text: $text.howToTest, placeholder: "- [ ] One step to try", minHeight: 40,
+                        showsSelectionBar: true, onFocusChange: { if !$0 { text.save() } }
+                    )
                 }
             }
             if !links.isEmpty || !outside.isEmpty {

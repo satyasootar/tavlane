@@ -38,7 +38,9 @@ final class InsightsTests: XCTestCase {
     func testPeriodsHaveWordsAndTheTableCopies() throws {
         // The words are the system language's.
         try XCTSkipUnless(Locale.current.identifier.hasPrefix("en_US"))
-        XCTAssertEqual(InsightsText.short("2026-12-21", months: false), "Dec 21")
+        // The system date order can be customized even with the US English locale.
+        let week = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 21)))
+        XCTAssertEqual(InsightsText.short("2026-12-21", months: false), week.formatted(.dateTime.month(.abbreviated).day()))
         XCTAssertEqual(InsightsText.short("2026-12-01", months: true), "Dec")
         XCTAssertEqual(InsightsText.short("2027-01-01", months: true), "Jan 2027")
         XCTAssertTrue(InsightsText.long("2026-12-21", months: false).hasPrefix("W52"))

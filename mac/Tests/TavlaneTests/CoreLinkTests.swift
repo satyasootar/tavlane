@@ -1,5 +1,6 @@
 import TavlaneCore
 import XCTest
+@testable import Tavlane
 
 final class CoreLinkTests: XCTestCase {
     // Exercise real UniFFI and SQLite calls from the XCTest bundle. A link-only
@@ -16,7 +17,7 @@ final class CoreLinkTests: XCTestCase {
     }
 
     // The calls the store has no typed method for go through one door, and refusals keep their words.
-    func testCallsByName() throws {
+    @MainActor func testCallsByName() throws {
         let store = try ProjectStore.open(path: ":memory:")
         let project = try store.createProject(name: "By name")
         struct Page: Decodable { let id: String; let name: String }

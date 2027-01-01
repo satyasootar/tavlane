@@ -274,7 +274,7 @@ private struct ProjectDetails: View {
         guard var now = model.project(withID: project.id) else { return "" }
         let before = now
         edit(&now)
-        return now == before ? "" : model.refusal { try model.store.updateProject(project: now) } ?? ""
+        return now == before ? "" : model.refusal { _ = try model.store.updateProject(project: now) } ?? ""
     }
 
     private func saveName() {

@@ -39,10 +39,10 @@ struct PickedNow {
 
 /// A line of a list that runs a closure. The lists are the system's menus: they stay in the screen, take
 /// typed letters, arrows, Return, and Escape, and a screen reader knows them.
-final class PickItem: NSMenuItem {
+nonisolated final class PickItem: NSMenuItem {
     private let run: () -> Void
 
-    init(_ title: String, image: NSImage? = nil, isOn: Bool = false, run: @escaping () -> Void) {
+    @MainActor init(_ title: String, image: NSImage? = nil, isOn: Bool = false, run: @escaping () -> Void) {
         self.run = run
         super.init(title: title, action: #selector(choose), keyEquivalent: "")
         target = self
@@ -53,7 +53,7 @@ final class PickItem: NSMenuItem {
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("made in code only") }
 
-    @objc private func choose() { run() }
+    @MainActor @objc private func choose() { run() }
 }
 
 enum PickIcon {

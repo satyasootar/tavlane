@@ -534,7 +534,7 @@ enum SnapshotRunner {
         else { return }
         var clashing = project
         clashing.key = other.key
-        let key = model.refusal { try model.store.updateProject(project: clashing) }
+        let key = model.refusal { _ = try model.store.updateProject(project: clashing) }
         let name = model.refusal { _ = try model.store.createLabel(projectId: project.id, name: label.name.uppercased(), color: "blue") }
         log("LABELS taken key '\(key ?? "-")', taken name '\(name ?? "-")'")
         for section in ProjectSection.allCases {

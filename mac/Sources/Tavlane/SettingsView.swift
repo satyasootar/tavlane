@@ -168,13 +168,13 @@ private struct GeneralSettings: View {
                 .settingAnchor(.confirmDeletes)
             Toggle(isOn: $checksForUpdates) { SettingLabel(.checkForUpdates) }
                 .settingAnchor(.checkForUpdates)
-            SidebarSection()
+            SettingsSidebarSection()
         }
         .formStyle(.grouped)
     }
 }
 
-private struct SidebarSection: View {
+private struct SettingsSidebarSection: View {
     @AppStorage(SettingKey.swipeBetweenProjects) private var swipes = true
     @AppStorage(SettingKey.sidebarShowsPlanning) private var showsPlanning = false
     @AppStorage(SettingKey.sidebarShowsUpNext) private var showsUpNext = true

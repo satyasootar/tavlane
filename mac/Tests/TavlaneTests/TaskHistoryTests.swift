@@ -31,6 +31,7 @@ final class TaskHistoryTests: XCTestCase {
 
     @MainActor func testChecklistsAreCounted() {
         XCTAssertEqual(Checklist.says("- [ ] one\n- [x] two\ntext"), "1 of 2 checked")
+        XCTAssertEqual(Checklist.says("  * [X] done\n+ [ ] next\n- [x]missing space"), "1 of 2 checked")
         XCTAssertNil(Checklist.says("- one"))
     }
 }

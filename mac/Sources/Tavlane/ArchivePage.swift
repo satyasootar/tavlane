@@ -482,7 +482,7 @@ private struct ArchiveReader: View {
             let lane = (try? model.store.lanes(projectId: task.projectId))?.first { $0.id == task.laneId }?.name
             let module = (try? model.store.modules(projectId: task.projectId))?.first { $0.id == task.moduleId }?.name
             let labels = ((try? model.store.labels(projectId: task.projectId)) ?? []).filter { task.labelIds.contains($0.id) }.map(\.name)
-            let priority = task.priority == .none ? nil : "\(task.priority.title) priority"
+            let priority = task.priority == .noPriority ? nil : "\(task.priority.title) priority"
             facts = ([lane, priority, task.dueDate.map(Day.label(for:)), module].compactMap(\.self) + labels).joined(separator: ", ")
             (text, howToTest, pictures) = (task.notes, task.howToTest, model.pictures(of: task))
         case .prototype:

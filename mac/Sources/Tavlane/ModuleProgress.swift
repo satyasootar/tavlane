@@ -78,9 +78,10 @@ struct ModulePlan: Identifiable {
         func plan(_ module: Module?) -> ModulePlan {
             let all = byModule[module?.id ?? ""] ?? []
             // By place too where the keys are equal, since a sort may turn those around.
-            let open = all.filter { $0.status != .done }.enumerated()
+            let ranked: [(key: (Int, String, Int), at: Int, task: TaskItem)] = all
+                .filter { $0.status != .done }.enumerated()
                 .map { (key: key($0.element), at: $0.offset, task: $0.element) }
-                .sorted { $0.key == $1.key ? $0.at < $1.at : $0.key < $1.key }
+            let open = ranked.sorted { $0.key == $1.key ? $0.at < $1.at : $0.key < $1.key }
                 .map { $0.task }
             return ModulePlan(module: module, open: open, done: all.count - open.count, total: all.count)
         }
