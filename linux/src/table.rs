@@ -832,7 +832,7 @@ enum Pull {
 
 /// A place of a header in the window: the header itself moves as its column gets wider.
 fn across(at: &gtk::Overlay, x: f64) -> f64 {
-    let root = at.root().and_upcast::<gtk::Widget>();
+    let root = crate::zoom::content(at);
     let place = root.and_then(|root| at.compute_point(&root, &graphene::Point::new(x as f32, 0.0)));
     place.map_or(x, |place| f64::from(place.x()))
 }

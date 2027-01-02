@@ -415,7 +415,7 @@ private struct GanttBars: View {
 
     private func dragging(_ bar: GanttBar, _ part: CalendarDrag.Part) -> some Gesture {
         // Measured on the screen: the bar moves under the pointer, so its own space would move too.
-        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(TextSize.space))
             .onChanged { value in
                 let next = GanttDrag(id: bar.id, part: part, days: Int((value.translation.width / dayWidth).rounded()))
                 if drag != next { drag = next }

@@ -111,6 +111,10 @@ extension SettingEntry {
         id: SettingKey.accent, pane: .appearance, title: "Accent color",
         keywords: "colour tint highlight " + options(AccentChoice.self, \.title),
         help: "For selection, links, and live work.")
+    static let textSize = SettingEntry(
+        id: SettingKey.textSize, pane: .appearance, title: "Text size",
+        keywords: "font larger smaller bigger zoom scale interface 80% 90% 100% 110% 125% 150%",
+        help: "Also ⌘ with + or −, or ⌘ and the mouse wheel. For the main window.")
     static let interfaceStyle = SettingEntry(
         id: SettingKey.interfaceStyle, pane: .appearance, title: "Interface style",
         keywords: "buttons panels glass solid transparent " + options(SurfaceStyle.self, \.title),
@@ -268,7 +272,7 @@ extension SettingEntry {
         SettingEntry(id: paneID(pane), pane: pane, title: "\(pane.title) Settings", keywords: "preferences")
     } + [
         launchPage, newTaskPosition, commitDestination, confirmDeletes, checkForUpdates,
-        appearance, accent, interfaceStyle, animations, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
+        appearance, accent, textSize, interfaceStyle, animations, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsUpNext, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showKind, showStartDate,
         showCreatedBy, showBacklogColumn, swimlanes, doneDisplay, doneWindow,

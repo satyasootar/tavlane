@@ -18,6 +18,7 @@ use crate::ui::{self, Glyph, Hsb, Rgb};
 /// is rebuilt after each change, and the popover has to outlive that.
 fn popover(anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, child: &impl IsA<gtk::Widget>) -> gtk::Popover {
     let pop = gtk::Popover::new();
+    crate::zoom::popover(&pop);
     pop.set_child(Some(child));
     pop.set_position(side);
     let content = anchor.root().and_downcast::<gtk::Window>().and_then(|window| window.child());

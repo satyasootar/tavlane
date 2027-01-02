@@ -61,7 +61,7 @@ struct TaskPanel: View {
             .contentShape(Rectangle())
             .pointerStyle(.frameResize(position: .leading))
             .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(TextSize.space))
                     .onChanged { dragged = (width - $0.translation.width).clamped(to: Self.widths) }
                     .onEnded { _ in
                         width = dragged ?? width

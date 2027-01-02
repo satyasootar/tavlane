@@ -4,6 +4,7 @@ import SwiftUI
 enum SettingKey {
     static let appearance = "appearance"
     static let accent = "accent"
+    static let textSize = "textSize"
     static let animations = "animations"
     static let appIcon = "appIcon"
     static let appIconLook = "appIconLook"
@@ -62,6 +63,7 @@ enum SettingKey {
         defaults.register(defaults: [
             appearance: AppAppearance.system.rawValue,
             accent: AccentChoice.project.rawValue,
+            textSize: 100,
             animations: true,
             appIcon: AppIconStyle.standard.rawValue,
             appIconLook: AppIconLook.light.rawValue,

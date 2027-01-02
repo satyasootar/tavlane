@@ -11,7 +11,7 @@ use crate::history::counted;
 use crate::project_settings::{self, Section};
 use crate::theme::Tint;
 use crate::ui::{self, Item};
-use crate::{A, Over, archive, canvas_edit, layer, pickers, toasts};
+use crate::{A, Over, archive, canvas_edit, layer, pickers, toasts, zoom};
 
 /// A modal window on the page colors; Escape closes it.
 pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
@@ -19,7 +19,7 @@ pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
         .transient_for(&app.win)
         .modal(true)
         .title(title)
-        .default_width(width)
+        .default_width((f64::from(width) * zoom::now()) as i32)
         .resizable(false)
         .build();
     window.add_css_class("ob-dialog-ob");
@@ -28,7 +28,7 @@ pub fn modal(app: &A, title: &str, width: i32) -> (gtk::Window, gtk::Box) {
     body.set_margin_bottom(16);
     body.set_margin_start(16);
     body.set_margin_end(16);
-    window.set_child(Some(&body));
+    window.set_child(Some(&zoom::Zoom::new(&body)));
     let keys = gtk::EventControllerKey::new();
     let weak = window.downgrade();
     keys.connect_key_pressed(move |_, key, _, _| {

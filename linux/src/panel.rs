@@ -43,7 +43,9 @@ fn make(app: &A, look: String) -> Rc<Panel> {
         // Against the window: the edge under the pointer moves with it.
         let from = drag.start_point().map_or(0.0, |(x, _)| x);
         let at = gtk::graphene::Point::new((from + dx) as f32, 0.0);
-        let Some(at) = own.upgrade().and_then(|grip| grip.compute_point(&a.win, &at)) else { return };
+        let Some(at) = own.upgrade().and_then(|grip| grip.compute_point(&crate::zoom::content(&grip)?, &at)) else {
+            return;
+        };
         a.st.borrow_mut().panel_width = (a.width() - at.x() as i32).clamp(340, 640);
         size(&a);
     });

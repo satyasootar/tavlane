@@ -42,7 +42,7 @@ private struct PopoverAnchor<Content: View>: NSViewRepresentable {
 
     /// The popover's content with what the main window's content gets from the app.
     private var root: AnyView {
-        AnyView(content().modifier(Themed()).defaultAppStorage(Launch.defaults))
+        AnyView(content().textSized().modifier(Themed()).defaultAppStorage(Launch.defaults))
     }
 }
 

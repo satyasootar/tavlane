@@ -365,6 +365,7 @@ pub fn popover(class: &str) -> gtk::Popover {
     let pop = gtk::Popover::new();
     pop.set_has_arrow(false);
     pop.add_css_class(class);
+    crate::zoom::popover(&pop);
     pop
 }
 

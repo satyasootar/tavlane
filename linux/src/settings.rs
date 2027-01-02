@@ -17,7 +17,7 @@ use crate::theme::{self, Tint};
 use crate::ui::{self, Glyph};
 use crate::{
     A, Over, SHOW, State, assets, diagram, dialogs, history, markdown, motion, pages, palette, project_settings,
-    toasts, update, wrap,
+    toasts, update, wrap, zoom,
 };
 
 const REPOSITORY: &str = "https://github.com/satyasootar/tavlane";
@@ -54,6 +54,7 @@ enum Is {
     UpNext,
     Look,
     Accent,
+    TextSize,
     Density,
     Theme,
     Animations,
@@ -177,6 +178,15 @@ pub const ENTRIES: [Entry; 45] = [
         "Accent colour",
         "colour color highlight tint project desktop blue purple pink red orange green teal gray",
         "For selection, links and live work.",
+    ),
+    entry(
+        Is::TextSize,
+        Pane::Appearance,
+        "",
+        "text-size",
+        "Text size",
+        "font larger smaller bigger zoom scale interface 80% 90% 100% 110% 125% 150%",
+        "Also Ctrl with + or \u{2212}, or Ctrl and the mouse wheel.",
     ),
     entry(
         Is::Density,
@@ -611,7 +621,7 @@ fn fill(app: &A, page: &Rc<Page>) {
     let query = page.search.text().trim().to_string();
     let (pane, stamp) = {
         let s = app.st.borrow();
-        let looks = (s.appearance, s.tint, &s.pid, app.dark(), app.accent().css(), app.width() < 1100);
+        let looks = (s.appearance, s.tint, &s.pid, app.dark(), app.accent().css(), app.width() < 1100, s.text_size);
         (s.settings_pane, format!("{:?}{query}{looks:?}{}", s.settings_pane, app.width() - 224 < NARROW))
     };
     if *page.stamp.borrow() == stamp {
@@ -829,6 +839,11 @@ fn control(app: &A, entry: &Entry) -> gtk::Box {
             let options = ACCENTS.iter().map(|(id, name)| (Some(Glyph::Dot(color(id))), name.to_string())).collect();
             let at = ACCENTS.iter().position(|(id, _)| *id == s.accent).unwrap_or(0);
             own(choice(app, "setting-accent", options, at, |a, at| set(a, |s| s.accent = ACCENTS[at].0.into())))
+        }
+        Is::TextSize => {
+            let options = zoom::STEPS.iter().map(|size| (None, format!("{size}%"))).collect();
+            let at = zoom::STEPS.iter().position(|size| *size == s.text_size).unwrap_or(2);
+            own(choice(app, "setting-text-size", options, at, |a, at| zoom::set(a, zoom::STEPS[at])))
         }
         Is::Density => {
             own(segments(app, &["Compact", "Comfortable"], usize::from(!s.dense), |s, at| s.dense = at == 0))

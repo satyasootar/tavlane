@@ -12,6 +12,9 @@ struct TavlaneApp: App {
                 switch launch {
                 case .ready(let model):
                     ContentView(model: model)
+                        .textSized()
+                        .ignoresSafeArea()
+                        .background(TextSizeKeys(model: model))
                         .runsTestTools(model)
                 case .failed(let message):
                     FailedPage(path: Launch.storePath, message: message) { launch = Launch.start() }

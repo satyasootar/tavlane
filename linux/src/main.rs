@@ -60,6 +60,7 @@ mod ui;
 mod update;
 mod webview;
 mod wrap;
+mod zoom;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -252,6 +253,8 @@ pub struct State {
     /// 0 follows the system, 1 light, 2 dark.
     pub appearance: u8,
     pub accent: String,
+    /// In percent: see `zoom::STEPS`.
+    pub text_size: u32,
     /// What cards show: see `SHOW`.
     pub show: [bool; 8],
     pub backlog_column: bool,
@@ -441,7 +444,7 @@ impl App {
         let plain =
             settings.as_ref().and_then(|s| s.gtk_theme_name()).is_some_and(|name| name.contains("HighContrast"));
         let tint = if plain { theme::Tint::Off } else { self.st.borrow().tint };
-        let css = theme::stylesheet(shown.as_ref(), dark, self.accent(), tint);
+        let css = theme::stylesheet(shown.as_ref(), dark, self.accent(), tint) + &zoom::style();
         if *self.last_css.borrow() != css {
             self.css.load_from_string(&css);
             if let Some(settings) = settings {
@@ -649,13 +652,13 @@ impl App {
         }
     }
 
-    /// The window's width; before it has one, the width it will open with.
+    /// The window's width, in the units pages are laid out in (`zoom`); before it has one, the width it will open with.
     pub fn width(&self) -> i32 {
-        Some(self.win.width()).filter(|width| *width > 0).unwrap_or(self.win.default_width())
+        zoom::inside(Some(self.win.width()).filter(|width| *width > 0).unwrap_or(self.win.default_width()))
     }
 
     pub fn height(&self) -> i32 {
-        Some(self.win.height()).filter(|height| *height > 0).unwrap_or(self.win.default_height())
+        zoom::inside(Some(self.win.height()).filter(|height| *height > 0).unwrap_or(self.win.default_height()))
     }
 
     /// Writes what is still being typed, before something else reads it or the window closes.
@@ -818,7 +821,8 @@ impl App {
         );
         text += &format!("pinnedDesigns={}\n", s.pinned_designs.join(","));
         text += &format!(
-            "settingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\naccessCard={}\nconfirmDeletes={}\n",
+            "textSize={}\nsettingsTab={}\nrecent={}\ndoneShows={}\nnewOnTop={}\nlaunchHome={}\nswipe={}\nbackups={}\naccessCard={}\nconfirmDeletes={}\n",
+            s.text_size,
             settings::PANES.iter().find(|(pane, ..)| *pane == s.settings_pane).map_or("", |(_, id, ..)| id),
             s.recent.join(","),
             s.done_shows,
@@ -1135,6 +1139,7 @@ fn finished(before: &[TaskItem], s: &State) -> Option<(String, String)> {
 fn load_settings(state: &mut State) {
     state.sidebar = true;
     state.accent = "project".into();
+    state.text_size = 100;
     state.animations = true;
     state.ask_deletes = true;
     state.insights_archived = true;
@@ -1164,6 +1169,7 @@ fn load_settings(state: &mut State) {
             "analyticsArchived" => state.insights_archived = value != "false",
             "appearance" => state.appearance = value.parse().unwrap_or(0),
             "accent" => state.accent = value.into(),
+            "textSize" => state.text_size = zoom::nearest(value.parse().unwrap_or(100)),
             "sidebar" => state.sidebar = value != "false",
             "show" => value.chars().zip(state.show.iter_mut()).for_each(|(c, on)| *on = c != '0'),
             "backlog" => state.backlog_column = value != "false",
@@ -1357,8 +1363,6 @@ fn build(application: &gtk::Application) {
     root.append(&sidebar);
     root.append(&main);
     let layer = layer::Layer::new(root);
-    win.set_child(Some(&layer.over));
-
     let css = gtk::CssProvider::new();
     if let Some(display) = gdk::Display::default() {
         // Above the user's gtk.css: desktop themes installed there restyle every button otherwise.
@@ -1371,6 +1375,8 @@ fn build(application: &gtk::Application) {
 
     let mut state = State::default();
     load_settings(&mut state);
+    zoom::begin(state.text_size);
+    win.set_child(Some(&zoom::Zoom::new(&layer.over)));
     if state.launch_home {
         state.view = View::Home;
     }
@@ -1442,10 +1448,11 @@ fn build(application: &gtk::Application) {
         let (a, tier) = (a.clone(), Cell::new(0));
         surface.connect_width_notify(move |surface| {
             // The sidebar is a strip, the panel dims the page, a task's page has no facts at its right.
-            let now = [1100, 1052, 1000, 912].iter().filter(|least| surface.width() < **least).count()
-                + usize::from(surface.width() < 1224) * 8;
+            let width = zoom::inside(surface.width());
+            let now =
+                [1100, 1052, 1000, 912].iter().filter(|least| width < **least).count() + usize::from(width < 1224) * 8;
             if tier.replace(now) != now {
-                a.st.borrow_mut().compact = surface.width() < 1100;
+                a.st.borrow_mut().compact = width < 1100;
                 a.refresh();
             }
         });
@@ -1477,6 +1484,7 @@ fn build(application: &gtk::Application) {
         glib::Propagation::Proceed
     });
     app.sidebar.add_controller(swipe);
+    zoom::listen(&app);
 
     motion::allow(app.st.borrow().animations);
     menu::install(&app, application);

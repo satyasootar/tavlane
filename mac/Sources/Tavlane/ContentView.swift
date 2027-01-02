@@ -407,7 +407,7 @@ private struct SidebarResizeHandle: View {
         .pointerStyle(.columnResize)
         .onHover { isHovered = $0 }
         .gesture(
-            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            DragGesture(minimumDistance: 1, coordinateSpace: .named(TextSize.space))
                 .onChanged { value in
                     let start = startWidth ?? width
                     startWidth = start

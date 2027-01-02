@@ -7,7 +7,7 @@ use gtk4 as gtk;
 
 use crate::project_settings::{self, Section};
 use crate::{
-    A, Layout, State, View, archive, board, dialogs, new_project, new_task, pages, palette, picks, settings, ui,
+    A, Layout, State, View, archive, board, dialogs, new_project, new_task, pages, palette, picks, settings, ui, zoom,
 };
 
 pub struct Command {
@@ -141,6 +141,23 @@ pub const COMMANDS: &[Command] = &[
     ),
     command(Menu::View, "fold-done", "Fold or open Done", &["<Ctrl><Shift>d"], project, |a| a.fold_done()),
     command(Menu::View, "sidebar", "Sidebar as icons", &["<Ctrl>s"], always, |a| a.toggle_sidebar()),
+    command(
+        Menu::View,
+        "text-larger",
+        "Larger text",
+        &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"],
+        |s| s.text_size < 150,
+        |a| zoom::step(a, 1),
+    ),
+    command(
+        Menu::View,
+        "text-smaller",
+        "Smaller text",
+        &["<Ctrl>minus", "<Ctrl>KP_Subtract"],
+        |s| s.text_size > 80,
+        |a| zoom::step(a, -1),
+    ),
+    command(Menu::View, "text-reset", "Normal text size", &[], |s| s.text_size != 100, |a| zoom::set(a, 100)),
     command(Menu::Go, "home", "Home", &["<Ctrl>0"], always, |a| a.go(View::Home)),
     command(Menu::Go, "tab-overview", "Overview", &["<Ctrl>1"], project, |a| a.go(View::Overview)),
     command(Menu::Go, "tab-tasks", "Tasks", &["<Ctrl>2"], project, |a| a.go(View::Items)),
@@ -302,7 +319,13 @@ pub fn update(app: &A) {
     for command in COMMANDS {
         if let Some(action) = app.win.lookup_action(command.id).and_downcast::<gio::SimpleAction>() {
             action.set_enabled(
-                can(&s, command) && (!over || !firm && matches!(command.id, "new-task" | "search" | "commands")),
+                can(&s, command)
+                    && (!over
+                        || !firm
+                            && matches!(
+                                command.id,
+                                "new-task" | "search" | "commands" | "text-larger" | "text-smaller"
+                            )),
             );
         }
     }

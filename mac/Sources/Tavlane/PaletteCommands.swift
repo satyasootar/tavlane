@@ -52,6 +52,19 @@ struct PaletteCommand: Identifiable {
             PaletteCommand(id: "check-updates", title: "Check for Updates…", symbol: "arrow.down.circle",
                            keywords: "update upgrade new version release download install") { $0.checkForUpdates(quiet: false) },
         ]
+        let textSize = model.textSize
+        if textSize != TextSize.steps.last {
+            commands.append(PaletteCommand(id: "text-larger", title: "Larger Text", symbol: "textformat.size.larger", shortcut: "⌘+",
+                                           keywords: "font size zoom in bigger increase") { $0.stepTextSize(1) })
+        }
+        if textSize != TextSize.steps.first {
+            commands.append(PaletteCommand(id: "text-smaller", title: "Smaller Text", symbol: "textformat.size.smaller", shortcut: "⌘-",
+                                           keywords: "font size zoom out decrease") { $0.stepTextSize(-1) })
+        }
+        if textSize != 100 {
+            commands.append(PaletteCommand(id: "text-reset", title: "Normal Text Size", symbol: "textformat.size",
+                                           keywords: "font default 100%") { $0.setTextSize(100) })
+        }
         let appearance = model.defaults.choice(SettingKey.appearance, default: AppAppearance.system)
         for one in AppAppearance.allCases where one != appearance {
             commands.append(PaletteCommand(id: "appearance-\(one.rawValue)", title: one == .system ? "Use the System's Theme" : "Use \(one.title) Theme",

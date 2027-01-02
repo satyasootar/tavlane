@@ -54,6 +54,10 @@ final class TrafficLights {
                 MainActor.assumeIsolated { self?.place() }
             })
         }
+        // Another text size: the strip they stand in is taller or lower.
+        observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: Launch.defaults, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.place() }
+        })
         // The buttons, and the title bar views around them: a change of light and dark mode (or an
         // inactive app) lays the title bar out again at its own 28-point height without moving the
         // buttons themselves, which left them pressed against the top edge.
@@ -84,8 +88,11 @@ final class TrafficLights {
         else { return }
         isPlacing = true
         defer { isPlacing = false }
+        let scale = CGFloat(TextSize.current(in: Launch.defaults)) / 100
+        let middle = CGPoint(x: Self.center.x * scale, y: Self.center.y * scale)
+        let spacing = Self.spacing * min(scale, 1)
         // The title bar grows to hold the buttons at their new height, so they stay clickable.
-        let height = Self.center.y * 2
+        let height = middle.y * 2
         var frame = container.frame
         if frame.height != height {
             frame.size.height = height
@@ -96,8 +103,8 @@ final class TrafficLights {
             guard let button = window.standardWindowButton(kind) else { continue }
             let size = button.frame.size
             let origin = CGPoint(
-                x: Self.center.x + Self.spacing * Double(index) - size.width / 2,
-                y: bar.isFlipped ? Self.center.y - size.height / 2 : bar.bounds.height - Self.center.y - size.height / 2
+                x: middle.x + spacing * Double(index) - size.width / 2,
+                y: bar.isFlipped ? middle.y - size.height / 2 : bar.bounds.height - middle.y - size.height / 2
             )
             if button.frame.origin != origin { button.setFrameOrigin(origin) }
         }

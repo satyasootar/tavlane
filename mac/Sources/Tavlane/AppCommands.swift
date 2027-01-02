@@ -185,6 +185,14 @@ struct AppCommands: Commands {
             Button(model?.showsFullSidebar == false && model?.isSidebarPeeking != true ? "Show Sidebar" : "Hide Sidebar") { model?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(model == nil)
+            Button("Larger Text") { model?.stepTextSize(1) }
+                .keyboardShortcut("+")
+                .disabled(model == nil || model?.textSize == TextSize.steps.last)
+            Button("Smaller Text") { model?.stepTextSize(-1) }
+                .keyboardShortcut("-")
+                .disabled(model == nil || model?.textSize == TextSize.steps.first)
+            Button("Normal Text Size") { model?.setTextSize(100) }
+                .disabled(model == nil || model?.textSize == 100)
             Menu("Swimlanes") {
                 ForEach(Array(SwimlaneGroup.allCases.enumerated()), id: \.element) { index, group in
                     let selected = model?.defaults.choice(SettingKey.swimlanes, default: SwimlaneGroup.none) == group

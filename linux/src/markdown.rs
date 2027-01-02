@@ -450,6 +450,7 @@ fn toggle_lines(buffer: &gtk::TextBuffer, mark: &str) {
 /// The small bar beside a selected text. It never takes the keyboard.
 fn selection_bar(app: &A, view: &Notes) {
     let pop = gtk::Popover::new();
+    crate::zoom::popover(&pop);
     pop.add_css_class("ob-pop");
     pop.set_autohide(false);
     pop.set_can_focus(false);

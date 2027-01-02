@@ -199,6 +199,7 @@ private struct AppearanceSettings: View {
     @AppStorage(SettingKey.themeTint) private var tint: ThemeTint = .window
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .project
+    @AppStorage(SettingKey.textSize) private var textSize = 100
     @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .solid
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
     @AppStorage(SettingKey.animations) private var animations = true
@@ -237,6 +238,10 @@ private struct AppearanceSettings: View {
                 }
             } label: { SettingLabel(.accent) }
                 .settingAnchor(.accent)
+            Picker(selection: $textSize) {
+                ForEach(TextSize.steps, id: \.self) { Text("\($0)%").tag($0) }
+            } label: { SettingLabel(.textSize) }
+            .settingAnchor(.textSize)
             Picker(selection: $interfaceStyle) {
                 ForEach(SurfaceStyle.allCases) { Text($0.title).tag($0) }
             } label: { SettingLabel(.interfaceStyle) }
