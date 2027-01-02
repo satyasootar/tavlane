@@ -3,7 +3,7 @@
 #
 #   git tag v0.3.0 && git push origin v0.3.0
 #
-# The release starts as a draft and is published once the Windows and Linux files are attached. The
+# The release starts as a draft and is published once the Windows, Linux and Mac files are attached. The
 # Windows app's update check (windows/src/Tavlane.Core/Updater.cs) reads the newest published
 # release and downloads Tavlane-windows-<arch>.zip from it, so it must never see one without its files.
 #
@@ -12,21 +12,16 @@
 # without what follows the hyphen, so give it a lower number than the release it tests: v0.4.90-test
 # comes before v0.5.0, and whoever runs it is offered v0.5.0.
 #
-# The Mac app is built only when the repository variable MAC_RELEASE is "true" (Settings › Secrets and
-# variables › Actions › Variables); it needs the signing secrets below.
-#
-# The DMG is attached twice: Tavlane-0.2.0.dmg, and Tavlane.dmg, which the
-# site's download links point at through releases/latest, so they never change.
+# The Apple Silicon DMG is attached twice: Tavlane-0.2.0.dmg and Tavlane.dmg.
+# The site links to Tavlane.dmg and Tavlane.dmg.sha256 through releases/latest.
 # The Linux app goes beside it the same way: Tavlane-0.2.0-linux-x86_64.tar.gz and
 # Tavlane-linux-x86_64.tar.gz. Unpack it and run ./install.sh; the font and icons are inside.
 # For Ubuntu and Debian there is a package beside it, tavlane_0.2.0_amd64.deb and tavlane.deb; the apt
 # repository is made from the first one afterwards (apt.yml).
 # The Windows zips (x64 and arm64) attach the same way.
 #
-# The Mac app is signed with the project's own certificate ("Tavlane Release Signing", self-signed,
-# from the MACOS_CERT_P12 and MACOS_CERT_PASSWORD secrets), so every release has the same signature
-# and the Keychain's "Always Allow" for connector secrets carries over from update to update. It is
-# not a Developer ID: macOS still asks to Open Anyway the first time.
+# Mac builds sign ad hoc by default. An optional self-signed "Tavlane Release Signing" certificate
+# keeps the Keychain identity stable across updates. Neither option provides Apple notarization.
 name: Release
 
 on:
@@ -69,7 +64,6 @@ jobs:
 
   dmg:
     needs: release
-    if: vars.MAC_RELEASE == 'true'
     runs-on: macos-26
     permissions:
       contents: write
@@ -87,13 +81,17 @@ jobs:
       - name: Test the core
         working-directory: core
         run: cargo test --locked
-      - name: Load the signing certificate
+      - name: Select ad-hoc signing or load the release certificate
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
           set -euo pipefail
-          [[ -n "${MACOS_CERT_P12:-}" ]] || { echo "::error::The MACOS_CERT_P12 secret is missing."; exit 1; }
+          if [[ -z "${MACOS_CERT_P12:-}" ]]; then
+            echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "::notice title=Signing::Signing ad hoc for Apple Silicon"
+            exit 0
+          fi
           kc="$RUNNER_TEMP/signing.keychain-db"
           kc_pass=$(openssl rand -hex 16)
           echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
@@ -115,13 +113,18 @@ jobs:
           # CFBundleShortVersionString is numbers only: 0.4.90 for v0.4.90-test.
           version="${version%%-*}"
           VERSION="$version" mac/build.sh --dmg
-          cp "dist/Tavlane-$version.dmg" dist/Tavlane.dmg
-          codesign -d -r- "$HOME/Applications/Tavlane.app" 2>&1 | grep -q 'certificate leaf' \
-            || { echo "::error::The app is not signed with the release certificate."; exit 1; }
+          app="$HOME/Applications/Tavlane.app"
+          [[ "$(lipo -archs "$app/Contents/MacOS/Tavlane")" == arm64 ]] || { echo "::error::Expected an Apple Silicon build."; exit 1; }
+          if [[ "$SIGN_IDENTITY" != "-" ]]; then
+            codesign -d -r- "$app" 2>&1 | grep -q 'certificate leaf' \
+              || { echo "::error::The app is not signed with the release certificate."; exit 1; }
+          fi
+          cmp "dist/Tavlane-$version.dmg" dist/Tavlane.dmg
+          (cd dist && shasum -a 256 -c Tavlane.dmg.sha256)
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.dmg dist/Tavlane.dmg.sha256 --clobber
 
   linux:
     needs: release
@@ -255,10 +258,9 @@ jobs:
           path: dist/store/*.msixbundle
           if-no-files-found: error
 
-  # Only now can people, and the apps' update check, see the release. A skipped Mac build doesn't hold it back.
+  # All three platforms must have uploaded their downloads before the release goes live.
   publish:
     needs: [windows, linux, dmg]
-    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.dmg.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

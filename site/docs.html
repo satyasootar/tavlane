@@ -70,7 +70,7 @@
 </section>
 <section id="install">
 <h2>Install</h2>
-<div class="choices" data-page-only><a href="#windows"><strong>Windows</strong>Setup file or zip</a><a href="#linux"><strong>Ubuntu and Debian</strong>sudo apt install</a><a href="#linux-other"><strong>Other Linux</strong>One command, no root</a><a href="#macos"><strong>macOS</strong>Build from source</a></div>
+<div class="choices" data-page-only><a href="#windows"><strong>Windows</strong>Setup file or zip</a><a href="#linux"><strong>Ubuntu and Debian</strong>sudo apt install</a><a href="#linux-other"><strong>Other Linux</strong>One command, no root</a><a href="#macos"><strong>macOS</strong>DMG for M-series Macs</a></div>
 <h3 id="windows">Windows</h3>
 <p>Windows 10 version 2004 or later. Download the setup file for your processor and run it. Most PCs are x64.</p>
 <p><a class="button" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-x64.exe">Download for x64</a> <a class="button quiet" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane-Setup-arm64.exe">Download for ARM64</a></p>
@@ -91,7 +91,22 @@ sudo apt install tavlane</code></pre>
 <p>Only to open <a href="#design">prototypes</a> inside the app. They are small web pages, and WebKitGTK is the part of Linux that shows web pages inside an app. Everything else works without it.</p>
 <p>With <code>sudo apt install tavlane</code> you have it already. With the other way, install it from your system's packages. Its name differs: <code>webkitgtk-6.0</code> on Arch, <code>webkitgtk6.0</code> on Fedora.</p>
 <h3 id="macos">macOS</h3>
-<p>macOS 15 or later. There is no download yet: <a href="https://github.com/satyasootar/tavlane#build-from-source">build it from source</a>.</p>
+<p>This download requires an Apple M-series chip and macOS 15 or later. Check both in <strong>Apple menu › About This Mac</strong>.</p>
+<p data-page-only><a class="button" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane.dmg">Download Tavlane.dmg</a> <a class="button quiet" href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane.dmg.sha256">SHA-256 checksum</a></p>
+<ol>
+<li>Download <a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane.dmg">Tavlane.dmg</a> from Tavlane’s GitHub release and open it.</li>
+<li>Drag <strong>Tavlane</strong> into the <strong>Applications</strong> folder in the window.</li>
+<li>Open <strong>Tavlane</strong> from Applications. If it opens, you’re done.</li>
+<li>Apple hasn’t notarized this build, so you may see “Apple could not verify ‘Tavlane’ is free of malware that may harm your Mac or compromise your privacy.” Only continue if you trust the source and have <a href="#verify-mac">verified your download</a>.</li>
+<li>Open <strong>System Settings › Privacy &amp; Security</strong>.</li>
+<li>Scroll down to the message about Tavlane and click <strong>Open Anyway</strong>.</li>
+<li>Confirm with your password or Touch ID if asked, then click <strong>Open</strong> to launch Tavlane.</li>
+</ol>
+<p>If macOS reports malware or says the app is damaged, stop. <a href="https://support.apple.com/en-us/102445">Read Apple’s guidance on security alerts</a>.</p>
+<h4 id="verify-mac">Verify your download</h4>
+<p>Save <a href="https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane.dmg.sha256">Tavlane.dmg.sha256</a> beside <code>Tavlane.dmg</code> in Downloads. In Terminal, run</p>
+<pre><code>cd ~/Downloads &amp;&amp; shasum -a 256 -c Tavlane.dmg.sha256</code></pre>
+<p>Look for <code>Tavlane.dmg: OK</code>. If the check fails, don’t open the app. Download both files again from the <a href="https://github.com/satyasootar/tavlane/releases/latest">same GitHub release</a>.</p>
 <h3 id="updates">Updates</h3>
 <p>Tavlane looks for a new version on GitHub and shows a card in the sidebar when there is one. Nothing is installed until you choose <strong>Download</strong> and then <strong>Restart</strong>. Turn the check off in <strong>Settings › General › Check for updates</strong>.</p>
 <p>Installed with apt? Then <code>sudo apt update &amp;&amp; sudo apt upgrade</code> updates it with everything else, and the app doesn't look by itself.</p>

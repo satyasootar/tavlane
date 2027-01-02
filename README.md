@@ -53,7 +53,20 @@ curl -fsSL https://github.com/satyasootar/tavlane/releases/latest/download/Tavla
 Prototypes are small web pages: to open them inside the app this way, install WebKitGTK 6.0 from your system's
 packages. apt brings it along. Everything else works without it.
 
-**macOS** (15 or later): there is no download yet. [Build it from source](#build-from-source).
+**macOS** (Apple M-series chips only, macOS 15 or later)
+
+1. Download [Tavlane.dmg](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane.dmg) and open it.
+2. Drag **Tavlane** into **Applications**.
+3. Open **Tavlane** from Applications. If it opens, you're done.
+4. Apple hasn't notarized this build. You may see “Apple could not verify ‘Tavlane’ is free of malware that may harm your Mac or compromise your privacy.” Continue only if you trust the source and have verified the download.
+5. Open **System Settings → Privacy & Security**.
+6. Scroll to the message about Tavlane and click **Open Anyway**.
+7. Confirm if prompted, then click **Open** to launch Tavlane.
+
+To verify the download, save [Tavlane.dmg.sha256](https://github.com/satyasootar/tavlane/releases/latest/download/Tavlane.dmg.sha256)
+beside the DMG in Downloads and run `cd ~/Downloads && shasum -a 256 -c Tavlane.dmg.sha256`.
+Expect `Tavlane.dmg: OK`. Stop if the check fails or macOS reports damage or malware.
+[Apple's guide to security alerts](https://support.apple.com/en-us/102445)
 
 Tavlane updates itself from this repository's releases, after asking (an apt install updates with apt). The [docs](https://tavlaneapp.vercel.app/docs) go from
 installing it to a connected AI agent. Want to look around first?
