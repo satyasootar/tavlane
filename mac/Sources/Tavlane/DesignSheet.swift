@@ -633,7 +633,7 @@ final class DesignSheet {
         let name = pages.pages(project).first { $0.id == page }?.name ?? page
         model.happened("canvas-moved", "Moved to \(name)", buttons: [
             ToastButton(title: "Show") { [pages] in pages.show(page, project: project.id, nodes: moved.nodes) },
-        ]) { [self] in edit { $0.takeBack(moved) } }
+        ]) { [self] in _ = edit { $0.takeBack(moved) } }
     }
 
     // MARK: Adding
