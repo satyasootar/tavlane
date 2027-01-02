@@ -254,7 +254,7 @@ public sealed class HomeView
             steps.VerticalAlignment = VerticalAlignment.Center;
             open = Ui.Button(waits ? "Review" : "Open task", () => view.Model.OpenTaskPage(task), kind: primary ? ButtonKind.Primary : ButtonKind.Second);
             open.VerticalAlignment = VerticalAlignment.Center;
-            open.ContextFlyout = Parts.TaskMenu(view.shell, () => task);
+            Cursors.Menu[open] = Parts.TaskMenu(view.shell, () => task);
             var row = Ui.Columns("auto,*,auto,auto,auto", mark, Ui.Column(2, says, title), steps, track, open);
             row.ColumnSpacing = 12;
             open.Margin = steps.Margin = new Thickness(4, 0, 0, 0);
@@ -400,7 +400,7 @@ public sealed class HomeView
             Motion.Grow(fill, fraction, now);
             fraction = now;
             button.Id($"home-project-{of.Key}", $"{of.Name}, {says}{(total == 0 ? "" : $", {done.Text}")}");
-            button.ContextFlyout = Parts.ProjectMenu(shell, of);
+            Cursors.Menu[button] = Parts.ProjectMenu(shell, of);
         }
     }
 }

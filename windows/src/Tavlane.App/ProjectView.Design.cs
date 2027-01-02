@@ -175,7 +175,7 @@ public sealed partial class ProjectView
                     Rename();
                     e.Handled = true;
                 };
-                row.ContextFlyout = Ui.LazyMenu(() => Ui.Menu(
+                Cursors.Menu[row] = Ui.LazyMenu(() => Ui.Menu(
                     // Once this menu has closed: the field takes the keyboard.
                     Ui.Item("Rename", () => row.DispatcherQueue.TryEnqueue(Rename), LineIcon.Edit, id: $"canvas-rename-{page.Id}"),
                     Ui.Item("Duplicate", () => { Model.Canvases.Duplicate(page.Id); Render(); }, LineIcon.Copy, id: $"canvas-duplicate-{page.Id}"),
@@ -464,7 +464,7 @@ public sealed partial class ProjectView
             menu.Items.Add(Ui.Item("Add prototype", () => _ = AddPrototypeWindow(), id: "design-menu-prototype"));
             menu.Items.Add(Ui.Item("Fit", CanvasFit, id: "design-menu-fit"));
         }
-        menu.ShowAt(canvasSurface, new FlyoutShowOptions { Position = at });
+        Cursors.ShowAt(menu, canvasSurface.TransformToVisual(Cursors.Overlay).TransformPoint(at));
     }
 
     /// One diagram as Mermaid text, which can be pasted back or into any document.
@@ -770,6 +770,15 @@ public sealed partial class ProjectView
             },
         });
         Cursors.Watch(canvasEmpty);
+        CanvasFitEmpty(canvasSurface.ActualHeight);
+    }
+
+    /// A low window has room for the words and the buttons above the tools, without the picture.
+    private void CanvasFitEmpty(double height)
+    {
+        var low = height is > 0 and < 380;
+        canvasEmpty.Margin = low ? new Thickness(24, 8, 24, 70) : new Thickness(24, 24, 24, 90);
+        if (canvasEmpty.Children.FirstOrDefault() is Panel words) words.Children[0].Visibility = low ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void CanvasShowEmpty(CanvasBoard board) =>

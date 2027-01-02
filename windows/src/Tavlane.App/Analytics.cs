@@ -207,7 +207,7 @@ public sealed class InsightsPage
         {
             var value = Ui.Title(count.ToString());
             if (late && count > 0) value.Foreground = Ui.Late;
-            var button = Ui.Subtle(Ui.Column(2, value, Ui.Text(title, 13, null, Ui.TextSecondary)), open);
+            var button = Ui.Subtle(Ui.Column(2, value, Ui.Text(title, 13, null, Ui.TextSecondary, wrap: true)), open);
             button.Padding = new Thickness(12, 8, 12, 8);
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.HorizontalContentAlignment = HorizontalAlignment.Left;

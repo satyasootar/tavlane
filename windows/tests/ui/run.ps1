@@ -744,6 +744,7 @@ foreach ($theme in $Themes) {
         # Right Shift-click on header opens TaskSheet with module filter context and creates one task.
         Invoke-Ui 'filters-button'
         Click 'filter-module'
+        Wait 'filter-module-Launch'
         Invoke-Ui 'filter-module-Launch'
         Wait 'filter-chip-module'
         ShiftClick 'lane-add-To Do' -RightShift -HoverFirst
@@ -1068,6 +1069,7 @@ foreach ($theme in $Themes) {
         Agent edit $bar.id --priority low | Out-Null
         Invoke-Ui 'filters-button'
         Click 'filter-priority'
+        Wait 'filter-priority-urgent'
         Invoke-Ui 'filter-priority-urgent'
         Wait "calendar-item-$($single.id)"
         Gone "calendar-item-$($bar.id)"
@@ -1967,16 +1969,19 @@ foreach ($theme in $Themes) {
 
     Step 'filter by priority' {
         # OB-49: the bar has no count chip; the Filter button says how many filters are on.
+        Keys 'ctrl+2'
         Invoke-Ui 'filters-button'
         Start-Sleep -Milliseconds 400
         Shot 'filter-menu' -Screen
         Click 'filter-priority'
+        Wait 'filter-priority-urgent'
         Invoke-Ui 'filter-priority-urgent'
         Gone 'card-WEB-5'
         Wait 'card-WEB-4'
         # A second one from the bar under the views.
         Invoke-Ui 'filters-add'
         Click 'filter-priority'
+        Wait 'filter-priority-low'
         Invoke-Ui 'filter-priority-low'
         Wait 'card-WEB-4'
         Wait 'card-WEB-6'
@@ -2113,6 +2118,32 @@ foreach ($theme in $Themes) {
         Shot 'shortcuts-dialog' -Screen
         Keys 'esc'
         Gone 'shortcuts-dialog'
+    }
+
+    Step 'text size' {
+        # TAV-140: everything is drawn larger or smaller, and a right click's menu with it.
+        Show-Project WEB
+        Keys 'ctrl+2'
+        foreach ($command in 'text-larger', 'text-larger', 'text-smaller', 'text-larger') {
+            Open-AppMenu 'view'
+            Invoke-Ui "command-$command"
+            Start-Sleep -Milliseconds 400
+        }
+        Shot 'text-size-125'
+        Ui click 'card-WEB-7' --right | Out-Null
+        Wait 'task-menu-copy-id'
+        Shot 'text-size-menu' -Screen
+        Keys 'esc'
+        Keys 'ctrl+,'
+        Invoke-Ui 'settings-tab-appearance'
+        Wait 'setting-text-size'
+        if ((NameOf 'setting-text-size') -notmatch '125%') { throw "The setting says $(NameOf 'setting-text-size'), not 125%" }
+        Invoke-Ui 'setting-text-size'
+        Invoke-Ui 'setting-text-size-100'
+        Start-Sleep -Milliseconds 500
+        if ((NameOf 'setting-text-size') -notmatch '100%') { throw 'The text size did not go back to 100%' }
+        Keys 'esc'
+        Gone 'settings-search'
     }
 
     Step 'check for updates' {

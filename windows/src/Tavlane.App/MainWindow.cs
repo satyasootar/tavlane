@@ -9,17 +9,24 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Tavlane.Core;
 using Windows.Graphics;
 using Windows.System;
 using Windows.UI.Core;
+using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
 
 namespace Tavlane.App;
 
-public sealed class MainWindow : Window
+/// The app's window: an `AppWindow` and not XAML's `Window`, whose own content can't be drawn at another
+/// size. A host over a `Window` can, but after a press on the title strip no tooltip opens in it any more.
+public sealed class MainWindow
 {
+    public AppWindow AppWindow { get; } = AppWindow.Create();
+    public DispatcherQueue DispatcherQueue { get; } = DispatcherQueue.GetForCurrentThread();
+
     public AppModel Model { get; }
     public AppSettings Settings => Model.Settings;
     public Launch Launch { get; }
@@ -29,8 +36,14 @@ public sealed class MainWindow : Window
     public SidebarView Sidebar { get; }
     public ThemeBackdrop Backdrop { get; }
 
+    /// Everything is drawn in this host, at the display's scale times `TextSize`: text, rows, and icons
+    /// grow together, and a page gets less room, as in a narrower window.
+    private readonly DesktopWindowXamlSource host = new();
+    public double TextSize { get; private set; }
+
     /// The title strip, 44 px: the app menu button, the path, and room to drag the window by.
     private const double TitleHeight = 44;
+    private readonly ColumnDefinition systemButtons = new() { Width = new GridLength(140) };
     private readonly Grid titleBar = new() { Height = TitleHeight };
     private readonly Button appMenuButton = new();
     /// The title strip over the page: everything beside the sidebar. It glides as one when the sidebar's column changes.
@@ -127,11 +140,11 @@ public sealed class MainWindow : Window
     {
         Model = model;
         Launch = launch;
-        Title = "Tavlane";
-        ExtendsContentIntoTitleBar = true;
+        AppWindow.Title = "Tavlane";
+        AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
         // The system's own buttons, 32 px high, sit at the top of the 44 px strip.
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
-        AppIcon.Apply(this);
+        AppIcon.Apply(AppWindow);
         RestoreBounds();
         Ui.IsDark = Settings.Choice(SettingKey.Appearance, AppAppearance.System) switch
         {
@@ -140,6 +153,13 @@ public sealed class MainWindow : Window
             _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
         };
 
+        TextSize = Core.TextSize.Of(Settings);
+        MenuOpen = (menu, open) =>
+        {
+            if (open) openMenu = menu;
+            else if (openMenu == menu) openMenu = null;
+            UpdateTitleBarRegions();
+        };
         Backdrop = new ThemeBackdrop(this);
         PeekGround = new ThemeBackdrop(this, overPage: true);
         Sidebar = new SidebarView(this);
@@ -162,7 +182,15 @@ public sealed class MainWindow : Window
         pathItemChevron = Ui.Icon(LineIcon.ChevronRight, 12, pathInk);
         BuildLayout();
         ApplyAppearance();
-        Content = Root;
+        host.Initialize(AppWindow.Id);
+        host.SiteBridge.ResizePolicy = Microsoft.UI.Content.ContentSizePolicy.None;
+        host.Content = Root;
+        // Tab past the last control goes on at the first one.
+        host.TakeFocusRequested += (_, e) => host.NavigateFocus(new XamlSourceFocusNavigationRequest(e.Request.Reason));
+        LayoutHost();
+        host.SiteBridge.Show();
+
+        Root.LayoutUpdated += (_, _) => ScaleTips();
 
         model.PropertyChanged += OnModelChanged;
         model.Reloaded += Invalidate;
@@ -174,6 +202,7 @@ public sealed class MainWindow : Window
             UpdateChromeTheme();
             RenderNow();
         };
+        Root.SizeChanged += (_, e) => Ui.WindowWidth = e.NewSize.Width;
         Root.Loaded += (_, _) =>
         {
             Ui.IsDark = Root.ActualTheme == ElementTheme.Dark;
@@ -233,35 +262,62 @@ public sealed class MainWindow : Window
             e.Cancel = true;
             Invalidate();
         };
-        Closed += (_, _) =>
+        AppWindow.Destroying += (_, _) =>
         {
-            // What is saved below asks for a render, and there is no window left to draw in.
-            closed = true;
-            FlushText();
-            Model.FinishDeletes(all: true);
-            taskPanel.Leave();
-            taskPage.Leave();
-            DraftPictures.Clear();
-            model.SaveHome();
-            model.SaveRecent();
-            SaveBounds();
-            poll.Stop();
-            backups.Stop();
+            Leave();
+            Application.Current.Exit();
         };
-        Activated += (_, e) =>
+        activation = InputActivationListener.GetForWindowId(AppWindow.Id);
+        activation.InputActivationChanged += (_, _) =>
         {
-            UpdateProjectScrollSurface(e.WindowActivationState != WindowActivationState.Deactivated && ShiftIsDown());
+            var active = activation.State == InputActivationState.Activated;
+            UpdateProjectScrollSurface(active && ShiftIsDown());
+            if (active) FocusHost();
         };
         AppWindow.Changed += (_, e) =>
         {
             // Nothing repeats while the window is minimised.
             Motion.Pause(AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized });
             if (e.DidSizeChange) KeepMinimumSize();
+            if (e.DidSizeChange || e.DidPositionChange) LayoutHost();
             if (e.DidSizeChange || e.DidPositionChange) SaveBoundsSoon();
             if (e.DidPresenterChange) Invalidate();
+            // Windows takes the keyboard once more at the end of a restore.
+            if (e.DidSizeChange && activation.State == InputActivationState.Activated) FocusHost();
         };
     }
 
+    private readonly InputActivationListener activation;
+
+    /// The keyboard goes from the window back to where it was in the host.
+    private void FocusHost() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    {
+        if (!closed && GetFocus() == Handle) SetFocus(Win32Interop.GetWindowFromWindowId(host.SiteBridge.WindowId));
+    });
+
+    public void Close()
+    {
+        Leave();
+        AppWindow.Destroy();
+    }
+
+    /// Saves what is open, once, before the window goes.
+    private void Leave()
+    {
+        if (closed) return;
+        // What is saved below asks for a render, and there is no window left to draw in.
+        closed = true;
+        FlushText();
+        Model.FinishDeletes(all: true);
+        taskPanel.Leave();
+        taskPage.Leave();
+        DraftPictures.Clear();
+        Model.SaveHome();
+        Model.SaveRecent();
+        SaveBounds();
+        poll.Stop();
+        backups.Stop();
+    }
 
     private void BuildLayout()
     {
@@ -292,12 +348,11 @@ public sealed class MainWindow : Window
         var path = new StackPanel { Orientation = Orientation.Horizontal, IsHitTestVisible = false, Children = { pathProject, pathChevron, pathPage, pathItemChevron, pathItem } }.Id("titlebar-path");
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
+        titleBar.ColumnDefinitions.Add(systemButtons);
         titleBar.Background = Ui.Transparent;
         titleBar.Children.Add(appMenuButton);
         Grid.SetColumn(path, 1);
         titleBar.Children.Add(path);
-        SetTitleBar(titleBar);
         titleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
         appMenuButton.SizeChanged += (_, _) => UpdateTitleBarRegions();
 
@@ -450,6 +505,7 @@ public sealed class MainWindow : Window
         Root.Children.Add(body);
         Grid.SetRowSpan(Overlay, 2);
         Root.Children.Add(Overlay);
+        Cursors.Overlay = Overlay;
         Cursors.Watch(Root);
         toasts = new ToastHost(this, pageGrid);
         Grid.SetRowSpan(toasts.Element, 2);
@@ -481,6 +537,17 @@ public sealed class MainWindow : Window
         }), true);
         Root.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
         {
+            // Ctrl with the wheel is the text size, except where it already has a meaning: the Timeline's scale and Design's zoom.
+            if (e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) && !projectView.HasCtrlWheel(e.OriginalSource))
+            {
+                e.Handled = true;
+                textWheel += e.GetCurrentPoint(Root).Properties.MouseWheelDelta;
+                // A touchpad sends many small steps: one size a notch.
+                if (Math.Abs(textWheel) < 120) return;
+                StepTextSize(textWheel > 0 ? 1 : -1);
+                textWheel = 0;
+                return;
+            }
             if (!e.Handled && CanScrollProjects() && (e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) || ShiftIsDown()))
                 Sidebar.Pager.OnWheel(e, Root);
         }), true);
@@ -506,6 +573,8 @@ public sealed class MainWindow : Window
             }
         }), true);
     }
+
+    private int textWheel;
 
     internal static bool ShiftIsDown() =>
         InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down) ||
@@ -578,17 +647,26 @@ public sealed class MainWindow : Window
     }
     private FrameworkElement? overTitleBar;
 
+    /// A menu or popover opened (true) or closed (`Motion.Opens`).
+    internal static Action<FlyoutBase, bool>? MenuOpen;
+    private FlyoutBase? openMenu;
+
     private void UpdateTitleBarRegions()
     {
-        if (Content?.XamlRoot is not { } xamlRoot) return;
+        if (Root.XamlRoot is not { } xamlRoot) return;
         var scale = xamlRoot.RasterizationScale;
+        // The system's buttons keep their size, whatever the text's is.
+        systemButtons.Width = new GridLength(140 / TextSize);
         RectInt32 Rect(FrameworkElement element)
         {
             var bounds = element.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
             return new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
         }
         var source = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
-        source.SetRegionRects(NonClientRegionKind.Passthrough, overTitleBar is { } popup ? [Rect(appMenuButton), Rect(popup)] : [Rect(appMenuButton)]);
+        source.SetRegionRects(NonClientRegionKind.Caption, [Rect(titleBar)]);
+        // While a menu is open a press on the strip is the menu's: it may lie over the strip, and else it closes.
+        if (openMenu is not null) source.SetRegionRects(NonClientRegionKind.Passthrough, [Rect(titleBar)]);
+        else source.SetRegionRects(NonClientRegionKind.Passthrough, overTitleBar is { } popup ? [Rect(appMenuButton), Rect(popup)] : [Rect(appMenuButton)]);
     }
 
     public void UpdateChromeTheme()
@@ -605,7 +683,7 @@ public sealed class MainWindow : Window
             pathInk.Color = themed ? Theme.Ink(titleDark, Backdrop.SidebarInkOpacity(titleDark, 0.56)) : Theme.Text3.Color;
             pathPage.Foreground = pathItem.Text.Length > 0 ? pathInk : Ui.TextPrimary;
             pathItem.Foreground = Ui.TextPrimary;
-            ColorButtons(this);
+            ColorButtons(AppWindow.TitleBar);
         }
         finally
         {
@@ -614,9 +692,8 @@ public sealed class MainWindow : Window
     }
 
     /// The system's window buttons in the app's colors, over the app's own ground.
-    internal static void ColorButtons(Window window)
+    internal static void ColorButtons(AppWindowTitleBar bar)
     {
-        var bar = window.AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
         bar.ButtonForegroundColor = Ui.TextPrimaryColor;
@@ -1227,15 +1304,10 @@ public sealed class MainWindow : Window
         Model.OpenArchive(filter);
     }
 
-    /// Brings a window of the app to the front. A test run that said where its main window goes
-    /// (APP_WINDOW) only shows a window that isn't shown yet, and doesn't activate it: the run
+    /// Shows the window, in front. A test run that said where its main window goes
+    /// (APP_WINDOW) only shows it, and doesn't activate it: the run
     /// takes neither the front nor the keyboard from what the person at the PC is working in.
-    /// (A window that is already shown is left alone: showing it again would undo a maximize.)
-    public void BringUp(Window window)
-    {
-        if (Launch.Window is null) window.Activate();
-        else if (!window.AppWindow.IsVisible) window.AppWindow.Show(false);
-    }
+    public void BringUp() => AppWindow.Show(Launch.Window is null);
 
     public void OpenSettings(SettingsTab tab, string? settingId = null)
     {
@@ -1501,11 +1573,12 @@ public sealed class MainWindow : Window
             }
             groups.Add((group, rows.Count + 2));
         }
-        // Two columns of about the same length.
+        // Two columns of about the same length, or one in a narrow window.
+        var wide = Root.ActualWidth >= 640;
         var (left, right, filled) = (Ui.Column(18), Ui.Column(18), 0);
         foreach (var (group, length) in groups)
         {
-            (filled * 2 < groups.Sum(one => one.Length) ? left : right).Children.Add(group);
+            (!wide || filled * 2 < groups.Sum(one => one.Length) ? left : right).Children.Add(group);
             filled += length;
         }
 
@@ -1513,7 +1586,7 @@ public sealed class MainWindow : Window
         var done = Ui.Button("Done", dialog.Hide, kind: ButtonKind.Primary).Id("shortcuts-done");
         done.Loaded += (_, _) => done.Focus(FocusState.Programmatic);
         dialog.Content = Ui.Column(16,
-            new ScrollViewer { Content = Ui.Columns("*,32,*", left, new Border(), right).Margin(0, 6, 14, 0), MaxHeight = 460, Margin = new Thickness(0, 0, -14, 0) },
+            new ScrollViewer { Content = (wide ? (FrameworkElement)Ui.Columns("*,32,*", left, new Border(), right) : left).Margin(0, 6, 14, 0), MaxHeight = Math.Clamp(Root.ActualHeight - 150, 120, 460), Margin = new Thickness(0, 0, -14, 0) },
             Ui.Columns("*,auto", Ui.Small("You can also type the name of any command in search.", Ui.TextSecondary).Align(vertical: VerticalAlignment.Center), done));
         _ = ShowDialog(dialog);
     }
@@ -1523,13 +1596,74 @@ public sealed class MainWindow : Window
 
     public Task<ContentDialogResult> ShowDialog(ContentDialog dialog) => presenter.ShowDialog(dialog);
 
-    public nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
+    public nint Handle => Win32Interop.GetWindowFromWindowId(AppWindow.Id);
 
+    /// What the display the window is on draws everything at: 1.25 where Windows is set to 125%.
+    private double DisplayScale => GetDpiForWindow(Handle) / 96.0;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint window);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint SetFocus(nint window);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetFocus();
+
+    /// The host fills the window, at the display's scale times the text size.
+    private void LayoutHost()
+    {
+        var bridge = host.SiteBridge;
+        var size = AppWindow.ClientSize;
+        if (closed || size.Width <= 1 || size.Height <= 1) return;
+        // Windows draws the window's upper edge in the first line, except where the window fills the screen.
+        var top = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored } ? 1 : 0;
+        var scale = (float)(DisplayScale * TextSize);
+        if (bridge.OverrideScale != scale)
+        {
+            bridge.OverrideScale = scale;
+            // The content is measured for the new scale only as its size changes.
+            bridge.MoveAndResize(new RectInt32(0, top, size.Width - 1, size.Height - top));
+        }
+        bridge.MoveAndResize(new RectInt32(0, top, size.Width, size.Height - top));
+    }
+
+    /// A tooltip opens in a window of its own. Windows makes that as large as the text size asks for, but draws
+    /// what is in it at the display's scale. So the drawing is made larger, inside the tooltip: a scale on the
+    /// tooltip itself counts twice.
+    private void ScaleTips()
+    {
+        if (Root.XamlRoot is not { } root) return;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(root))
+        {
+            if (popup.IsConstrainedToRootBounds || popup.Child is not ToolTip tip || VisualTreeHelper.GetChildrenCount(tip) == 0) continue;
+            var visual = ElementCompositionPreview.GetElementVisual((UIElement)VisualTreeHelper.GetChild(tip, 0));
+            if (visual.Scale.X != (float)TextSize) visual.Scale = new System.Numerics.Vector3((float)TextSize, (float)TextSize, 1);
+        }
+    }
+
+    public void StepTextSize(int by) => SetTextSize(Core.TextSize.Next(TextSize, by));
+
+    /// Kept for the next start, and said for a moment, with the way back to 100%.
+    public void SetTextSize(double size)
+    {
+        if (size != TextSize)
+        {
+            TextSize = size;
+            LayoutHost();
+            Settings.Set(SettingKey.TextSize, size);
+        }
+        Model.Toasts.Show(new Toast
+        {
+            Id = "text-size", Title = $"Text size {Core.TextSize.Title(size)}", Stays = TimeSpan.FromSeconds(2.5),
+            Buttons = size == 1 ? [] : [new ToastButton("Back to 100%", "text-size-reset", () => SetTextSize(1))],
+        });
+    }
 
     private void KeepMinimumSize()
     {
         if (AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored }) return;
-        var scale = Content?.XamlRoot?.RasterizationScale ?? 1;
+        var scale = DisplayScale;
         var size = AppWindow.Size;
         var width = Math.Max(size.Width, (int)(800 * scale));
         var height = Math.Max(size.Height, (int)(560 * scale));

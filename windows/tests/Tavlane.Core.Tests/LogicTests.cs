@@ -539,6 +539,25 @@ public class AppIconTests
     }
 
     [Fact]
+    public void TheTextSizeGoesStepByStepAndStopsAtBothEnds()
+    {
+        var settings = AppSettings.InMemory();
+        Assert.Equal(1, TextSize.Of(settings));
+        Assert.Equal(1.1, TextSize.Next(1, 1));
+        Assert.Equal(0.9, TextSize.Next(1, -1));
+        Assert.Equal(1.5, TextSize.Next(1.5, 1));
+        Assert.Equal(0.8, TextSize.Next(0.8, -1));
+        Assert.Equal("125%", TextSize.Title(1.25));
+        // What a file edited by hand says is brought to a step.
+        foreach (var (stored, size) in new[] { (1.3, 1.25), (9, 1.5), (0.1, 0.8), (0, 1), (-2, 1) })
+        {
+            settings.Set(SettingKey.TextSize, stored);
+            Assert.Equal(size, TextSize.Of(settings));
+        }
+        Assert.Contains(SettingEntry.Matching("font"), entry => entry.Id == SettingKey.TextSize);
+    }
+
+    [Fact]
     public void EverySettingEntryIsListedInAGroup()
     {
         // Each entry the class declares is in the list the page is made from, and each group has some.

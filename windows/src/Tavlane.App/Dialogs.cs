@@ -35,6 +35,7 @@ public static class Dialogs
     /// of buttons of its own. One that needs an answer (`asks`) has no cross.
     public static ContentDialog Popover(string title, string id, double width = 380, bool asks = false)
     {
+        width = Math.Min(width, Ui.WindowWidth - 24);
         var dialog = new ContentDialog().Id(id, title);
         var close = asks ? null : Ui.IconButton(LineIcon.Close, "Close", dialog.Hide).Id($"{id}-close", "Close").Margin(8, -4, -6, -4);
         var head = Ui.Columns("*,auto", Ui.Text(title, 15, FontWeights.SemiBold, null, wrap: true), close);

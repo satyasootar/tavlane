@@ -600,8 +600,8 @@ public sealed partial class ProjectView
             }
             Cells.Children.Add(new Border { Width = SheetTail, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1) });
 
-            Fixed.ContextFlyout = Parts.TaskMenu(view.shell, () => Task!);
-            Cells.ContextFlyout = Parts.TaskMenu(view.shell, () => Task!);
+            Cursors.Menu[Fixed] = Parts.TaskMenu(view.shell, () => Task!);
+            Cursors.Menu[Cells] = Parts.TaskMenu(view.shell, () => Task!);
             foreach (var part in new FrameworkElement[] { Fixed, Cells })
             {
                 part.PointerEntered += (_, _) => Dress(hovered = true);
@@ -1122,7 +1122,7 @@ public sealed partial class ProjectView
                     Settings.Set(SettingKey.SheetHidden, Spreadsheet.FormatHidden(hidden.Append(column)));
                 }, LineIcon.Close, $"sheet-hide-{column.Key()}"),
                 Ui.Item("Fit to its content", () => SheetFit(column, widths), null, $"sheet-fit-{column.Key()}")));
-            button.ContextFlyout = HeaderMenu();
+            Cursors.Menu[button] = HeaderMenu();
             // It shows with the pointer or the keyboard on the header, and is there for a click all the time.
             var menu = Kept(new Button
             {
@@ -1189,8 +1189,9 @@ public sealed partial class ProjectView
             }
             grip.PointerReleased += (_, e) =>
             {
-                grip.ReleasePointerCapture(e.Pointer);
+                // Saved first: letting go says "lost" at once, which puts the width back.
                 Finish(save: true);
+                grip.ReleasePointerCapture(e.Pointer);
             };
             grip.PointerCaptureLost += (_, _) => Finish(save: false);
             grip.DoubleTapped += (_, e) =>
@@ -1231,7 +1232,7 @@ public sealed partial class ProjectView
                         return;
                     }
                     if (Math.Abs(at.X - pressedAt.X) < 5) return;
-                    if (!cell.CapturePointer(e.Pointer))
+                    if (!Ui.TakePointer(cell, button, e.Pointer))
                     {
                         pressed = false;
                         return;
@@ -1262,7 +1263,7 @@ public sealed partial class ProjectView
             cell.PointerCaptureLost += (_, e) =>
             {
                 // The header's button gives the pointer up as its cell takes it: that is not the drag's end.
-                if (cell.PointerCaptures?.Any(held => held.PointerId == e.Pointer.PointerId) == true) return;
+                if (!ReferenceEquals(e.OriginalSource, cell)) return;
                 Stop();
             };
             return cell;

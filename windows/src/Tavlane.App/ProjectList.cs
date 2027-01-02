@@ -75,7 +75,7 @@ public static class ProjectList
                 if (isCurrent) row.Resources["ButtonBackgroundPointerOver"] = Ui.Selected;
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(row, isCurrent ? "Selected project" : "");
                 row.Click += (_, _) => Open(project.Id);
-                row.ContextFlyout = Parts.ProjectMenu(shell, project);
+                Cursors.Menu[row] = Parts.ProjectMenu(shell, project);
                 // A row drags onto another to take its place.
                 row.CanDrag = true;
                 row.AllowDrop = true;

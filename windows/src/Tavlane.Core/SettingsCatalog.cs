@@ -77,6 +77,10 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         SettingKey.Density, SettingsTab.Appearance, "Density",
         Keywords: "spacing size " + Options<CardDensity>(v => v.Title()),
         Help: "Compact fits more on the board and list.");
+    public static readonly SettingEntry TextSize = new(
+        SettingKey.TextSize, SettingsTab.Appearance, "Text size",
+        Keywords: "font larger smaller bigger zoom scale interface " + string.Join(" ", Core.TextSize.Steps.Select(Core.TextSize.Title)),
+        Help: "Also Ctrl with + or \u2212, or Ctrl and the mouse wheel.");
     public static readonly SettingEntry TintedOverlays = new(
         SettingKey.TintedOverlays, SettingsTab.Appearance, "Tinted search and menus",
         Keywords: "overlay palette menu experimental appearance",
@@ -263,7 +267,7 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         .Concat(new[]
         {
             LaunchPage, ConfirmDeletes, CheckForUpdates, SidebarAutoHides, SwipeBetweenProjects, SidebarShowsPlanning, SidebarShowsUpNext,
-            Appearance, Accent, Density, ThemeTint, PageFrame, PageFrameWidth, PageCornerRadius, PageFrameInFullScreen, TintedOverlays, Animations,
+            Appearance, Accent, TextSize, Density, ThemeTint, PageFrame, PageFrameWidth, PageCornerRadius, PageFrameInFullScreen, TintedOverlays, Animations,
             NewTaskPosition, CardStyle, CardsShow, ShowBacklogColumn, DoneDisplay, DoneWindow,
             CommandPath, CopyMcpCommand, McpWsl, McpCodex, McpGemini, McpAntigravity, McpJson, McpVsCode, McpCopilot, McpClaudeDesktop, McpWindsurf, McpOpenCode, McpKiro, McpQwen, AgentInstructions, AgentAccess,
             DataFile, Export, Import, PrototypeData, ResourceUse, DiskUse, AutomaticBackups, LastBackup,

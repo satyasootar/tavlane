@@ -160,6 +160,10 @@ internal static class Motion
     public static T Opens<T>(T flyout) where T : FlyoutBase
     {
         flyout.AreOpenCloseAnimationsEnabled = false;
+        // In the window, not in one of its own: that one would not have the app's text size.
+        flyout.ShouldConstrainToRootBounds = true;
+        flyout.Opened += (_, _) => MainWindow.MenuOpen?.Invoke(flyout, true);
+        flyout.Closed += (_, _) => MainWindow.MenuOpen?.Invoke(flyout, false);
         flyout.Opened += (_, _) =>
         {
             DependencyObject? at = flyout is MenuFlyout menu ? menu.Items.FirstOrDefault(item => item.Visibility == Visibility.Visible) : (flyout as Flyout)?.Content;

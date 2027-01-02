@@ -467,7 +467,7 @@ public sealed class SidebarView
                         Model.Destination = Destination.Project(project.Id);
                         Model.ShowWorkItems(module: module);
                     });
-                    row.ContextFlyout = Parts.ModuleMenu(shell, module);
+                    Cursors.Menu[row] = Parts.ModuleMenu(shell, module);
                     return (FrameworkElement)row;
                 }).ToList(), ("New module", "sidebar-add-module", () => Model.NewModule(project))));
             }
@@ -526,7 +526,7 @@ public sealed class SidebarView
 
         var page = Ui.Rows("auto,auto,*,auto", Header(project), NewItemButton(), scroll, card);
         page.Background = Ui.Transparent;
-        page.ContextFlyout = Parts.ProjectMenu(shell, project);
+        Cursors.Menu[page] = Parts.ProjectMenu(shell, project);
         return page;
     }
 
@@ -740,7 +740,7 @@ public sealed class SidebarView
         header.Background = Ui.Transparent;
         header.Resources["ButtonBackgroundPointerOver"] = hoverFill;
         header.Resources["ButtonBackgroundPressed"] = selectedFill;
-        header.ContextFlyout = Parts.ProjectMenu(shell, project);
+        Cursors.Menu[header] = Parts.ProjectMenu(shell, project);
         headerAnchors[project.Id] = header;
         return header;
     }
@@ -820,7 +820,7 @@ public sealed class SidebarView
         {
             var selected = Model.SelectedTaskId == task.Id;
             row = Row($"sidebar-pin-{Model.Identifier(task)}", task.Title, selected, () => Model.Open(task), PinIcon(task));
-            row.ContextFlyout = Ui.Menu(
+            Cursors.Menu[row] = Ui.Menu(
                 Ui.Item("Open", () => Model.Open(task), LineIcon.Expand),
                 Ui.Item("Unpin from sidebar", () => Model.Unpin(PinKind.Task, task.Id), LineIcon.Pin),
                 Ui.Separator(),
@@ -835,7 +835,7 @@ public sealed class SidebarView
                 Model.Destination = Destination.Project(project.Id);
                 Model.ShowWorkItems(module: module);
             });
-            row.ContextFlyout = Ui.Menu(
+            Cursors.Menu[row] = Ui.Menu(
                 Ui.Item("Show its tasks", () =>
                 {
                     Model.Destination = Destination.Project(project.Id);
@@ -869,7 +869,7 @@ public sealed class SidebarView
     private FrameworkElement PinnedRow(PinnedDesign item)
     {
         var row = Row($"sidebar-pin-{item.Id}", item.Name, IsOpen(item), item.Open, Icons.Of(item.IsPage ? LineIcon.Canvas : LineIcon.Prototypes, secondaryInk, 16));
-        row.ContextFlyout = Ui.Menu(
+        Cursors.Menu[row] = Ui.Menu(
             Ui.Item("Open", item.Open, LineIcon.Expand),
             Ui.Item("Unpin from sidebar", () => Parts.TogglePin(Model, item.Key), LineIcon.Pin));
         return row;

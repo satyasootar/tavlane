@@ -234,7 +234,7 @@ public sealed partial class TaskRows
             ring.IsHitTestVisible = finishes;
             ring.Id($"home-finish-{to.Key}", $"Finish {to.Key}");
             AutomationProperties.SetAccessibilityView(ring, finishes ? AccessibilityView.Content : AccessibilityView.Raw);
-            open.ContextFlyout ??= task is null ? null : Parts.TaskMenu(view.shell, () => Task!);
+            Cursors.Menu[open] ??= task is null ? null : Parts.TaskMenu(view.shell, () => Task!);
         }
 
         public bool HasKeyboard => open.FocusState != FocusState.Unfocused || ring.FocusState != FocusState.Unfocused;

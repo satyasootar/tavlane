@@ -616,7 +616,7 @@ public sealed class ArchivePage
                 else page.Open(item);
             };
             delete = Ui.IconButton(LineIcon.Trash, "Delete for ever", () => { if (Item is { } item) _ = page.Delete([item]); }, "Del");
-            ContextFlyout = Menu();
+            Cursors.Menu[this] = Menu();
             restore = Ui.Button("Restore", () => { if (Item is { } item) page.Restore([item]); }, kind: ButtonKind.Quiet);
             restore.VerticalAlignment = delete.VerticalAlignment = VerticalAlignment.Center;
             restore.Margin = new Thickness(0, 0, 12, 0);

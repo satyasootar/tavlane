@@ -353,7 +353,7 @@ public sealed class PaletteSearch
     private Found Module(Module module, int rank) => new("m-" + module.Id, "Modules", module.Name, $"Module{Of(module.ProjectId)}", module, rank);
 
     private static Found Command(PaletteCommand command, int rank) =>
-        new("a-" + command.Id, "Commands", command.Title, command.Shortcut?.Replace('+', ' ') ?? "", command, rank);
+        new("a-" + command.Id, "Commands", command.Title, command.Shortcut ?? "", command, rank);
 
     private static Found Setting(SettingEntry entry, int rank) => new("s-" + entry.Id, "Settings", entry.Title, entry.IsPane ? "" : entry.Location, entry, rank);
 

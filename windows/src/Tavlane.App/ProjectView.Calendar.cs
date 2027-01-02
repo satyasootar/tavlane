@@ -604,7 +604,7 @@ public sealed partial class ProjectView
             Model.OpenTaskPage(task);
             e.Handled = true;
         };
-        element.ContextFlyout = Parts.TaskMenu(shell, task);
+        Cursors.Menu[element] = Parts.TaskMenu(shell, task);
         element.DragStarting += (_, args) =>
         {
             var (x, width) = (args.GetPosition(element).X, Math.Max(element.ActualWidth, 1));
@@ -852,6 +852,7 @@ public sealed partial class ProjectView
                 Show(within = true);
             };
             Cell.LostFocus += (_, _) => Show(within = false);
+            Cell.SizeChanged += (_, e) => weekNumber.Visibility = e.NewSize.Width < 80 ? Visibility.Collapsed : Visibility.Visible;
             Cell.KeyDown += (_, e) => view.CalendarKey(this, e);
             Cell.Tapped += (_, _) => Cell.Focus(FocusState.Pointer);
             // A double click on a day's empty space adds; a task's own double click doesn't come here.
@@ -994,7 +995,7 @@ public sealed partial class ProjectView
             {
                 if (task is not null) view.Model.OpenTaskPage(task);
             };
-            ContextFlyout = Parts.TaskMenu(view.shell, () => task!);
+            Cursors.Menu[this] = Parts.TaskMenu(view.shell, () => task!);
             DragStarting += (_, args) =>
             {
                 if (task is null) return;

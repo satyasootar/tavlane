@@ -404,7 +404,7 @@ public sealed partial class ProjectView
         GanttHeadRealize();
         GanttEdges();
         // The month a third into the view: the one most of it shows.
-        var month = ganttChart.From.AddDays((ganttScroll.HorizontalOffset + ganttScroll.ViewportWidth / 3) / ganttDay).ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+        var month = ganttChart.From.AddDays((ganttScroll.HorizontalOffset + ganttScroll.ViewportWidth / 3) / ganttDay).ToString(ganttNamesWidth < 260 ? "MMM" : "MMMM yyyy", CultureInfo.CurrentCulture);
         if (ganttMonth.Text != month) ganttMonth.Text = month;
     }
 
@@ -688,7 +688,7 @@ public sealed partial class ProjectView
                     line.Children.Add(length);
                     button = Line(line, 28);
                     button.Padding = new Thickness(28, 0, 6, 0);
-                    button.ContextFlyout = Parts.TaskMenu(view.shell, () => Task!);
+                    Cursors.Menu[button] = Parts.TaskMenu(view.shell, () => Task!);
                     button.Click += (_, _) => Open();
                     button.DoubleTapped += (_, _) => OpenWhole();
                     // The pointer on a name marks its bar, and on a bar its name.
@@ -717,9 +717,9 @@ public sealed partial class ProjectView
                         CornerRadius = new CornerRadius(7),
                         HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         VerticalContentAlignment = VerticalAlignment.Stretch,
-                        ContextFlyout = Parts.TaskMenu(view.shell, () => Task!),
                     };
                     bar.Hand();
+                    Cursors.Menu[bar] = Parts.TaskMenu(view.shell, () => Task!);
                     bar.Tapped += (_, _) => Open();
                     bar.DoubleTapped += (_, _) => OpenWhole();
                     bar.PointerEntered += (_, _) => Hover(true);
@@ -820,9 +820,9 @@ public sealed partial class ProjectView
                         HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         VerticalContentAlignment = VerticalAlignment.Stretch,
                         CanDrag = true,
-                        ContextFlyout = Parts.TaskMenu(view.shell, () => Task!),
                     }.Tip("Drag onto a day to set the due date");
                     row.Hand();
+                    Cursors.Menu[row] = Parts.TaskMenu(view.shell, () => Task!);
                     row.Tapped += (_, _) => Open();
                     row.DoubleTapped += (_, _) => OpenWhole();
                     row.KeyDown += (_, e) =>

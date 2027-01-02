@@ -179,6 +179,7 @@ reach the Windows app, and SQLite's WAL mode is not safe across `/mnt/c`.
 | Mark it done | `Ctrl Enter` |
 | Hand off | `Ctrl Shift H` |
 | Hide the sidebar | `Ctrl S` |
+| Larger or smaller text | `Ctrl +` and `Ctrl -` |
 | Settings | `Ctrl ,` |
 
 The pictures and shortcuts here are the Windows app's; [FEATURE_PARITY.md](FEATURE_PARITY.md) says what

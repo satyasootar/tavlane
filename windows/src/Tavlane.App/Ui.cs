@@ -121,6 +121,24 @@ public static class Ui
         return element;
     }
 
+    /// The window as the app measures it: a dialog is never wider (`Dialogs.Popover`).
+    public static double WindowWidth { get; set; } = double.PositiveInfinity;
+
+    /// A drag that starts on a button: Windows gives the pointer to nobody else while the button has it, so it lets go first.
+    public static bool TakePointer(UIElement taker, Control? button, Pointer pointer)
+    {
+        button?.ReleasePointerCapture(pointer);
+        return taker.CapturePointer(pointer);
+    }
+
+    /// The list a control opens (its template's popup) opens in the window, as menus do (`Motion.Opens`).
+    public static void KeepInWindow(Control control, string popup) => control.Loaded += (_, _) =>
+    {
+        // A control that isn't shown yet has not made its parts.
+        control.ApplyTemplate();
+        if (Presenter.FindNamedDescendant(control, popup) is Popup { IsOpen: false, ShouldConstrainToRootBounds: false } list) list.ShouldConstrainToRootBounds = true;
+    };
+
     public static T Tip<T>(this T element, string tip) where T : FrameworkElement
     {
         ToolTipService.SetToolTip(element, tip);
@@ -452,6 +470,47 @@ public static class Ui
         };
         return menu;
     }
+
+    /// A text field's right click: what the system's own menu has. `paste` is for a field that pastes in its own way.
+    public static MenuFlyout TextMenu(FrameworkElement field, Action? paste = null)
+    {
+        var menu = LazyMenu(() =>
+        {
+            var (selected, writes, undo) = field switch
+            {
+                TextBox box => (box.SelectionLength > 0, !box.IsReadOnly, box.CanUndo),
+                RichEditBox box => (box.Document.Selection.Length != 0, !box.IsReadOnly, box.Document.CanUndo()),
+                TextBlock text => (text.SelectedText.Length > 0, false, false),
+                _ => (false, false, false),
+            };
+            return Menu(
+                Item("Undo", () => { if (field is TextBox box) box.Undo(); else (field as RichEditBox)?.Document.Undo(); }, LineIcon.Undo, "text-undo", undo, "Ctrl Z"),
+                Item("Cut", () => { if (field is TextBox box) box.CutSelectionToClipboard(); else (field as RichEditBox)?.Document.Selection.Cut(); }, null, "text-cut", selected && writes, "Ctrl X"),
+                Item("Copy", () =>
+                {
+                    if (field is TextBox box) box.CopySelectionToClipboard();
+                    else if (field is RichEditBox rich) rich.Document.Selection.Copy();
+                    else (field as TextBlock)?.CopySelectionToClipboard();
+                }, LineIcon.Copy, "text-copy", selected, "Ctrl C"),
+                Item("Paste", () => { if (paste is not null) paste(); else (field as TextBox)?.PasteFromClipboard(); }, null, "text-paste", writes, "Ctrl V"),
+                Item("Select all", () =>
+                {
+                    if (field is TextBox box) box.SelectAll();
+                    else if (field is RichEditBox rich) rich.Document.Selection.Expand(Microsoft.UI.Text.TextRangeUnit.Story);
+                    else (field as TextBlock)?.SelectAll();
+                }, null, "text-select-all", keys: "Ctrl A"));
+        });
+        menu.Opening += (_, _) =>
+        {
+            foreach (var item in menu.Items) item.AllowFocusOnInteraction = false;
+        };
+        menu.Opened += (_, _) => TextMenuIsOpen = true;
+        menu.Closed += (_, _) => TextMenuIsOpen = false;
+        return menu;
+    }
+
+    /// The field it is over is still being edited (`MarkdownEditor.EndEditingIfLeft`).
+    public static bool TextMenuIsOpen { get; private set; }
 
     public static MenuFlyout Menu(params MenuFlyoutItemBase?[] items)
     {

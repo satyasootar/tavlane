@@ -59,6 +59,8 @@ public static class SettingKey
     public const string SwipeBetweenProjects = "swipeBetweenProjects";
     /// Movement in the app: off, everything lands at once (Windows' own Animation effects setting does the same).
     public const string Animations = "animations";
+    /// How large the app is drawn, text and everything around it: 1 is 100% (`TextSize`).
+    public const string TextSize = "textSize";
     public const string ThemeTint = "themeTint";
     public const string SidebarShowsPlanning = "sidebarShowsPlanning";
     public const string SidebarShowsUpNext = "sidebarShowsUpNext";
@@ -87,6 +89,25 @@ public static class Sidebar
     public const double RailWidth = 52;
     /// Under this window width the sidebar is the strip, whatever the setting says.
     public const double RailBelow = 860;
+}
+
+/// The sizes the app's text can have. The whole window is drawn larger or smaller, so rows, cards, and
+/// icons keep their proportions, and a page with less room adapts as it does in a narrower window.
+public static class TextSize
+{
+    public static readonly double[] Steps = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+
+    /// The step nearest to what is stored: a file edited by hand can say anything.
+    public static double Of(AppSettings settings)
+    {
+        var stored = settings.Double(SettingKey.TextSize);
+        return double.IsFinite(stored) && stored > 0 ? Steps.MinBy(step => Math.Abs(step - stored)) : 1;
+    }
+
+    /// The next larger (`by` 1) or smaller (-1) size; the last one stays.
+    public static double Next(double size, int by) => Steps[Math.Clamp(Array.IndexOf(Steps, size) + by, 0, Steps.Length - 1)];
+
+    public static string Title(double size) => $"{Math.Round(size * 100)}%";
 }
 
 public static class PageFrame
@@ -162,6 +183,7 @@ public sealed class AppSettings
         [SettingKey.SwipeBetweenProjects] = true,
         [SettingKey.ThemeTint] = "window",
         [SettingKey.Animations] = true,
+        [SettingKey.TextSize] = 1.0,
         [SettingKey.SidebarShowsPlanning] = true,
         [SettingKey.SidebarShowsUpNext] = false,
         [SettingKey.SidebarWidth] = Sidebar.DefaultWidth,

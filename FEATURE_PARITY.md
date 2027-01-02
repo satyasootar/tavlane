@@ -23,14 +23,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (178 feature rows; a cell's first
+Counts generated mechanically from the tables below (179 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 155 | 10 | 14 | 179 |
-| Windows | 137 | 26 | 15 | 178 |
-| Linux | 123 | 29 | 26 | 178 |
+| macOS | 154 | 10 | 15 | 179 |
+| Windows | 138 | 26 | 15 | 179 |
+| Linux | 123 | 29 | 27 | 179 |
 
 The macOS cells of the redesign (from 2026-12-30 on) describe code that has not been compiled or run on a Mac yet.
 The macOS and Linux cells for the Gantt layout, start date, progress ring, Modules list view,
@@ -228,6 +228,7 @@ Headline gaps:
 | Settings window with panes + search jump-to-setting | ✅ a window of its own, 880×700 (resizable, Esc clears the search, then closes): General, Appearance, Tasks, Agents, Connectors, Data, About; ⌘F search, ⌘K handoff, scroll + highlight | ✅ a page of the main window in six groups (General, Appearance, Tasks, Agents, Data, About; no Connectors), Esc clears the search then closes it, Ctrl+F search, Ctrl+K handoff | ✅ `settings.rs`: a page over the open one, six groups, Ctrl+F |
 | Appearance system/light/dark + accent choice | ✅ follows system accent option | ✅ accent from the open project's color by default, or Windows' accent, or one of nine; never a button's fill | ✅ three cards; the accent is the project's color, the desktop's, or one of nine |
 | Animations on or off in Settings | ✅ Settings › Appearance; also off with Reduce motion | ✅ Settings › Appearance › Animations; Windows' Animation effects setting and high contrast turn them off too | ✅ Settings; the desktop's setting turns them off too |
+| Text size: everything larger or smaller | ❌ | ✅ 80 to 150 % with Ctrl + and Ctrl −, Ctrl and the wheel (not on Timeline and Design, where it zooms), View in the app menu, Ctrl K, and Settings › Appearance; kept after a restart | ❌ |
 | Global interface style (glass vs solid everywhere) | ✅ Liquid Glass / Solid setting | ◐ experimental "tinted search and menus" toggle only | ◐ translucent CSS on board cards only |
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Glass" is a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ a panel beside the sidebar: named palettes, Strength and Grain sliders, Show in, Reset; Strength 0 draws no colour | ✅ the Windows panel: palettes by name, Strength and Grain sliders, Show in, Reset |

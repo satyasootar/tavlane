@@ -21,11 +21,11 @@ public static class AppIcon
         return file;
     }
 
-    public static void Apply(Window window)
+    public static void Apply(Microsoft.UI.Windowing.AppWindow window)
     {
         try
         {
-            window.AppWindow.SetIcon(IconFile());
+            window.SetIcon(IconFile());
         }
         catch (IOException)
         {

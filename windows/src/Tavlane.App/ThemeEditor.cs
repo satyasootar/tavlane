@@ -92,7 +92,7 @@ public static class ThemeEditor
 
         var center = new Windows.Foundation.Point(FieldWidth / 2, FieldHeight / 2);
         var radius = Math.Min(FieldWidth, FieldHeight) / 2 - 14;
-        dotMatrix.Source = DotMatrixField(radius, shell.Content?.XamlRoot?.RasterizationScale ?? 1.0);
+        dotMatrix.Source = DotMatrixField(radius, shell.Root.XamlRoot?.RasterizationScale ?? 1.0);
         root.Loaded += (_, _) =>
         {
             if (root.XamlRoot is not { } xamlRoot) return;

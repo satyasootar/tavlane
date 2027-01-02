@@ -367,7 +367,21 @@ public sealed class MarkdownEditor
         box.LostFocus += (_, _) => EndEditingIfLeft();
         bar.LostFocus += (_, _) => EndEditingIfLeft();
         bar.Closed += (_, _) => EndEditingIfLeft();
-        box.Paste += OnPaste;
+        box.Paste += (_, e) =>
+        {
+            e.Handled = true;
+            Paste();
+        };
+        Ui.KeepInWindow(bar, "OverflowPopup");
+        bar.Opening += (_, _) =>
+        {
+            // The More menu scrolls where the window has too little room over and under it.
+            var top = bar.TransformToVisual(null).TransformPoint(default).Y;
+            if ((Presenter.FindNamedDescendant(bar, "OverflowPopup") as Microsoft.UI.Xaml.Controls.Primitives.Popup)?.Child is { } more && Presenter.FindNamedDescendant(more, "SecondaryItemsControl") is { } list)
+                list.MaxHeight = Math.Max(top, bar.XamlRoot.Size.Height - top - bar.ActualHeight) - 8;
+        };
+        box.ContextFlyout = null;
+        Cursors.Menu[box] = Ui.TextMenu(box, Paste);
         box.PreviewKeyDown += OnKeyDown;
         box.PreviewKeyUp += (_, _) =>
         {
@@ -454,7 +468,7 @@ public sealed class MarkdownEditor
     }
 
     private readonly bool plain;
-    private CommandBarFlyout? selectionBar;
+    private Flyout? selectionBar;
 
     /// The plain field's formatting: six buttons beside the selected text. It never takes the focus,
     /// and it goes when nothing is selected any more.
@@ -468,19 +482,23 @@ public sealed class MarkdownEditor
         }
         if (selectionBar is null)
         {
-            selectionBar = new CommandBarFlyout();
-            void Add(string key, string label, IconElement icon, Action click)
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            selectionBar = Motion.Opens(new Flyout { Content = row });
+            selectionBar.FlyoutPresenterStyle = Ui.OverlayStyle<FlyoutPresenter>();
+            selectionBar.FlyoutPresenterStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0));
+            selectionBar.FlyoutPresenterStyle.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0));
+            void Add(string key, string label, string glyph, Action click)
             {
-                var button = new AppBarButton { Label = label, Icon = icon, AllowFocusOnInteraction = false }.Id($"{name}-select-{key}", label).Tip(label);
-                button.Click += (_, _) => click();
-                selectionBar.PrimaryCommands.Add(button);
+                var button = Ui.IconButton(glyph, label, click).Id($"{name}-select-{key}", label);
+                button.AllowFocusOnInteraction = false;
+                row.Children.Add(button);
             }
-            Add("bold", "Bold", Ui.Icon("\uE8DD"), () => Run((t, s, l) => MarkdownEdit.Mark(t, s, l, MdMark.Bold)));
-            Add("italic", "Italic", Ui.Icon("\uE8DB"), () => Run((t, s, l) => MarkdownEdit.Mark(t, s, l, MdMark.Italic)));
-            Add("code", "Code", Ui.Icon("\uE943"), () => Run((t, s, l) => MarkdownEdit.Mark(t, s, l, MdMark.Code)));
-            Add("link", "Link", Ui.Icon("\uE71B"), EditLink);
-            Add("list", "List", Ui.Icon("\uE8FD"), () => Run((t, s, l) => MarkdownEdit.Block(t, s, l, MdBlock.Bullet)));
-            Add("checklist", "Checklist", Ui.Icon("\uE9D5"), () => Run((t, s, l) => MarkdownEdit.Block(t, s, l, MdBlock.Check)));
+            Add("bold", "Bold", "\uE8DD", () => Run((t, s, l) => MarkdownEdit.Mark(t, s, l, MdMark.Bold)));
+            Add("italic", "Italic", "\uE8DB", () => Run((t, s, l) => MarkdownEdit.Mark(t, s, l, MdMark.Italic)));
+            Add("code", "Code", "\uE943", () => Run((t, s, l) => MarkdownEdit.Mark(t, s, l, MdMark.Code)));
+            Add("link", "Link", "\uE71B", EditLink);
+            Add("list", "List", "\uE8FD", () => Run((t, s, l) => MarkdownEdit.Block(t, s, l, MdBlock.Bullet)));
+            Add("checklist", "Checklist", "\uE9D5", () => Run((t, s, l) => MarkdownEdit.Block(t, s, l, MdBlock.Check)));
         }
         if (selectionBar.IsOpen) return;
         try
@@ -527,7 +545,7 @@ public sealed class MarkdownEditor
     private void EndEditingIfLeft() => root.DispatcherQueue.TryEnqueue(() =>
     {
         // An open More menu or link box holds the focus for the field.
-        if (bar.IsOpen || linking || FocusIsInside()) return;
+        if (bar.IsOpen || linking || Ui.TextMenuIsOpen || FocusIsInside()) return;
         EndEditing();
     });
 
@@ -859,9 +877,8 @@ public sealed class MarkdownEditor
         Changed?.Invoke();
     }
 
-    private async void OnPaste(object sender, TextControlPasteEventArgs e)
+    private async void Paste()
     {
-        e.Handled = true;
         var content = Clipboard.GetContent();
         if (!content.Contains(StandardDataFormats.Text))
         {
@@ -882,6 +899,13 @@ public sealed class MarkdownEditor
         var ctrl = IsDown(VirtualKey.Control);
         var shift = IsDown(VirtualKey.Shift);
         var alt = IsDown(VirtualKey.Menu);
+        // The text size's keys: the box would take Ctrl with minus for a soft hyphen.
+        if (ctrl && !alt && e.Key is (Commands.Plus or Commands.Minus or VirtualKey.Add or VirtualKey.Subtract))
+        {
+            e.Handled = true;
+            shell.StepTextSize(e.Key is Commands.Plus or VirtualKey.Add ? 1 : -1);
+            return;
+        }
         var (start, length) = Selection();
         MdEdit? edit = null;
         if (!ctrl && !alt)

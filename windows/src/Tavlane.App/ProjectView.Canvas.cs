@@ -129,7 +129,8 @@ public sealed partial class ProjectView
             // Beside the comments in a small window there is no room for both: the tools go left, then the zoom goes.
             canvasTools.HorizontalAlignment = e.NewSize.Width < 600 ? HorizontalAlignment.Left : HorizontalAlignment.Center;
             canvasTools.Margin = new Thickness(e.NewSize.Width < 600 ? 12 : 0, 0, 0, 20);
-            canvasZoomBox.Visibility = e.NewSize.Width < 470 ? Visibility.Collapsed : Visibility.Visible;
+            canvasZoomBox.Visibility = e.NewSize.Width < 520 ? Visibility.Collapsed : Visibility.Visible;
+            CanvasFitEmpty(e.NewSize.Height);
             canvasSurface.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
             if (canvasBoard is null) return;
             if (canvasFitPending) CanvasFit();
@@ -1028,6 +1029,14 @@ public sealed partial class ProjectView
 
     /// The wheel pans (Shift, or a tilted wheel, sideways); with Ctrl it zooms on the pointer, which
     /// is also what a pinch on a touchpad sends.
+    /// Ctrl with the wheel over this element is the page's own: Design zooms, the Timeline changes its scale.
+    internal bool HasCtrlWheel(object? source)
+    {
+        for (var at = source as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at == canvasSurface || at == ganttRoot) return true;
+        return false;
+    }
+
     private void CanvasWheel(object sender, PointerRoutedEventArgs e)
     {
         // While a node's text is open the wheel is the text box's.

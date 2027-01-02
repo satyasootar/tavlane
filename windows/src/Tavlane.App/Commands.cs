@@ -57,6 +57,10 @@ public sealed record AppCommand(
         VirtualKey.Left => "Left",
         VirtualKey.Right => "Right",
         VirtualKey.Delete => "Del",
+        Commands.Plus => "+",
+        Commands.Minus => "-",
+        VirtualKey.Add => "Num +",
+        VirtualKey.Subtract => "Num -",
         Commands.Comma => ",",
         Commands.Slash => "/",
         Commands.OpenBracket => "[",
@@ -67,6 +71,8 @@ public sealed record AppCommand(
 
 public static class Commands
 {
+    public const VirtualKey Plus = (VirtualKey)187;
+    public const VirtualKey Minus = (VirtualKey)189;
     public const VirtualKey Comma = (VirtualKey)188;
     public const VirtualKey Slash = (VirtualKey)191;
     public const VirtualKey OpenBracket = (VirtualKey)219;
@@ -181,6 +187,10 @@ public static class Commands
             null,
             C("frame", "Frame around the page", LineIcon.Frame, VirtualKey.F, CtrlAlt, Always,
                 () => model.ShowsPageFrame = !model.ShowsPageFrame) with { IsOn = model.ShowsPageFrame },
+            // Shift too: on many keyboards the plus is over the equals sign.
+            C("text-larger", "Larger text", LineIcon.TextTool, Plus, Ctrl, () => shell.TextSize < TextSize.Steps[^1], () => shell.StepTextSize(1), (VirtualKey.Add, Ctrl), (Plus, CtrlShift)),
+            C("text-smaller", "Smaller text", LineIcon.TextTool, Minus, Ctrl, () => shell.TextSize > TextSize.Steps[0], () => shell.StepTextSize(-1), (VirtualKey.Subtract, Ctrl)),
+            C("text-reset", "Normal text size", LineIcon.Undo, VirtualKey.None, None, () => shell.TextSize != 1, () => shell.SetTextSize(1)),
             C("sidebar", "Sidebar as icons", LineIcon.Sidebar, VirtualKey.S, Ctrl, Always, shell.ToggleSidebar) with { IsOn = !model.IsSidebarVisible },
         });
 
@@ -258,7 +268,7 @@ public static class Commands
         {
             ("File", Pick("new-task", "new-project", "sample", "-", "import", "export")),
             ("Edit", [.. Pick("undo", "redo", "-", "copy-id"), view[0]! with { Title = "Find" }, .. Pick("commands")]),
-            ("View", Pick("view-*", "-", "sidebar", "frame", "-", "filter", "toggle-done", "hide-done")),
+            ("View", Pick("view-*", "-", "sidebar", "frame", "-", "text-larger", "text-smaller", "text-reset", "-", "filter", "toggle-done", "hide-done")),
             ("Go", Pick("home", "tab-overview", "tab-workItems", "tab-modules", "tab-canvas", "tab-labels", "archived-items", "-",
                 "next-project", "previous-project", "all-projects", "go-*", "-", "agent-guide")),
             ("Project", Pick("edit-theme", "project-settings", "new-module", "analytics", "export-project", "-",

@@ -802,7 +802,7 @@ public sealed partial class ProjectView
                 return;
             }
             if (Math.Abs(at.X - drag.From.X) < 5 && Math.Abs(at.Y - drag.From.Y) < 5) return;
-            if (!row.CapturePointer(e.Pointer))
+            if (!Ui.TakePointer(row, row.Target, e.Pointer))
             {
                 listDrag = null;
                 return;
@@ -1292,7 +1292,7 @@ public sealed partial class ProjectView
             PointerCaptureLost += (_, e) =>
             {
                 // The title's button gives the pointer up as the row takes it: that is not the drag's end.
-                if (PointerCaptures?.Any(held => held.PointerId == e.Pointer.PointerId) == true) return;
+                if (!ReferenceEquals(e.OriginalSource, this)) return;
                 view.ListDragEnd(drop: false);
             };
             // A tap on the ring, the box, or the menu is that button's own; anywhere else is the row's.
@@ -1305,7 +1305,7 @@ public sealed partial class ProjectView
                 var button = TaskChips.ButtonAt(e.OriginalSource, this);
                 if ((button is null || ReferenceEquals(button, open)) && Task is { } task) view.Model.OpenTaskPage(task);
             };
-            ContextFlyout = Parts.TaskMenu(view.shell, () => Task!);
+            Cursors.Menu[this] = Parts.TaskMenu(view.shell, () => Task!);
         }
 
         private TaskItem? Task => Entry?.Task;

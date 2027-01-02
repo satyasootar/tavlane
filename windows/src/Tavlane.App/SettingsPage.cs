@@ -389,6 +389,17 @@ public sealed class SettingsPage
         return row.Id(id, entry.Title);
     }
 
+    private FrameworkElement TextSizes(SettingEntry entry)
+    {
+        var button = Ui.Button("", () => { }).Id("setting-text-size");
+        button.Flyout = Ui.LazyMenu(() => Ui.Menu([.. TextSize.Steps.Select(size => (MenuFlyoutItemBase)
+            Ui.Radio(TextSize.Title(size), "setting-text-size", size == shell.TextSize, () => shell.SetTextSize(size)).Id($"setting-text-size-{size * 100:0}"))]));
+        void Read() => Opens(button, TextSize.Title(shell.TextSize), entry.Title);
+        Read();
+        Also(entry.Id, Read);
+        return button;
+    }
+
     private FrameworkElement Slider(SettingEntry entry, string label, double min, double max, string id)
     {
         var slider = new Slider { Minimum = min, Maximum = max, StepFrequency = 1, Width = 120, Value = Settings.Double(entry.Id) }.Id(id, entry.Title);
@@ -418,6 +429,7 @@ public sealed class SettingsPage
             value => Accent.Chosen(value, Model.SpaceProject?.Color) ?? Theme.Rgb(Theme.DefaultAccentLight),
             [AccentChoice.Project, AccentChoice.System, .. Enum.GetValues<AccentChoice>().Except([AccentChoice.Project, AccentChoice.System])]),
         SettingKey.Density => Segments(entry, CardDensity.Comfortable, value => value.Title(), "setting-density", CardDensity.Compact, CardDensity.Comfortable),
+        SettingKey.TextSize => TextSizes(entry),
         SettingKey.ThemeTint => ThemeControl(entry),
         SettingKey.PageFrame => Switch(entry, "setting-page-frame"),
         SettingKey.TintedOverlays => Switch(entry, "setting-tinted-overlays"),

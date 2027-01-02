@@ -525,7 +525,7 @@ public sealed class BoardView
         {
             if (drag is null) SetLaneCollapsed(lane, false);
         };
-        strip.ContextFlyout = LaneMenu(lane);
+        Cursors.Menu[strip] = LaneMenu(lane);
         var column = new Border
         {
             Width = CollapsedLaneWidth,
@@ -573,7 +573,7 @@ public sealed class BoardView
                 collapsedHeader.Height = 32;
                 collapsedHeader.Padding = new Thickness(0);
                 collapsedHeader.HorizontalContentAlignment = HorizontalAlignment.Center;
-                collapsedHeader.ContextFlyout = LaneMenu(lane);
+                Cursors.Menu[collapsedHeader] = LaneMenu(lane);
                 headerCard = collapsedHeader;
             }
             else
@@ -583,7 +583,7 @@ public sealed class BoardView
                     Width = width,
                     Child = LaneHeader(lane, tasksByLane[lane.Id].Count),
                 }.Id($"lane-{lane.Name}", lane.Name);
-                expandedHeader.ContextFlyout = LaneMenu(lane);
+                Cursors.Menu[expandedHeader] = LaneMenu(lane);
                 headerCard = expandedHeader;
             }
             swimlaneHeaderColumns.Add((lane, headerCard));
@@ -746,7 +746,7 @@ public sealed class BoardView
         header.Padding = new Thickness(6, 0, 4, 0);
         header.Background = Ui.Transparent;
         header.Tag = ring;
-        header.ContextFlyout = LaneMenu(lane);
+        Cursors.Menu[header] = LaneMenu(lane);
         return header;
     }
 
@@ -1065,7 +1065,7 @@ public sealed class BoardView
         card.PointerExited += (_, _) => face.BorderBrush = Ui.Line;
         card.Tapped += (_, _) => card.Activate?.Invoke();
         card.DoubleTapped += (_, _) => Model.OpenTaskPage(Now());
-        card.ContextFlyout = Parts.TaskMenu(shell, Now);
+        Cursors.Menu[card] = Parts.TaskMenu(shell, Now);
         card.PointerPressed += (_, e) => Press(card, Now(), swimlane, e);
         card.KeyDown += (_, e) => CardKey(card, Now(), e);
         Register(card, task.Id);

@@ -46,7 +46,7 @@ public static class DataTransfer
         {
             var picker = new FileSavePicker { SuggestedFileName = Clean(name), SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
             picker.FileTypeChoices.Add("JSON", new List<string> { ".json" });
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(shell));
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
             var file = await picker.PickSaveFileAsync();
             path = file?.Path;
         }
@@ -72,7 +72,7 @@ public static class DataTransfer
         {
             var picker = new FileSavePicker { SuggestedFileName = Clean(name), SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
             picker.FileTypeChoices.Add("Zip", new List<string> { ".zip" });
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(shell));
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
             var file = await picker.PickSaveFileAsync();
             path = file?.Path;
         }
@@ -97,7 +97,7 @@ public static class DataTransfer
         if (TestFile(shell) is { } test) return test;
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         foreach (var type in types) picker.FileTypeFilter.Add(type);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(shell));
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
         return (await picker.PickSingleFileAsync())?.Path;
     }
 

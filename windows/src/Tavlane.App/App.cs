@@ -13,6 +13,8 @@ public sealed class App : Application, IXamlMetadataProvider
 
     public App()
     {
+        // The app's window is none of XAML's (`MainWindow`): it ends the app itself.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         UnhandledException += (_, e) =>
         {
             Program.Log($"unhandled: {e.Exception}");
@@ -55,7 +57,7 @@ public sealed class App : Application, IXamlMetadataProvider
         }
         var model = new AppModel(store, launch.StorePath, settings);
         window = new MainWindow(model, launch);
-        window.BringUp(window);
+        window.BringUp();
         var (at, size) = (window.AppWindow.Position, window.AppWindow.Size);
         Program.Log($"window shown at {at.X},{at.Y} {size.Width}x{size.Height}{(launch.Window is null ? "" : ", not activated")}");
         return null;
@@ -72,8 +74,8 @@ public sealed class App : Application, IXamlMetadataProvider
             _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
         };
         var failed = new Window { Title = "Tavlane", ExtendsContentIntoTitleBar = true };
-        AppIcon.Apply(failed);
-        MainWindow.ColorButtons(failed);
+        AppIcon.Apply(failed.AppWindow);
+        MainWindow.ColorButtons(failed.AppWindow.TitleBar);
         var page = new Grid { Background = Ui.PageBackground, RequestedTheme = Ui.IsDark ? ElementTheme.Dark : ElementTheme.Light };
         var folder = Path.GetDirectoryName(Path.GetFullPath(launch.StorePath)) ?? ".";
         var said = Ui.Text(problem, 12, null, Ui.TextSecondary, wrap: true).Id("store-problem");
@@ -113,6 +115,7 @@ public sealed class App : Application, IXamlMetadataProvider
         page.Children.Add(whole.Center());
         failed.Content = page;
         Cursors.Watch(page);
+        failed.Closed += (_, _) => { if (window is null) Exit(); };
         failed.Activate();
     }
 }

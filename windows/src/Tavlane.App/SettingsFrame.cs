@@ -61,15 +61,18 @@ public sealed class SettingsFrame
         };
         Element.SizeChanged += (_, e) =>
         {
-            if (e.PreviousSize.Width < Narrow != e.NewSize.Width < Narrow) Draw();
+            if (drawnNarrow != e.NewSize.Width < Narrow) Draw();
         };
     }
+
+    /// How it was drawn last: the first time it has no width yet.
+    private bool drawnNarrow;
 
     public void Draw()
     {
         title.Foreground = Ui.TextPrimary;
         bar.BorderBrush = Ui.Line;
-        var narrow = Element.ActualWidth is > 0 and < Narrow;
+        var narrow = drawnNarrow = Element.ActualWidth is > 0 and < Narrow;
         var held = Element.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject focused && ProjectView.IsIn(focused, list);
         body.ColumnDefinitions.Clear();
         body.RowDefinitions.Clear();

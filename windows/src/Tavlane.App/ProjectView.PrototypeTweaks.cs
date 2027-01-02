@@ -126,6 +126,7 @@ public sealed partial class ProjectView
                 var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !locked }.Id(id, knob.Name);
                 foreach (var option in knob.Options) box.Items.Add(option);
                 box.SelectedItem = (string)value;
+                Ui.KeepInWindow(box, "Popup");
                 box.SelectionChanged += (_, _) =>
                 {
                     if (box.SelectedItem is string picked) Set(picked);

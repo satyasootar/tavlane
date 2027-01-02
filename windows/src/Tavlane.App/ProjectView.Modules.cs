@@ -249,7 +249,7 @@ public sealed partial class ProjectView
         card.Padding = new Thickness(20, 18, 20, plan.IsFinished ? 18 : 12);
         card.Id(plan.Module is null ? "module-card-none" : $"module-card-{plan.Name}", $"{plan.Name}, {plan.Says} done");
         TakeDrops(card, plan, Ui.Raised);
-        if (plan.Module is { } its) card.ContextFlyout = ModuleCardMenu(its);
+        if (plan.Module is { } its) Cursors.Menu[card] = ModuleCardMenu(its);
         return card;
     }
 
@@ -359,10 +359,10 @@ public sealed partial class ProjectView
             IsTabStop = true,
             UseSystemFocusVisuals = true,
             CanDrag = true,
-            ContextFlyout = Parts.TaskMenu(shell, task),
         }.Id($"module-task-{id}", $"{id} {task.Title}, {lane?.Name}" + (task.DueDate is { } on ? $", due {Day.Label(on)}" : ""));
         ToolTipService.SetToolTip(row, task.Title);
         row.Hand();
+        Cursors.Menu[row] = Parts.TaskMenu(shell, task);
         hit.Tapped += (_, e) =>
         {
             e.Handled = true;
@@ -516,7 +516,7 @@ public sealed partial class ProjectView
             TakeDrops(row, plan, Ui.Transparent);
             if (plan.Module is { } its)
             {
-                row.ContextFlyout = ModuleCardMenu(its);
+                Cursors.Menu[row] = ModuleCardMenu(its);
                 DragsModule(row, its);
             }
             rows.Children.Add(row);
