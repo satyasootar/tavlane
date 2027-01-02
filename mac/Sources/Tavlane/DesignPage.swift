@@ -644,7 +644,7 @@ extension DesignSheet {
             if only.kind == "group" { add("Rename", "textformat") { [self] in beginText(only.id) } }
             add("Comment", "bubble") { [self] in comment(nil) }
         }
-        add("Duplicate", "plus.square.on.square") { [self] in edit { $0.duplicate() } }
+        add("Duplicate", "plus.square.on.square") { [self] in _ = edit { $0.duplicate() } }
         if let only = editor.only, only.isFrame { add("Hand off…", "paperplane") { [self] in handOff(only) } }
         if let only = editor.only, only.kind == "group" { add("Copy as Mermaid", "doc.on.doc") { [self] in copyMermaid(only.id) } }
         // A shape inside a diagram belongs to it: what goes to another page is a frame, or a loose node.
@@ -660,7 +660,7 @@ extension DesignSheet {
             }
             add("Cut", "scissors") { [self] in cut() }
         }
-        if chosen.contains(where: { $0.kind == "group" }) { add("Ungroup", "square.dashed") { [self] in edit { $0.ungroup() } } }
+        if chosen.contains(where: { $0.kind == "group" }) { add("Ungroup", "square.dashed") { [self] in _ = edit { $0.ungroup() } } }
         menu.addItem(.separator())
         add(chosen.count == 1 && chosen[0].kind == "prototype" ? "Remove from page" : "Delete", "trash") { [self] in delete() }
         return menu

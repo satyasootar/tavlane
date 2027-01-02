@@ -6,7 +6,7 @@
 # Usage: mac/build.sh            release build, install
 #        mac/build.sh --debug    debug Swift build, install
 #        mac/build.sh --open     install, then restart the app
-#        mac/build.sh --dmg      install, then write dist/Tavlane-<version>.dmg
+#        mac/build.sh --dmg      install, then write dist/Tavlane-<version>.dmg, Tavlane.dmg and Tavlane.dmg.sha256
 #        mac/build.sh --clean    remove all build output and stop (the installed app and your data stay)
 #        VERSION=1.2.0 mac/build.sh --dmg   the version to stamp (the release workflow passes the tag)
 #        SIGN_IDENTITY=- mac/build.sh      sign ad hoc (see the codesign step for the default)
@@ -121,6 +121,7 @@ cp "$bin" "$app/Contents/MacOS/$name"
 # Symbols are only for debugging; nothing looks them up at run time. Dropping them halves the app.
 [[ $config == release ]] && /usr/bin/strip "$app/Contents/MacOS/$name"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
+cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"
 # The command agents use (`tavlane help`): a link to the app's own executable, which runs the
 # command when started under that name (Entry.swift), so the core ships once. Helpers/, not MacOS/:
 # the disk ignores case, and MacOS/tavlane would overwrite MacOS/Tavlane.
@@ -138,7 +139,8 @@ if [[ -z $identity && " $* " != *" --dmg "* ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null \
     | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Apple Development: .*"$/\1/p' | head -1)
 fi
-codesign --force --sign "${identity:--}" "$app" 2>&1 | grep -v "replacing existing signature" || true
+codesign --force --sign "${identity:--}" "$app"
+codesign --verify --strict "$app"
 echo "installed $app ($(du -sh "$app" | cut -f1))"
 # A link on PATH so any shell or agent can run `tavlane`.
 cli_link="$HOME/.local/bin/tavlane"
@@ -154,6 +156,9 @@ if [[ " $* " == *" --dmg "* ]]; then
   dmg="$dist/$name-$version.dmg"
   hdiutil create -quiet -volname "$name" -srcfolder "$stage" -ov -format UDZO "$dmg"
   rm -rf "$stage"
+  hdiutil verify -quiet "$dmg"
+  cp "$dmg" "$dist/$name.dmg"
+  (cd "$dist" && shasum -a 256 "$name.dmg" > "$name.dmg.sha256")
   echo "wrote ${dmg#$root/} ($(du -h "$dmg" | cut -f1))"
 fi
 

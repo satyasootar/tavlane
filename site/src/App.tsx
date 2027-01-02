@@ -14,6 +14,7 @@ import { Command, copy, Fit, useTabPill } from '@/components/bits'
 
 const REPO = 'https://github.com/satyasootar/tavlane'
 const LATEST = `${REPO}/releases/latest/download`
+const MAC_DMG = `${LATEST}/Tavlane.dmg`
 const MCP = 'claude mcp add tavlane -- tavlane mcp'
 const APT = 'https://satyasootar.github.io/tavlane'
 // apt finds Tavlane only after the first two lines, so Copy gives all of them.
@@ -100,6 +101,7 @@ export default function App() {
 
   const commands: PaletteCommand[] = [
     { name: 'Download for Windows', run: () => (location.href = `${LATEST}/Tavlane-Setup-x64.exe`) },
+    { name: 'Download for Mac (M-series, macOS 15+)', run: () => (location.href = MAC_DMG) },
     { name: 'Copy the command that connects Claude Code', run: () => void copy(MCP) },
     { name: 'Go to Agents', run: () => go('agents') },
     { name: 'Go to Views', run: () => go('views') },
@@ -249,10 +251,13 @@ export default function App() {
             </article>
             <article>
               <h3>macOS</h3>
-              <p>macOS 15 or later</p>
+              <p>M-series Macs<br />macOS 15 or later</p>
               <div className="actions">
-                <a className="btn btn-quiet btn-small" href={`${REPO}#build-from-source`} target="_blank" rel="noopener">
-                  Build from source
+                <a className="btn btn-small" href={MAC_DMG}>
+                  Download DMG
+                </a>
+                <a className="btn btn-quiet btn-small" href="./docs.html#macos">
+                  Install guide
                 </a>
               </div>
             </article>
@@ -261,6 +266,8 @@ export default function App() {
             Windows may warn you the first time. <a href="./docs.html#windows">Here is why</a>
             <br />
             On Linux, Copy includes a one-time setup. <a href="./docs.html#linux-other">Not on Ubuntu or Debian?</a>
+            <br />
+            Apple hasn’t notarized Tavlane. <a href="./docs.html#macos">What to do if macOS blocks it</a>
           </p>
         </section>
       </main>

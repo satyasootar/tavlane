@@ -18,6 +18,15 @@ const inline = (html: string) =>
         `[${said}](${to.startsWith('#') ? `${SITE}/docs${to}` : to.replace(/^\.\//, `${SITE}/`).replace(/\.html$/, '')})`),
   ).trim()
 
+// Keep quoted warnings and the paragraphs that follow them inside their numbered step.
+function listItem(item: string, marker: string) {
+  const blocks = item.split(/<blockquote>(.*?)<\/blockquote>/gs).map((part, i) =>
+    i % 2 ? inline(part).replace(/^/gm, '> ') : inline(part),
+  )
+  const indent = ' '.repeat(marker.length + 1)
+  return `${marker} ${blocks.filter(Boolean).join('\n\n').replace(/\n(?=.)/g, '\n' + indent)}`
+}
+
 export function markdown(page: string) {
   const main = page.match(/<main>(.*)<\/main>/s)![1].replace(/<(div|p)[^>]*data-page-only.*?<\/\1>/gs, '')
   const out = ['# Tavlane docs', `From ${SITE}/docs`]
@@ -30,7 +39,7 @@ export function markdown(page: string) {
         `| ${[...row.matchAll(/<t[hd]>(.*?)<\/t[hd]>/gs)].map(([, cell]) => inline(cell).replace(/\|/g, '\\|')).join(' | ')} |`)
       rows.splice(1, 0, rows[0].replace(/[^|]+/g, ' --- '))
       out.push(rows.join('\n'))
-    } else out.push([...body.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item], i) => `${tag === 'ol' ? `${i + 1}.` : '-'} ${inline(item)}`).join('\n'))
+    } else out.push([...body.matchAll(/<li>(.*?)<\/li>/gs)].map(([, item], i) => listItem(item, tag === 'ol' ? `${i + 1}.` : '-')).join('\n'))
   }
   return out.join('\n\n') + '\n'
 }
