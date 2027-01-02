@@ -1466,26 +1466,46 @@ enum SnapshotRunner {
     }
 
     private static func checkItemLinks(model: AppModel, window: NSWindow, output: URL) async {
-        guard let project = model.projects.first else { return }
+        guard let project = model.projects.first else { return fail("LINKS missing sample project") }
         model.destination = .project(project.id)
         model.projectTab = .workItems
-        guard let blocked = firstInProgressTask(in: model),
-              let blocker = model.tasks.first(where: { $0.id != blocked.id && $0.status == .todo }),
-              let related = model.tasks.first(where: { $0.id != blocked.id && $0.id != blocker.id && $0.status == .backlog })
-        else {
-            log("LINKS missing sample tasks")
-            failures += 1
-            return
+        guard let doing = model.lanes.first(where: { $0.status == .doing }),
+              let todo = model.lanes.first(where: { $0.status == .todo }),
+              let backlog = model.backlogLane
+        else { return fail("LINKS missing In Progress, To Do or Backlog lane") }
+
+        // Earlier drag and shortcut checks can move every sample task out of To Do.
+        // Use our own tasks so this check never edits or removes links on the samples.
+        var added: [String] = []
+        defer {
+            for id in added {
+                do { try model.store.deleteTask(id: id) }
+                catch { fail("LINKS could not remove test task \(id): \(error)") }
+            }
+            model.reloadTasks()
+        }
+        func sample(_ title: String, in lane: Lane) throws -> TaskItem {
+            let task = try model.store.createTask(laneId: lane.id, title: title, atTop: true)
+            added.append(task.id)
+            return task
+        }
+        let blocked, blocker, related: TaskItem
+        do {
+            blocked = try sample("Publish the portfolio", in: doing)
+            blocker = try sample("Approve the project photos", in: todo)
+            related = try sample("Write the launch announcement", in: backlog)
+            model.reloadTasks()
+        } catch {
+            return fail("LINKS could not create test tasks: \(error)")
         }
 
         let created = model.createItemLink(sourceItemID: blocker.id, kind: .blocks, targetItemID: blocked.id, targetRef: nil)
             && model.createItemLink(sourceItemID: blocked.id, kind: .relates, targetItemID: related.id, targetRef: nil)
             && model.createItemLink(sourceItemID: blocked.id, kind: .evidence, targetItemID: nil,
                                     targetRef: "https://github.com/satyasootar/tavlane/issues/28")
-        if !created || !model.isBlocked(blocked.id) || model.links(for: blocked.id).count != 3 {
-            log("LINKS create or blocked state failed (created=\(created), blocked=\(model.isBlocked(blocked.id)), count=\(model.links(for: blocked.id).count))")
-            failures += 1
-        }
+        let isBlocked = model.isBlocked(blocked.id)
+        let count = model.links(for: blocked.id).count
+        check(created && isBlocked && count == 3, "LINKS created=\(created) blocked=\(isBlocked) count=\(count)")
 
         await captureSheets(window: window, output: output) {
             model.taskAddingLink = blocked
@@ -1510,18 +1530,13 @@ enum SnapshotRunner {
 
         model.setStatus(.done, of: blocker)
         let unblockedAfterDone = !model.isBlocked(blocked.id)
-        if !unblockedAfterDone {
-            log("LINKS moving blocker to done did not clear blocked status")
-            failures += 1
-        }
         model.setStatus(blocker.status, of: blocker)
         for link in model.links(for: blocked.id) {
             model.deleteItemLink(id: link.id)
         }
         model.selectedTaskID = nil
         let cleaned = model.links(for: blocked.id).isEmpty && !model.isBlocked(blocked.id)
-        if !cleaned { failures += 1 }
-        log("LINKS blocked=true unblockedAfterDone=\(unblockedAfterDone) cleaned=\(cleaned)")
+        check(unblockedAfterDone && cleaned, "LINKS unblockedAfterDone=\(unblockedAfterDone) cleaned=\(cleaned)")
     }
 
     private static func captureHistoryActor(model: AppModel, window: NSWindow, output: URL) async {
