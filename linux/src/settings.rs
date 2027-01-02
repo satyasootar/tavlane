@@ -114,7 +114,7 @@ const fn tool(at: usize, words: &'static str) -> Entry {
 }
 
 /// Every setting, once, in the order the page shows them. Names and help are the Windows app's.
-pub const ENTRIES: [Entry; 45] = [
+pub const ENTRIES: [Entry; 46] = [
     entry(
         Is::Launch,
         Pane::General,
